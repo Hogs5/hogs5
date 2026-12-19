@@ -464,6 +464,85 @@ function drawArenaExterior(ctx, sim) {
     ctx.textAlign = "center";
     ctx.fillText("SOUTH RESTAURANT VIEWING GALLERY", sim.centerX, restY + 91);
   }
+
+  // --- 7. GREENSBORO ICE HOUSE (TRIAD STORM — VIEWING MEZZANINE + ARCADE OVERLOOK) ---
+  if (r.id === "greensboro") {
+    // North viewing mezzanine overlooking the ice
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(sim.rinkLeft + 80, sim.rinkTop - 118, sim.iceW - 160, 70);
+    ctx.fillStyle = "rgba(255, 201, 64, 0.25)";
+    ctx.fillRect(sim.rinkLeft + 90, sim.rinkTop - 58, sim.iceW - 180, 10);
+    ctx.strokeStyle = "#e31836";
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(sim.rinkLeft + 80, sim.rinkTop - 118, sim.iceW - 160, 70);
+    ctx.fillStyle = "#fef08a";
+    ctx.font = "bold 12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("GREENSBORO ICE HOUSE — VIEWING MEZZANINE", sim.centerX, sim.rinkTop - 78);
+
+    // Team benches along bottom boards
+    ctx.fillStyle = "#231f20";
+    ctx.fillRect(sim.centerX - 205, sim.rinkBottom + 18, 170, 36);
+    ctx.fillRect(sim.centerX + 35, sim.rinkBottom + 18, 170, 36);
+    ctx.fillStyle = "#ffc940";
+    ctx.fillRect(sim.centerX - 205, sim.rinkBottom + 18, 170, 4);
+    ctx.fillRect(sim.centerX + 35, sim.rinkBottom + 18, 170, 4);
+  }
+
+  // --- 8. CAROLINA ICEZONE (JR. PIRATES — COMPACT 170x75 SHEET) ---
+  if (r.id === "greenville") {
+    // Purple & gold compact arena surround + close-in spectator seating
+    ctx.fillStyle = "#312442";
+    ctx.fillRect(sim.rinkLeft - 115, sim.rinkTop + 40, 76, sim.iceH - 80);
+    ctx.strokeStyle = "#f5b73e";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sim.rinkLeft - 115, sim.rinkTop + 40, 76, sim.iceH - 80);
+    ctx.fillStyle = "#f5b73e";
+    ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("CAROLINA ICEZONE — GREENVILLE (170×75 COMPACT)", sim.centerX, sim.rinkTop - 44);
+
+    // Compact team benches along bottom
+    ctx.fillStyle = "#18141f";
+    ctx.fillRect(sim.centerX - 175, sim.rinkBottom + 18, 145, 34);
+    ctx.fillRect(sim.centerX + 30, sim.rinkBottom + 18, 145, 34);
+    ctx.strokeStyle = "#724c9f";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sim.centerX - 175, sim.rinkBottom + 18, 145, 34);
+    ctx.strokeRect(sim.centerX + 30, sim.rinkBottom + 18, 145, 34);
+  }
+
+  // --- 9. EXTREME ICE CENTER / PINEVILLE (QUEEN CITY ROYALS — BLACK & GOLD + PUDDLE VIEW) ---
+  if (r.id === "charlotte") {
+    // North black & gold club seating
+    ctx.fillStyle = "#14161b";
+    ctx.fillRect(sim.rinkLeft + 70, sim.rinkTop - 110, sim.iceW - 140, 64);
+    ctx.strokeStyle = "#e5b73b";
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(sim.rinkLeft + 70, sim.rinkTop - 110, sim.iceW - 140, 64);
+    ctx.fillStyle = "#f8e396";
+    ctx.font = "bold 12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("EXTREME ICE CENTER — QUEEN CITY ROYALS (CHARLOTTE)", sim.centerX, sim.rinkTop - 73);
+
+    // "THE PUDDLE" mini-rink glass view at bottom-left
+    ctx.fillStyle = "#dbeafe";
+    ctx.fillRect(sim.rinkLeft + 30, sim.rinkBottom + 24, 210, 74);
+    ctx.strokeStyle = "#e5b73b";
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(sim.rinkLeft + 30, sim.rinkBottom + 24, 210, 74);
+    ctx.fillStyle = "#1e3a8a";
+    ctx.font = "bold 10px sans-serif";
+    ctx.fillText("THE PUDDLE MINI-RINK", sim.rinkLeft + 135, sim.rinkBottom + 65);
+
+    // Gold-trimmed team benches bottom-right
+    ctx.fillStyle = "#14161b";
+    ctx.fillRect(sim.centerX - 30, sim.rinkBottom + 20, 170, 36);
+    ctx.fillRect(sim.centerX + 165, sim.rinkBottom + 20, 170, 36);
+    ctx.fillStyle = "#e5b73b";
+    ctx.fillRect(sim.centerX - 30, sim.rinkBottom + 20, 170, 4);
+    ctx.fillRect(sim.centerX + 165, sim.rinkBottom + 20, 170, 4);
+  }
 }
 
 function drawIceSheet(ctx, sim) {
@@ -526,7 +605,7 @@ function drawIceSheet(ctx, sim) {
     ctx.restore();
   }
 
-  // Zamboni snow/scuff overlay (in Zamboni mode)
+  // Zamboni snowy/scuffed vs freshly resurfaced glossy pixel-textured ice!
   if (sim.mode === "skills_zamboni" && sim.zamGrid) {
     const cellW = sim.iceW / sim.zamCols;
     const cellH = sim.iceH / sim.zamRows;
@@ -536,17 +615,29 @@ function drawIceSheet(ctx, sim) {
         const cx = sim.rinkLeft + col * cellW;
         const cy = sim.rinkTop + row * cellH;
         if (state === 1) {
-          ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
-          ctx.fillRect(cx, cy, cellW + 1, cellH + 1);
-          ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+          // Snowy, scuffed chewed-up ice with pixel snow flecks & skate grooves
+          const checker = (row + col) & 1;
+          ctx.fillStyle = checker ? "rgba(241, 245, 249, 0.86)" : "rgba(226, 232, 240, 0.84)";
+          ctx.fillRect(cx, cy, cellW + 0.8, cellH + 0.8);
+          // Pixel snow chunks
+          ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+          ctx.fillRect(cx + ((col * 7) % 9) + 2, cy + ((row * 5) % 8) + 2, 4, 3);
+          ctx.fillRect(cx + cellW - 9, cy + cellH - 8, 3, 3);
+          // Skate carve marks
+          ctx.strokeStyle = "rgba(100, 116, 139, 0.34)";
           ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.moveTo(cx + 4, cy + 5);
-          ctx.lineTo(cx + cellW - 5, cy + cellH - 6);
+          ctx.moveTo(cx + 3, cy + 4);
+          ctx.lineTo(cx + cellW - 4, cy + cellH - 5);
           ctx.stroke();
         } else if (state === 2) {
-          ctx.fillStyle = "rgba(186, 230, 253, 0.25)";
-          ctx.fillRect(cx, cy, cellW + 1, cellH + 1);
+          // Freshly resurfaced mirror-smooth wet ice with crisp aqua sheen!
+          ctx.fillStyle = "rgba(125, 211, 252, 0.24)";
+          ctx.fillRect(cx, cy, cellW + 0.8, cellH + 0.8);
+          if (((row + col) & 3) === 0) {
+            ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
+            ctx.fillRect(cx + 3, cy + 3, cellW * 0.45, 2.5);
+          }
         }
       }
     }
@@ -590,9 +681,13 @@ function drawIceSheet(ctx, sim) {
   ctx.fillText(sim.rink.isHogsHome ? "HOGS" : sim.rink.opponent.shortName, sim.centerX, sim.centerY + 6);
 
   if (r.isOlympic) {
-    ctx.fillStyle = "rgba(109, 42, 142, 0.25)";
+    ctx.fillStyle = "rgba(109, 42, 142, 0.28)";
     ctx.font = "bold 11px sans-serif";
-    ctx.fillText("OLYMPIC SHEET", sim.centerX, sim.rinkTop + 26);
+    ctx.fillText("OLYMPIC 200×100 SHEET", sim.centerX, sim.rinkTop + 26);
+  } else if (r.isCompactSheet) {
+    ctx.fillStyle = "rgba(114, 76, 159, 0.34)";
+    ctx.font = "bold 11px sans-serif";
+    ctx.fillText("COMPACT 170×75 SHEET", sim.centerX, sim.rinkTop + 26);
   }
 
   // Faceoff circles (scale Y offset nicely for Olympic vs standard vs Cary!)
@@ -914,28 +1009,54 @@ function drawPuck(ctx, puck) {
 // CONES & ZAMBONI RENDERING
 // =========================================================================
 function drawCones(ctx, sim) {
+  // Subtle dashed guide path connecting remaining cones in sequence
+  if (sim.cones.length > 1) {
+    ctx.save();
+    ctx.setLineDash([7, 7]);
+    ctx.strokeStyle = "rgba(249, 115, 22, 0.36)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    let started = false;
+    for (let i = Math.max(0, sim.conesNextIdx - 1); i < sim.cones.length; i++) {
+      const c = sim.cones[i];
+      if (!started) { ctx.moveTo(c.x, c.y); started = true; }
+      else ctx.lineTo(c.x, c.y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
   sim.cones.forEach((c, idx) => {
     const isNext = idx === sim.conesNextIdx;
     if (isNext) {
       ctx.strokeStyle = "#f97316";
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.2;
       ctx.beginPath();
-      ctx.arc(c.x, c.y, c.r + 7 + Math.sin(sim.elapsed * 8) * 3, 0, Math.PI * 2);
+      ctx.arc(c.x, c.y, c.r + 8 + Math.sin(sim.elapsed * 9) * 3.5, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.fillStyle = c.cleared ? "rgba(34, 197, 94, 0.45)" : "#f97316";
+    // Square rubber cone base
+    ctx.fillStyle = c.cleared ? "rgba(22, 163, 74, 0.45)" : "#c2410c";
+    roundRectPath(ctx, c.x - 13, c.y - 13, 26, 26, 5);
+    ctx.fill();
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Cone body + reflective white collar ring
+    ctx.fillStyle = c.cleared ? "#22c55e" : "#f97316";
     ctx.beginPath();
-    ctx.arc(c.x, c.y, c.r * 0.72, 0, Math.PI * 2);
+    ctx.arc(c.x, c.y - 1, 10.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.stroke();
 
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 11px sans-serif";
+    ctx.font = "900 10.5px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(String(c.id), c.x, c.y);
+    ctx.fillText(String(c.id), c.x, c.y - 1);
   });
 }
 
@@ -966,34 +1087,103 @@ function drawZamboniTunnelAndMachine(ctx, sim) {
   );
   ctx.stroke();
 
+  // Upgraded Cel-Shaded Arcade Zamboni Model
   ctx.save();
   ctx.translate(z.x, z.y);
   ctx.rotate(z.angle);
 
+  const hl = z.length * 0.5;
+  const hw = z.width * 0.5;
+
+  // Ground shadow
   ctx.fillStyle = "rgba(15, 23, 42, 0.28)";
-  ctx.fillRect(-z.length * 0.5 + 3, -z.width * 0.5 + 4, z.length, z.width);
+  roundRectPath(ctx, -hl - 10, -hw + 4, z.length + 14, z.width, 8);
+  ctx.fill();
 
-  ctx.fillStyle = "#475569";
-  ctx.fillRect(-z.length * 0.5 - 6, -z.width * 0.56, 10, z.width * 1.12);
+  // Trailing wet resurfacing towel behind rear conditioner
+  ctx.fillStyle = "#cbd5e1";
+  ctx.fillRect(-hl - 15, -hw - 5, 10, z.width + 10);
+  ctx.strokeStyle = "#475569";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(-hl - 15, -hw - 5, 10, z.width + 10);
 
+  // Heavy steel rear conditioner housing & auger blade
+  ctx.fillStyle = "#334155";
+  roundRectPath(ctx, -hl - 8, -hw - 6, 12, z.width + 12, 3);
+  ctx.fill();
+  ctx.strokeStyle = "#0f172a";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // 4 black studded ice tires
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(-hl + 6, -hw - 3, 14, 5);
+  ctx.fillRect(-hl + 6, hw - 2, 14, 5);
+  ctx.fillRect(hl - 18, -hw - 3, 14, 5);
+  ctx.fillRect(hl - 18, hw - 2, 14, 5);
+
+  // Main white Hogs Zamboni chassis with rounded front bumper
   ctx.fillStyle = "#f8fafc";
-  ctx.fillRect(-z.length * 0.5, -z.width * 0.5, z.length, z.width);
-  ctx.strokeStyle = "#14161b";
-  ctx.lineWidth = 2.5;
-  ctx.strokeRect(-z.length * 0.5, -z.width * 0.5, z.length, z.width);
+  roundRectPath(ctx, -hl, -hw, z.length, z.width, 7);
+  ctx.fill();
+  ctx.strokeStyle = "#0f172a";
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
 
+  // Front snow-collection hopper lid
+  ctx.fillStyle = "#e2e8f0";
+  roundRectPath(ctx, -2, -hw + 4, hl - 2, z.width - 8, 5);
+  ctx.fill();
+  ctx.strokeStyle = "#64748b";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  // Signature Hogs red & black racing stripes along both flanks
   ctx.fillStyle = "#d42027";
-  ctx.fillRect(-z.length * 0.45, -z.width * 0.46, z.length * 0.9, 5);
-  ctx.fillRect(-z.length * 0.45, z.width * 0.46 - 5, z.length * 0.9, 5);
+  ctx.fillRect(-hl + 3, -hw + 2, z.length - 6, 5);
+  ctx.fillRect(-hl + 3, hw - 7, z.length - 6, 5);
+  ctx.fillStyle = "#14161b";
+  ctx.fillRect(-hl + 3, -hw + 7, z.length - 6, 2);
+  ctx.fillRect(-hl + 3, hw - 9, z.length - 6, 2);
 
+  // Rear driver cab + steering wheel
   ctx.fillStyle = "#1e293b";
-  ctx.fillRect(-z.length * 0.42, -z.width * 0.28, 16, z.width * 0.56);
+  roundRectPath(ctx, -hl + 4, -hw + 8, 20, z.width - 16, 4);
+  ctx.fill();
+  ctx.strokeStyle = "#0f172a";
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  ctx.strokeStyle = "#94a3b8";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(-hl + 18, 0, 5, 0, Math.PI * 2);
+  ctx.stroke();
 
+  // Rotating amber roof beacon light with pulse glow
+  const pulse = 0.55 + 0.45 * Math.sin(sim.elapsed * 14);
+  ctx.fillStyle = `rgba(251, 191, 36, ${0.28 * pulse})`;
+  ctx.beginPath();
+  ctx.arc(-hl + 10, -hw + 11, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#f59e0b";
+  ctx.beginPath();
+  ctx.arc(-hl + 10, -hw + 11, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#0f172a";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // Twin front headlights
+  ctx.fillStyle = "#fef08a";
+  ctx.fillRect(hl - 3, -hw + 6, 3, 6);
+  ctx.fillRect(hl - 3, hw - 12, 3, 6);
+
+  // Selected player's jersey number on the snow hopper hood
   ctx.save();
-  ctx.translate(8, 0);
+  ctx.translate(12, 0);
   ctx.rotate(Math.PI * 0.5);
   ctx.fillStyle = "#14161b";
-  ctx.font = "900 18px sans-serif";
+  ctx.font = "900 16px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(`#${z.jerseyNumber}`, 0, 0);

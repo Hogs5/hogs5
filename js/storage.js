@@ -1,68 +1,104 @@
-// localStorage persistence for Hogs Five
-import { DEFAULT_LINEUP, HOGS_BY_ID, HOGS_CLUB, RINKS } from "./data.js";
+// Hogs Five — LocalStorage Persistence
+// Lineup, 10-Team Season + Semifinal/Final Playoffs Bracket, Championship Banners + Team Photo,
+// Mid-Game Save & Resume, and Skills Records.
+
+import { DEFAULT_LINEUP, HOGS_CLUB, RINKS, RINK_BY_ID } from "./data.js";
 
 const KEYS = {
-  lineup: "hogs5_lineup_v2",
+  lineup: "hogs5_lineup_v1",
   season: "hogs5_season_v2",
-  banners: "hogs5_banners_v2",
-  skills: "hogs5_skills_v2",
-  prefs: "hogs5_prefs_v2",
+  banners: "hogs5_banners_v1",
+  skills: "hogs5_skills_v1",
+  settings: "hogs5_settings_v1",
+  activeGame: "hogs5_saved_game_v1",
+  teamPhoto: "hogs5_team_photo_v1",
 };
 
 function readJSON(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
+    if (!raw) return fallback;
+    return JSON.parse(raw);
   } catch {
     return fallback;
   }
 }
 
-function writeJSON(key, val) {
+function writeJSON(key, value) {
   try {
-    localStorage.setItem(key, JSON.stringify(val));
+    localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // ignore storage quota issues
+    // Ignore quota/private mode errors
   }
 }
 
-// --- Lineup ---
+// =========================================================================
+// SETTINGS & LINEUP
+// =========================================================================
+export function loadPrefs() {
+  return {
+    muted: false,
+    difficulty: "A",
+    rinkId: "sportsplex",
+    ...readJSON(KEYS.settings, {}),
+  };
+}
+
+export function savePrefs(partial) {
+  const merged = { ...loadPrefs(), ...partial };
+  writeJSON(KEYS.settings, merged);
+  return merged;
+}
+
+export const loadSettings = loadPrefs;
+export const saveSettings = savePrefs;
+
 export function loadLineup() {
   const saved = readJSON(KEYS.lineup, null);
-  if (!saved || !Array.isArray(saved.offense) || !Array.isArray(saved.defense)) {
-    return structuredClone(DEFAULT_LINEUP);
+  if (
+    saved &&
+    Array.isArray(saved.offense) && saved.offense.length === 3 &&
+    Array.isArray(saved.defense) && saved.defense.length === 2 &&
+    typeof saved.goalie === "string"
+  ) {
+    return saved;
   }
-  const validOff = saved.offense.filter((id) => HOGS_BY_ID[id]?.role === "skater").slice(0, 3);
-  const validDef = saved.defense.filter((id) => HOGS_BY_ID[id]?.role === "skater").slice(0, 2);
-  if (validOff.length !== 3 || validDef.length !== 2) {
-    return structuredClone(DEFAULT_LINEUP);
-  }
-  return {
-    offense: validOff,
-    defense: validDef,
-    goalie: HOGS_BY_ID[saved.goalie]?.role === "goalie" ? saved.goalie : DEFAULT_LINEUP.goalie,
-  };
+  return structuredClone(DEFAULT_LINEUP);
 }
 
 export function saveLineup(lineup) {
   writeJSON(KEYS.lineup, lineup);
 }
 
-// --- Preferences ---
-export function loadPrefs() {
-  return {
-    difficulty: "A",
-    muted: false,
-    rinkId: "sportsplex",
-    ...readJSON(KEYS.prefs, {}),
-  };
+// =========================================================================
+// MID-GAME SAVE & RESUME
+// =========================================================================
+export function saveActiveGame(snapshot) {
+  if (!snapshot) return;
+  writeJSON(KEYS.activeGame, {
+    ...snapshot,
+    savedAt: Date.now(),
+  });
 }
 
-export function savePrefs(prefs) {
-  writeJSON(KEYS.prefs, prefs);
+export function loadActiveGame() {
+  const snap = readJSON(KEYS.activeGame, null);
+  if (!snap || !snap.rinkId || !RINK_BY_ID[snap.rinkId]) return null;
+  if (snap.phase === "over") return null;
+  return snap;
 }
 
-// --- Championship Banners ---
+export function clearActiveGame() {
+  try {
+    localStorage.removeItem(KEYS.activeGame);
+  } catch {
+    // Ignore
+  }
+}
+
+// =========================================================================
+// CHAMPIONSHIP BANNERS & TEAM PHOTO
+// =========================================================================
 export function loadBanners() {
   return readJSON(KEYS.banners, []);
 }
@@ -74,61 +110,96 @@ export function addBanner(banner) {
   return list;
 }
 
-// --- Skills Records (Cones 1..10 & Zamboni) ---
+export function loadTeamPhoto() {
+  try {
+    return localStorage.getItem(KEYS.teamPhoto) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveTeamPhoto(dataUrl) {
+  try {
+    if (dataUrl) localStorage.setItem(KEYS.teamPhoto, dataUrl);
+    else localStorage.removeItem(KEYS.teamPhoto);
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+// =========================================================================
+// SKILLS RECORDS (SHOOTOUT, 10 CONES COURSES, ZAMBONI)
+// =========================================================================
 export function loadSkillsRecords() {
-  return {
-    cones: {}, // { "1": bestMs, ... }
-    zamboniBestMs: null,
+  const base = {
     shootoutWins: 0,
+    shootoutPlayed: 0,
+    cones: {},
+    zamboniBestMs: null,
     ...readJSON(KEYS.skills, {}),
   };
-}
-
-export function recordConesTime(courseNum, ms) {
-  const rec = loadSkillsRecords();
-  const key = String(courseNum);
-  const prev = rec.cones[key];
-  const isBest = !prev || ms < prev;
-  if (isBest) {
-    rec.cones[key] = Math.round(ms);
-    writeJSON(KEYS.skills, rec);
-  }
-  return { isBest, bestMs: rec.cones[key], records: rec };
-}
-
-export function recordZamboniTime(ms) {
-  const rec = loadSkillsRecords();
-  const isBest = !rec.zamboniBestMs || ms < rec.zamboniBestMs;
-  if (isBest) {
-    rec.zamboniBestMs = Math.round(ms);
-    writeJSON(KEYS.skills, rec);
-  }
-  return { isBest, bestMs: rec.zamboniBestMs, records: rec };
+  if (!base.cones) base.cones = base.conesBestMs || {};
+  return base;
 }
 
 export function recordShootoutWin() {
   const rec = loadSkillsRecords();
-  rec.shootoutWins = (rec.shootoutWins || 0) + 1;
+  rec.shootoutPlayed++;
+  rec.shootoutWins++;
   writeJSON(KEYS.skills, rec);
   return rec;
 }
 
-// --- Season & Playoffs ---
-export function createFreshSeason(seasonNumber = 1) {
+export function recordConesTime(courseNum, timeMs) {
+  const rec = loadSkillsRecords();
+  const key = String(courseNum);
+  const prev = rec.cones[key];
+  const isBest = prev == null || timeMs < prev;
+  if (isBest) rec.cones[key] = timeMs;
+  writeJSON(KEYS.skills, rec);
+  return { rec, isBest, bestMs: rec.cones[key] };
+}
+
+export function recordZamboniTime(timeMs) {
+  const rec = loadSkillsRecords();
+  const isBest = rec.zamboniBestMs == null || timeMs < rec.zamboniBestMs;
+  if (isBest) rec.zamboniBestMs = timeMs;
+  writeJSON(KEYS.skills, rec);
+  return { rec, isBest, bestMs: rec.zamboniBestMs };
+}
+
+// =========================================================================
+// 10-TEAM SEASON & TOP-4 PLAYOFFS BRACKET (SEMIFINALS + CHAMPIONSHIP FINAL)
+// Points: Win = 2 pts, OTL/SOL = 1 pt, Loss = 0 pts
+// =========================================================================
+function getAllLeagueClubs() {
   const clubs = [
-    { id: HOGS_CLUB.id, name: HOGS_CLUB.name, shortName: HOGS_CLUB.shortName },
-    ...RINKS.map((r) => ({ id: r.opponent.id, name: r.opponent.name, shortName: r.opponent.shortName })),
+    { id: HOGS_CLUB.id, name: HOGS_CLUB.name, shortName: HOGS_CLUB.shortName, rinkId: "sportsplex" },
   ];
+  for (const r of RINKS) {
+    clubs.push({
+      id: r.opponent.id,
+      name: r.opponent.name,
+      shortName: r.opponent.shortName,
+      rinkId: r.id,
+    });
+  }
+  return clubs;
+}
+
+export function createFreshSeason(seasonNumber = 1) {
+  const clubs = getAllLeagueClubs();
   const standings = {};
   for (const c of clubs) {
     standings[c.id] = {
       id: c.id,
       name: c.name,
       shortName: c.shortName,
+      rinkId: c.rinkId,
       gp: 0, w: 0, l: 0, otl: 0, pts: 0, gf: 0, ga: 0,
     };
   }
-  // 6-game regular season: 1 game at each of the 6 rinks against its bound opponent
+  // 9-game regular season: 1 game at each of the 9 venues against its bound opponent (all 10 teams!)
   const schedule = RINKS.map((r, idx) => ({
     gameIndex: idx,
     rinkId: r.id,
@@ -142,17 +213,24 @@ export function createFreshSeason(seasonNumber = 1) {
 
   return {
     seasonNumber,
+    leagueSize: clubs.length, // 10 teams
     phase: "regular", // "regular" | "playoffs" | "complete"
     schedule,
     standings,
-    headToHead: {}, // key "a|b" -> points earned by a vs b
-    playoffs: null, // { teams: [id...], matches: [...], standings: {...}, championId: null }
+    headToHead: {},
+    playoffs: null, // { seeds: [id1, id2, id3, id4], semis: [m1, m2], final: m3|null, championId: null }
   };
 }
 
 export function loadSeason() {
   const saved = readJSON(KEYS.season, null);
-  if (!saved || !saved.schedule || !saved.standings) {
+  const expectedTeams = RINKS.length + 1; // 10
+  if (
+    !saved ||
+    !saved.schedule ||
+    !saved.standings ||
+    Object.keys(saved.standings).length !== expectedTeams
+  ) {
     const fresh = createFreshSeason(1);
     saveSeason(fresh);
     return fresh;
@@ -172,12 +250,7 @@ export function resetSeason() {
   return fresh;
 }
 
-// Exact tiebreaker order:
-// 1. Points
-// 2. Head-to-head
-// 3. Goal difference
-// 4. Goals scored
-// 5. Club id
+// Tiebreaker order: Points -> Head-to-Head -> Goal Diff -> Goals For -> Club ID
 export function sortStandings(standingsMap, headToHead = {}) {
   return Object.values(standingsMap).sort((a, b) => {
     if (b.pts !== a.pts) return b.pts - a.pts;
@@ -199,39 +272,148 @@ function applyMatchToTable(table, h2h, teamA, teamB, scoreA, scoreB, wentOT) {
   a.gp++; b.gp++;
   a.gf += scoreA; a.ga += scoreB;
   b.gf += scoreB; b.ga += scoreA;
-  let ptsA = 0, ptsB = 0;
+
   if (scoreA > scoreB) {
-    a.w++; ptsA = 2;
-    if (wentOT) { b.otl++; ptsB = 1; } else { b.l++; }
+    a.w++; a.pts += 2;
+    h2h[`${teamA}|${teamB}`] = (h2h[`${teamA}|${teamB}`] || 0) + 2;
+    if (wentOT) {
+      b.otl++; b.pts += 1;
+      h2h[`${teamB}|${teamA}`] = (h2h[`${teamB}|${teamA}`] || 0) + 1;
+    } else {
+      b.l++;
+    }
   } else {
-    b.w++; ptsB = 2;
-    if (wentOT) { a.otl++; ptsA = 1; } else { a.l++; }
+    b.w++; b.pts += 2;
+    h2h[`${teamB}|${teamA}`] = (h2h[`${teamB}|${teamA}`] || 0) + 2;
+    if (wentOT) {
+      a.otl++; a.pts += 1;
+      h2h[`${teamA}|${teamB}`] = (h2h[`${teamA}|${teamB}`] || 0) + 1;
+    } else {
+      a.l++;
+    }
   }
-  a.pts += ptsA;
-  b.pts += ptsB;
-  const kAB = `${teamA}|${teamB}`;
-  const kBA = `${teamB}|${teamA}`;
-  h2h[kAB] = (h2h[kAB] || 0) + ptsA;
-  h2h[kBA] = (h2h[kBA] || 0) + ptsB;
 }
 
-// Simulate AI vs AI games on each matchday so standings feel alive
-function simAiRegularRound(season, roundIdx) {
-  const aiIds = RINKS.map((r) => r.opponent.id).filter((id) => id !== season.schedule[roundIdx].opponentId);
-  // Pair up the remaining 5 AI clubs (2 games per round)
-  for (let i = 0; i + 1 < aiIds.length; i += 2) {
-    const t1 = aiIds[(i + roundIdx) % aiIds.length];
-    const t2 = aiIds[(i + 1 + roundIdx) % aiIds.length];
-    if (t1 === t2) continue;
-    let s1 = Math.floor(Math.random() * 5);
-    let s2 = Math.floor(Math.random() * 5);
-    let ot = false;
-    if (s1 === s2) {
-      ot = true;
-      if (Math.random() < 0.5) s1++; else s2++;
-    }
-    applyMatchToTable(season.standings, season.headToHead, t1, t2, s1, s2, ot);
+function simAiRound(season, excludedIds = []) {
+  const oppIds = Object.keys(season.standings).filter(
+    (id) => id !== "hogs" && !excludedIds.includes(id)
+  );
+  // Shuffle & pair opponents for realistic full-league standings
+  for (let i = oppIds.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [oppIds[i], oppIds[j]] = [oppIds[j], oppIds[i]];
   }
+  for (let i = 0; i + 1 < oppIds.length; i += 2) {
+    const tA = oppIds[i];
+    const tB = oppIds[i + 1];
+    let sA = Math.floor(Math.random() * 5);
+    let sB = Math.floor(Math.random() * 5);
+    let ot = false;
+    if (sA === sB) {
+      ot = true;
+      if (Math.random() < 0.5) sA++; else sB++;
+    }
+    applyMatchToTable(season.standings, season.headToHead, tA, tB, sA, sB, ot);
+  }
+}
+
+function simOneAiPlayoffGame(m) {
+  let sA = Math.floor(Math.random() * 5);
+  let sB = Math.floor(Math.random() * 5);
+  let ot = false;
+  if (sA === sB) {
+    ot = true;
+    if (Math.random() < 0.5) sA++; else sB++;
+  }
+  m.played = true;
+  m.scoreA = sA;
+  m.scoreB = sB;
+  m.ot = ot;
+  m.winnerId = sA > sB ? m.teamA : m.teamB;
+}
+
+function buildPlayoffMatch(id, round, teamA, teamB, standings) {
+  const involvesHogs = teamA === "hogs" || teamB === "hogs";
+  const otherId = teamA === "hogs" ? teamB : teamA;
+  const rinkId = involvesHogs
+    ? (standings[otherId]?.rinkId || "sportsplex")
+    : (standings[teamA]?.rinkId || "sportsplex");
+  return {
+    id,
+    round, // "semi" | "final"
+    teamA,
+    teamB,
+    rinkId,
+    involvesHogs,
+    played: false,
+    scoreA: null,
+    scoreB: null,
+    ot: false,
+    winnerId: null,
+  };
+}
+
+function startPlayoffs(season) {
+  const ranked = sortStandings(season.standings, season.headToHead);
+  const top4 = ranked.slice(0, 4).map((t) => t.id);
+
+  // Semifinal 1: #1 vs #4, Semifinal 2: #2 vs #3
+  const semi1 = buildPlayoffMatch("semi1", "semi", top4[0], top4[3], season.standings);
+  const semi2 = buildPlayoffMatch("semi2", "semi", top4[1], top4[2], season.standings);
+
+  season.phase = "playoffs";
+  season.playoffs = {
+    seeds: top4,
+    semis: [semi1, semi2],
+    final: null,
+    championId: null,
+  };
+
+  // Auto-sim any semifinal that doesn't involve Hogs
+  for (const sm of season.playoffs.semis) {
+    if (!sm.involvesHogs) simOneAiPlayoffGame(sm);
+  }
+
+  // If Hogs didn't make the Top 4, sim the Final immediately and conclude season
+  if (!top4.includes("hogs")) {
+    advancePlayoffBracket(season);
+  }
+}
+
+function advancePlayoffBracket(season) {
+  const po = season.playoffs;
+  if (!po) return;
+
+  // Check if both semis are done and Final hasn't been created yet
+  if (po.semis.every((s) => s.played) && !po.final) {
+    po.final = buildPlayoffMatch("final", "final", po.semis[0].winnerId, po.semis[1].winnerId, season.standings);
+    if (!po.final.involvesHogs) {
+      simOneAiPlayoffGame(po.final);
+    }
+  }
+
+  // Check if Final is complete
+  if (po.final && po.final.played) {
+    po.championId = po.final.winnerId;
+    season.phase = "complete";
+    if (po.championId === "hogs") {
+      addBanner({
+        seasonNumber: season.seasonNumber,
+        title: `SEASON ${season.seasonNumber} CHAMPIONS`,
+        year: new Date().getFullYear(),
+        record: `${season.standings.hogs.w}-${season.standings.hogs.l}-${season.standings.hogs.otl}`,
+      });
+    }
+  }
+}
+
+export function getNextPlayoffMatchForHogs(season) {
+  if (!season || season.phase !== "playoffs" || !season.playoffs) return null;
+  const po = season.playoffs;
+  const semi = po.semis.find((m) => !m.played && m.involvesHogs);
+  if (semi) return semi;
+  if (po.final && !po.final.played && po.final.involvesHogs) return po.final;
+  return null;
 }
 
 export function recordSeasonGameResult(season, gameIndex, hogsScore, oppScore, wentOT, wentSO) {
@@ -245,119 +427,34 @@ export function recordSeasonGameResult(season, gameIndex, hogsScore, oppScore, w
     g.so = !!wentSO;
 
     applyMatchToTable(season.standings, season.headToHead, "hogs", g.opponentId, hogsScore, oppScore, wentOT || wentSO);
-    simAiRegularRound(season, gameIndex);
+    simAiRound(season, [g.opponentId]);
 
-    const allDone = season.schedule.every((m) => m.played);
-    if (allDone) {
-      const sorted = sortStandings(season.standings, season.headToHead);
-      const top4 = sorted.slice(0, 4).map((t) => t.id);
-      const pStandings = {};
-      for (const id of top4) {
-        const base = season.standings[id];
-        pStandings[id] = { id, name: base.name, shortName: base.shortName, gp: 0, w: 0, l: 0, otl: 0, pts: 0, gf: 0, ga: 0 };
-      }
-      // Round-robin: every pair plays once (6 total matches)
-      const matches = [];
-      let mIdx = 0;
-      for (let i = 0; i < top4.length; i++) {
-        for (let j = i + 1; j < top4.length; j++) {
-          const teamA = top4[i];
-          const teamB = top4[j];
-          const oppId = teamA === "hogs" ? teamB : teamB === "hogs" ? teamA : teamB;
-          const rink = RINKS.find((r) => r.opponent.id === oppId) || RINKS[0];
-          matches.push({
-            matchIndex: mIdx++,
-            teamA,
-            teamB,
-            rinkId: rink.id,
-            involvesHogs: teamA === "hogs" || teamB === "hogs",
-            played: false,
-            scoreA: null,
-            scoreB: null,
-            ot: false,
-          });
-        }
-      }
-      season.phase = "playoffs";
-      season.playoffs = {
-        teams: top4,
-        hogsQualified: top4.includes("hogs"),
-        matches,
-        standings: pStandings,
-        headToHead: {},
-        championId: null,
-      };
-      // If Hogs didn't qualify, sim all playoff matches immediately
-      if (!season.playoffs.hogsQualified) {
-        finishRemainingAiPlayoffs(season);
-      }
+    if (season.schedule.every((m) => m.played)) {
+      startPlayoffs(season);
     }
     saveSeason(season);
     return season;
   }
 
   if (season.phase === "playoffs" && season.playoffs) {
-    const m = season.playoffs.matches[gameIndex];
-    if (!m || m.played) return season;
-    m.played = true;
-    if (m.teamA === "hogs") {
-      m.scoreA = hogsScore;
-      m.scoreB = oppScore;
+    const match = getNextPlayoffMatchForHogs(season);
+    if (!match) return season;
+    match.played = true;
+    if (match.teamA === "hogs") {
+      match.scoreA = hogsScore;
+      match.scoreB = oppScore;
     } else {
-      m.scoreA = oppScore;
-      m.scoreB = hogsScore;
+      match.scoreA = oppScore;
+      match.scoreB = hogsScore;
     }
-    m.ot = !!(wentOT || wentSO);
-    applyMatchToTable(season.playoffs.standings, season.playoffs.headToHead, m.teamA, m.teamB, m.scoreA, m.scoreB, m.ot);
+    match.ot = !!(wentOT || wentSO);
+    match.winnerId = match.scoreA > match.scoreB ? match.teamA : match.teamB;
 
-    // Sim one unplayed AI-only playoff match alongside each user playoff game
-    const aiMatch = season.playoffs.matches.find((pm) => !pm.played && !pm.involvesHogs);
-    if (aiMatch) {
-      let sA = Math.floor(Math.random() * 5);
-      let sB = Math.floor(Math.random() * 5);
-      let ot = false;
-      if (sA === sB) { ot = true; if (Math.random() < 0.5) sA++; else sB++; }
-      aiMatch.played = true;
-      aiMatch.scoreA = sA;
-      aiMatch.scoreB = sB;
-      aiMatch.ot = ot;
-      applyMatchToTable(season.playoffs.standings, season.playoffs.headToHead, aiMatch.teamA, aiMatch.teamB, sA, sB, ot);
-    }
-
-    // If all Hogs playoff games are done, sim any leftover AI playoff matches
-    const hogsLeft = season.playoffs.matches.some((pm) => !pm.played && pm.involvesHogs);
-    if (!hogsLeft) {
-      finishRemainingAiPlayoffs(season);
-    }
+    // If Hogs lost in the semifinal, sim the Final immediately
+    advancePlayoffBracket(season);
     saveSeason(season);
     return season;
   }
-  return season;
-}
 
-function finishRemainingAiPlayoffs(season) {
-  const po = season.playoffs;
-  for (const pm of po.matches) {
-    if (pm.played) continue;
-    let sA = Math.floor(Math.random() * 5);
-    let sB = Math.floor(Math.random() * 5);
-    let ot = false;
-    if (sA === sB) { ot = true; if (Math.random() < 0.5) sA++; else sB++; }
-    pm.played = true;
-    pm.scoreA = sA;
-    pm.scoreB = sB;
-    pm.ot = ot;
-    applyMatchToTable(po.standings, po.headToHead, pm.teamA, pm.teamB, sA, sB, ot);
-  }
-  const ranked = sortStandings(po.standings, po.headToHead);
-  po.championId = ranked[0]?.id || null;
-  season.phase = "complete";
-  if (po.championId === "hogs") {
-    addBanner({
-      seasonNumber: season.seasonNumber,
-      title: `SEASON ${season.seasonNumber} CHAMPIONS`,
-      year: new Date().getFullYear(),
-      record: `${season.standings.hogs.w}-${season.standings.hogs.l}-${season.standings.hogs.otl}`,
-    });
-  }
+  return season;
 }

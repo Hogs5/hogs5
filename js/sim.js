@@ -28,7 +28,9 @@ export class HogsSim {
     this.lineup = opts.lineup;
     this.selectedSkaterId = opts.selectedSkaterId || "benjamin47";
     this.conesCourseNum = opts.conesCourseNum || 1;
+    this.conesSeed = opts.conesSeed ?? null;
     this.banners = opts.banners || [];
+    this.teamPhotoUrl = opts.teamPhotoUrl || null;
     this.onFinish = opts.onFinish || (() => {});
 
     // Uniforms: Hogs wear home (black) at Sportsplex; away (white) on the road
@@ -94,6 +96,9 @@ export class HogsSim {
     // Mode-specific setup
     if (this.mode === "quick" || this.mode === "season") {
       this.initMatch();
+      if (opts.restoreSnapshot) {
+        this.restoreState(opts.restoreSnapshot);
+      }
     } else if (this.mode === "skills_shootout") {
       this.initSkillsShootout();
     } else if (this.mode === "skills_cones") {
@@ -490,7 +495,8 @@ export class HogsSim {
       lastShooterId: null, isOneTimer: false, hadouken: false, pickupLock: 0, trail: [],
     };
 
-    const course = buildConesCourse(this.conesCourseNum);
+    const course = buildConesCourse(this.conesCourseNum, this.conesSeed);
+    this.conesSeed = course.seed;
     this.cones = course.cones.map((c) => ({
       ...c,
       x: this.rinkLeft + 55 + c.nx * (this.iceW - 110),
@@ -514,9 +520,9 @@ export class HogsSim {
     this.skaters = [];
     this.puck = null;
 
-    // Ice clearing grid covering the playable ice
-    this.zamCols = 34;
-    this.zamRows = 18;
+    // High-res pixel-textured ice clearing grid covering all reachable ice (fixes corner/edge unreachable bug!)
+    this.zamCols = 42;
+    this.zamRows = 22;
     this.zamGrid = new Uint8Array(this.zamCols * this.zamRows);
     this.zamValidCells = 0;
     this.zamClearedCells = 0;
@@ -527,7 +533,7 @@ export class HogsSim {
       for (let c = 0; c < this.zamCols; c++) {
         const cx = this.rinkLeft + (c + 0.5) * cellW;
         const cy = this.rinkTop + (r + 0.5) * cellH;
-        if (this.isPointInsideIce(cx, cy, 8)) {
+        if (this.isPointInsideIce(cx, cy, 18)) {
           this.zamGrid[r * this.zamCols + c] = 1; // 1 = snowy/scuffed, 2 = resurfaced
           this.zamValidCells++;
         } else {
@@ -1663,23 +1669,24 @@ export class HogsSim {
     const z = this.zamboni;
     z.timeMs += dt * 1000;
 
-    // Steering wheel drives turn rate; wheel snaps back to center in main.js when released
-    const turnRate = 2.45;
-    z.angle += this.input.wheelAngle * turnRate * dt;
+    // Steering wheel OR keyboard Left/Right drives turn rate smoothly
+    const steer = Math.abs(this.input.wheelAngle) > 0.02 ? this.input.wheelAngle : this.input.moveX;
+    const turnRate = 2.65;
+    z.angle += steer * turnRate * dt;
 
     z.x += Math.cos(z.angle) * z.speed * dt;
     z.y += Math.sin(z.angle) * z.speed * dt;
 
     // Once Zamboni drives fully onto the ice, close the tunnel doors!
-    if (!z.enteredIce && z.y < this.rinkBottom - 30) {
+    if (!z.enteredIce && z.y < this.rinkBottom - 26) {
       z.enteredIce = true;
       sound.board();
     }
     if (z.enteredIce) {
       z.doorOpen = Math.max(0, z.doorOpen - dt * 2.2);
-      // Keep Zamboni inside rink boards once doors close
+      // Keep Zamboni inside rink boards once doors close (pad 18 allows hugging boards & corners cleanly!)
       const body = { x: z.x, y: z.y, vx: Math.cos(z.angle) * z.speed, vy: Math.sin(z.angle) * z.speed };
-      if (this.constrainToRink(body, 22, 0.2)) {
+      if (this.constrainToRink(body, 18, 0.2)) {
         z.x = body.x;
         z.y = body.y;
       }
@@ -1688,42 +1695,143 @@ export class HogsSim {
       z.y = clamp(z.y, this.rinkTop + 26, this.rinkBottom + 54);
     }
 
-    // Resurface ice cells under the Zamboni conditioner blade
+    // Resurface ice cells under BOTH the chassis & rear conditioner blade (eliminates missed corner slivers!)
     const cellW = this.iceW / this.zamCols;
     const cellH = this.iceH / this.zamRows;
-    const clearR = 34;
-    const cMin = Math.max(0, Math.floor((z.x - clearR - this.rinkLeft) / cellW));
-    const cMax = Math.min(this.zamCols - 1, Math.floor((z.x + clearR - this.rinkLeft) / cellW));
-    const rMin = Math.max(0, Math.floor((z.y - clearR - this.rinkTop) / cellH));
-    const rMax = Math.min(this.zamRows - 1, Math.floor((z.y + clearR - this.rinkTop) / cellH));
+    const bladeX = z.x - Math.cos(z.angle) * 24;
+    const bladeY = z.y - Math.sin(z.angle) * 24;
+    const clearR = 44;
+    const minX = Math.min(z.x, bladeX) - clearR;
+    const maxX = Math.max(z.x, bladeX) + clearR;
+    const minY = Math.min(z.y, bladeY) - clearR;
+    const maxY = Math.max(z.y, bladeY) + clearR;
 
+    const cMin = Math.max(0, Math.floor((minX - this.rinkLeft) / cellW));
+    const cMax = Math.min(this.zamCols - 1, Math.floor((maxX - this.rinkLeft) / cellW));
+    const rMin = Math.max(0, Math.floor((minY - this.rinkTop) / cellH));
+    const rMax = Math.min(this.zamRows - 1, Math.floor((maxY - this.rinkTop) / cellH));
+
+    let clearedThisTick = 0;
     for (let r = rMin; r <= rMax; r++) {
       for (let c = cMin; c <= cMax; c++) {
         const idx = r * this.zamCols + c;
         if (this.zamGrid[idx] === 1) {
           const cx = this.rinkLeft + (c + 0.5) * cellW;
           const cy = this.rinkTop + (r + 0.5) * cellH;
-          if (hypot(cx - z.x, cy - z.y) <= clearR) {
+          if (hypot(cx - z.x, cy - z.y) <= clearR || hypot(cx - bladeX, cy - bladeY) <= clearR) {
             this.zamGrid[idx] = 2;
             this.zamClearedCells++;
+            clearedThisTick++;
           }
         }
       }
     }
 
+    // Crisp shaved-snow spray & fresh-water mist from the rear conditioner towel
+    if (clearedThisTick > 0 && Math.random() < 0.65) {
+      this.spawnSparks(bladeX, bladeY, Math.random() < 0.5 ? "#ffffff" : "#bae6fd", 2);
+    }
+
     z.pctCleared = this.zamValidCells > 0 ? Math.min(100, (this.zamClearedCells / this.zamValidCells) * 100) : 0;
-    if (z.pctCleared >= 99.5) {
+    if (z.pctCleared >= 98.5) {
+      // Snap remaining 1-2 micro-cells so the entire sheet gleams at 100%!
+      for (let i = 0; i < this.zamGrid.length; i++) {
+        if (this.zamGrid[i] === 1) this.zamGrid[i] = 2;
+      }
+      this.zamClearedCells = this.zamValidCells;
       z.pctCleared = 100;
       sound.goal();
       this.finished = true;
+      const secs = z.timeMs / 1000;
+      const grade = secs <= 38 ? "S" : secs <= 55 ? "A" : "B";
       this.onFinish({
         mode: "skills_zamboni",
         timeMs: Math.round(z.timeMs),
         jerseyNumber: z.jerseyNumber,
+        grade,
       });
     }
 
     this.updateCamera(z.x, z.y, dt);
+  }
+
+  // =========================================================================
+  // MID-GAME SAVE & RESUME SERIALIZATION
+  // =========================================================================
+  serializeState(meta = {}) {
+    if (this.mode !== "quick" && this.mode !== "season") return null;
+    if (this.finished || this.phase === "over") return null;
+    return {
+      mode: this.mode,
+      rinkId: this.rink.id,
+      difficulty: this.difficultyKey,
+      lineup: this.lineup,
+      activeSeasonGameIndex: meta.activeSeasonGameIndex ?? null,
+      period: this.period,
+      clock: this.clock,
+      phase: this.phase === "goal" ? "faceoff" : this.phase,
+      phaseTimer: Math.min(1.0, this.phaseTimer || 0.6),
+      score: { ...this.score },
+      shots: { ...this.shots },
+      hits: { ...this.hits },
+      wentOT: this.wentOT,
+      wentSO: this.wentSO,
+      lastScorerId: this.lastScorerId,
+      goalLog: [...(this.goalLog || [])],
+      controlledId: this.controlledId,
+      puck: this.puck ? {
+        x: this.puck.x, y: this.puck.y, vx: this.puck.vx, vy: this.puck.vy,
+        ownerId: this.puck.ownerId, lastTeam: this.puck.lastTeam,
+      } : null,
+      skaters: this.skaters.map((s) => ({
+        id: s.id, x: s.x, y: s.y, vx: s.vx, vy: s.vy,
+        dirX: s.dirX, dirY: s.dirY, stamina: s.stamina,
+        streakGoals: s.streakGoals, onFire: s.onFire,
+      })),
+    };
+  }
+
+  restoreState(snap) {
+    if (!snap) return;
+    this.period = snap.period ?? 1;
+    this.clock = snap.clock ?? this.periodLength;
+    this.phase = snap.phase === "play" ? "play" : "faceoff";
+    this.phaseTimer = snap.phase === "play" ? 0 : 0.7;
+    this.score = snap.score ? { ...snap.score } : { hogs: 0, opp: 0 };
+    this.shots = snap.shots ? { ...snap.shots } : { hogs: 0, opp: 0 };
+    this.hits = snap.hits ? { ...snap.hits } : { hogs: 0, opp: 0 };
+    this.wentOT = !!snap.wentOT;
+    this.wentSO = !!snap.wentSO;
+    this.lastScorerId = snap.lastScorerId || null;
+    this.goalLog = Array.isArray(snap.goalLog) ? [...snap.goalLog] : [];
+    if (snap.controlledId) this.controlledId = snap.controlledId;
+
+    if (Array.isArray(snap.skaters)) {
+      const byId = Object.fromEntries(snap.skaters.map((sk) => [sk.id, sk]));
+      for (const s of this.skaters) {
+        const saved = byId[s.id];
+        if (!saved) continue;
+        s.x = saved.x; s.y = saved.y;
+        s.vx = saved.vx || 0; s.vy = saved.vy || 0;
+        s.dirX = saved.dirX ?? s.dirX; s.dirY = saved.dirY ?? s.dirY;
+        s.stamina = saved.stamina ?? 1.0;
+        s.streakGoals = saved.streakGoals || 0;
+        s.onFire = !!saved.onFire;
+      }
+    }
+    if (snap.puck && this.puck) {
+      this.puck.x = snap.puck.x;
+      this.puck.y = snap.puck.y;
+      this.puck.prevX = snap.puck.x;
+      this.puck.prevY = snap.puck.y;
+      this.puck.vx = snap.puck.vx || 0;
+      this.puck.vy = snap.puck.vy || 0;
+      this.puck.ownerId = snap.puck.ownerId || null;
+      this.puck.lastTeam = snap.puck.lastTeam || null;
+      this.cam.x = this.puck.x;
+      this.cam.y = this.puck.y;
+    }
+    this.showBanner("GAME RESUMED", `P${this.period} • HOGS ${this.score.hogs} - ${this.score.opp} ${this.rink.opponent.shortName}`, 1.6);
   }
 
   // =========================================================================

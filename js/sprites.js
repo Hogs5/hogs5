@@ -435,8 +435,8 @@ function buildGoalieFrame(rawImgData, opts) {
       const lum = (r * 77 + g * 150 + b * 29) >> 8;
 
       // Keep white contoured goalie mask untouched while letting shoulder yokes & sleeves recolor cleanly!
-      const mdx = (x - 92) / 27;
-      const mdy = (y - 44) / 23;
+      const mdx = (x - 92) / 24;
+      const mdy = (y - 41) / 21;
       const inMaskZone = (mdx * mdx + mdy * mdy) <= 1.0;
 
       if (!inMaskZone) {

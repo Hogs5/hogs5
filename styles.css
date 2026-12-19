@@ -329,3 +329,75 @@ html, body, #app {
 .modal-card h3 { margin: 0 0 10px; font-size: 22px; }
 .summary-body { margin-bottom: 16px; font-size: 14px; color: #e2e8f0; line-height: 1.5; }
 .modal-actions { display: flex; flex-direction: column; gap: 8px; }
+
+
+/* Phase 2: Mid-Game Save/Resume, Playoff Bracket & Championship Team Photo */
+.resume-box {
+  background: linear-gradient(135deg, rgba(212, 32, 39, 0.22), rgba(15, 23, 42, 0.92));
+  border: 1.5px solid #d42027;
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin: 10px 0 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.resume-box.hidden { display: none; }
+.resume-info { text-align: left; }
+.resume-title { font-weight: 900; font-size: 14px; color: #fef08a; letter-spacing: 0.4px; }
+.resume-sub { font-size: 12.5px; color: #e2e8f0; margin-top: 2px; }
+.resume-actions { display: flex; gap: 8px; }
+
+.playoff-bracket {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.bracket-card {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.bracket-round {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #facc15;
+  margin-bottom: 6px;
+}
+.bracket-team {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  padding: 3px 0;
+  color: #e2e8f0;
+}
+.bracket-team.winner { font-weight: 900; color: #ffffff; }
+
+.champ-photo-frame {
+  margin: 12px auto;
+  max-width: 340px;
+  border: 3px solid #facc15;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.85);
+  padding: 10px;
+  text-align: center;
+}
+.champ-photo-frame img {
+  width: 100%;
+  max-height: 200px;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+}
+.champ-photo-placeholder {
+  padding: 22px 12px;
+  border: 2px dashed rgba(250, 204, 21, 0.45);
+  border-radius: 8px;
+  color: #cbd5e1;
+  font-size: 12.5px;
+}

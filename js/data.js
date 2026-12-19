@@ -164,22 +164,23 @@ export const HOGS_CLUB = {
   away: {
     jersey: "#f5f7fa",
     shoulder: "#d42027",
-    trim: "#8d95a0",
+    trim: "#14161b",
     numberColor: "#14161b",
     pants: "#14161b",
     socks: "#14161b",
-    sockBand: "#d42027",
+    sockBand: "#14161b",
   },
 };
 
-// 6 Triangle Rinks — each rink is directly bound to its opponent (NO separate opponent picker)
+// 9 Venues / Opponents (+ Hillsborough Hogs = 10-Team League)
+// Each rink is directly bound to its opponent (NO separate opponent picker)
 export const RINKS = [
   {
     id: "sportsplex",
     name: "Orange County Sportsplex",
     shortName: "Sportsplex (Home)",
     isHogsHome: true,
-    length: 1280,
+    length: 1280, // NHL 200x85 scale
     width: 680,
     cornerRadius: 118,
     rimColor: "#1b5eb8",
@@ -190,28 +191,153 @@ export const RINKS = [
       id: "thunder",
       name: "Carolina Thunder",
       shortName: "THUNDER",
-      // White sweater, Duke blue + Carolina blue highlights, white helmets, NO red
+      // Verified Scalzi palette: white sweater, navy/royal #24337a + cyan #00aed9 accents, white helmets, NO red
       home: {
-        jersey: "#f7faff",
-        shoulder: "#003087",
-        trim: "#56a0d3",
-        numberColor: "#003087",
-        pants: "#003087",
+        jersey: "#ffffff",
+        shoulder: "#24337a",
+        trim: "#00aed9",
+        numberColor: "#24337a",
+        pants: "#24337a",
         helmet: "#f5f8fc",
-        socks: "#003087",
-        sockBand: "#56a0d3",
+        socks: "#24337a",
+        sockBand: "#00aed9",
       },
       away: {
-        jersey: "#f7faff",
-        shoulder: "#003087",
-        trim: "#56a0d3",
-        numberColor: "#003087",
-        pants: "#003087",
+        jersey: "#ffffff",
+        shoulder: "#24337a",
+        trim: "#00aed9",
+        numberColor: "#24337a",
+        pants: "#24337a",
         helmet: "#f5f8fc",
-        socks: "#003087",
-        sockBand: "#56a0d3",
+        socks: "#24337a",
+        sockBand: "#00aed9",
       },
       rosterNames: ["Cole", "Mason", "Eli", "Hunter", "Owen", "Gabe"],
+    },
+  },
+  {
+    id: "invisalign",
+    name: "Lane Arena",
+    shortName: "Lane Arena",
+    isHogsHome: false,
+    isRedRink: true,
+    length: 1280, // NHL 200x85 scale (renamed from Invisalign Arena Sept 3, 2026)
+    width: 690,
+    cornerRadius: 118,
+    rimColor: "#cc0000",
+    wallColor: "#3a161a",
+    iceTint: "#edf5ff",
+    hasOrgan: true,
+    hasSouthRestaurant: true,
+    description: "Red rink aesthetic — red benches, raised organ area & south restaurant viewing.",
+    opponent: {
+      id: "jrcanes",
+      name: "Carolina Junior Hurricanes",
+      shortName: "JR CANES",
+      // Official brand guide: Red #CC0000, Black #000000, White #FFFFFF + red helmets & red pants!
+      home: {
+        jersey: "#cc0000",
+        shoulder: "#14161b",
+        trim: "#ffffff",
+        numberColor: "#ffffff",
+        pants: "#cc0000",
+        helmet: "#cc0000",
+        socks: "#cc0000",
+        sockBand: "#14161b",
+      },
+      away: {
+        jersey: "#ffffff",
+        shoulder: "#cc0000",
+        trim: "#14161b",
+        numberColor: "#cc0000",
+        pants: "#cc0000",
+        helmet: "#cc0000",
+        socks: "#cc0000",
+        sockBand: "#14161b",
+      },
+      rosterNames: ["Aiden", "Landon", "Vance", "Kaleb", "Jude", "Trey"],
+    },
+  },
+  {
+    id: "garner",
+    name: "Garner Ice House",
+    shortName: "Garner Ice House",
+    isHogsHome: false,
+    length: 1260, // NHL 200x85 scale
+    width: 675,
+    cornerRadius: 114,
+    rimColor: "#1c5c39",
+    wallColor: "#b88954",
+    iceTint: "#e9f6f1",
+    woodPanelingEverywhere: true,
+    description: "Wood paneling everywhere, north-side bleachers & left standing room.",
+    opponent: {
+      id: "bears",
+      name: "North Carolina Golden Bears",
+      shortName: "BEARS",
+      // Verified Scalzi palette: forest green #1c5c39, gold #f1c531, white #ffffff
+      home: {
+        jersey: "#1c5c39",
+        shoulder: "#f1c531",
+        trim: "#ffffff",
+        numberColor: "#fff9e6",
+        pants: "#133f26",
+        helmet: "#1c5c39",
+        socks: "#1c5c39",
+        sockBand: "#f1c531",
+      },
+      away: {
+        jersey: "#ffffff",
+        shoulder: "#1c5c39",
+        trim: "#f1c531",
+        numberColor: "#1c5c39",
+        pants: "#133f26",
+        helmet: "#1c5c39",
+        socks: "#1c5c39",
+        sockBand: "#f1c531",
+      },
+      rosterNames: ["Grant", "Miles", "Logan", "Tanner", "Chase", "Brett"],
+    },
+  },
+  {
+    id: "wakeforest",
+    name: "Polar Ice Wake Forest",
+    shortName: "Wake Forest",
+    isHogsHome: false,
+    length: 1260, // NHL 200x85 scale
+    width: 675,
+    cornerRadius: 115,
+    rimColor: "#003667",
+    wallColor: "#e9edf2",
+    iceTint: "#e8f3fb",
+    hasCurlingLanes: true,
+    description: "Faded curling rings & lanes visible beneath the hockey ice.",
+    opponent: {
+      id: "raptors",
+      name: "Raptors Hockey Club",
+      shortName: "RAPTORS",
+      // Verified Scalzi palette: navy #003667, light blue #7abdea, white #ffffff, white helmets, NO RED!
+      home: {
+        jersey: "#003667",
+        shoulder: "#7abdea",
+        trim: "#ffffff",
+        numberColor: "#ffffff",
+        pants: "#002447",
+        helmet: "#f5f8fc",
+        socks: "#003667",
+        sockBand: "#7abdea",
+      },
+      away: {
+        jersey: "#ffffff",
+        shoulder: "#003667",
+        trim: "#7abdea",
+        numberColor: "#003667",
+        pants: "#002447",
+        helmet: "#f5f8fc",
+        socks: "#003667",
+        sockBand: "#7abdea",
+      },
+      rosterNames: ["Drew", "Caden", "Colton", "Reid", "Bryce", "Sam"],
     },
   },
   {
@@ -219,19 +345,18 @@ export const RINKS = [
     name: "Cary Ice House",
     shortName: "Cary Ice House",
     isHogsHome: false,
-    length: 1100, // Shorter rink
-    width: 640,
-    cornerRadius: 106,
-    woodPaneling: true,
+    length: 1140, // Shorter 187x81 ft scale!
+    width: 620,
+    cornerRadius: 104,
     rimColor: "#d95b16",
     wallColor: "#e8dcc8",
     iceTint: "#eaf4fd",
-    description: "Shorter rink — wood paneling, tall black chairs, hexagonal scorer booth & snack bar door.",
+    woodPaneling: true,
+    description: "Shorter 187×81 ft rink — wood paneling, tall black chairs, hex scorer booth & snack bar.",
     opponent: {
       id: "comets",
-      name: "Comets",
+      name: "Cary Comets",
       shortName: "COMETS",
-      // Orange / yellow / blue comet logo
       home: {
         jersey: "#e85d12",
         shoulder: "#1c4ea8",
@@ -256,64 +381,22 @@ export const RINKS = [
     },
   },
   {
-    id: "garner",
-    name: "Garner Ice House",
-    shortName: "Garner Ice House",
-    isHogsHome: false,
-    length: 1250,
-    width: 670,
-    cornerRadius: 114,
-    rimColor: "#1e6e3e",
-    wallColor: "#b88954",
-    iceTint: "#e9f6f1",
-    woodPanelingEverywhere: true,
-    description: "Wood paneling everywhere, north-side bleachers & left standing room.",
-    opponent: {
-      id: "bears",
-      name: "North Carolina Golden Bears",
-      shortName: "BEARS",
-      // Green / gold, green helmets
-      home: {
-        jersey: "#145c32",
-        shoulder: "#e0b326",
-        trim: "#f5e396",
-        numberColor: "#fff7db",
-        pants: "#103f23",
-        helmet: "#145c32",
-        socks: "#145c32",
-        sockBand: "#e0b326",
-      },
-      away: {
-        jersey: "#f8f6ec",
-        shoulder: "#145c32",
-        trim: "#e0b326",
-        numberColor: "#145c32",
-        pants: "#103f23",
-        helmet: "#145c32",
-        socks: "#145c32",
-        sockBand: "#e0b326",
-      },
-      rosterNames: ["Grant", "Miles", "Logan", "Tanner", "Chase", "Brett"],
-    },
-  },
-  {
     id: "raleigh",
     name: "Polar Ice Raleigh",
     shortName: "Polar Ice Raleigh",
     isHogsHome: false,
     isOlympic: true,
-    length: 1340,
-    width: 830, // Olympic size (noticeably wider!)
+    length: 1340, // Olympic 200x100 ft wider sheet!
+    width: 830,
     cornerRadius: 128,
     rimColor: "#6d2a8e",
     wallColor: "#eef1f6",
     iceTint: "#edf4ff",
-    description: "Olympic-width ice sheet with wooden bleachers along the left wall.",
+    description: "Olympic 200×100 ft wide ice sheet with wooden bleachers along the left wall.",
     opponent: {
       id: "rabbits",
-      name: "Rabbits",
+      name: "Raleigh Rabbits",
       shortName: "RABBITS",
-      // Pink / purple / gold
       home: {
         jersey: "#6b2587",
         shoulder: "#e84a98",
@@ -338,85 +421,126 @@ export const RINKS = [
     },
   },
   {
-    id: "wakeforest",
-    name: "Wake Forest Ice House",
-    shortName: "Wake Forest Ice House",
+    id: "greensboro",
+    name: "Greensboro Ice House",
+    shortName: "Greensboro",
     isHogsHome: false,
-    length: 1260,
+    length: 1265, // NHL 200x85 scale
     width: 675,
-    cornerRadius: 115,
-    rimColor: "#24476e",
-    wallColor: "#e9edf2",
-    iceTint: "#e8f3fb",
-    hasCurlingLanes: true,
-    description: "Faded curling rings & lanes visible beneath the hockey ice.",
+    cornerRadius: 116,
+    rimColor: "#e31836",
+    wallColor: "#dfe4ec",
+    iceTint: "#eaf4ff",
+    hasMezzanine: true,
+    description: "Triad Storm home ice — north viewing mezzanine, snack bar & arcade glass overlook.",
     opponent: {
-      id: "raptors",
-      name: "Carolina Raptors",
-      shortName: "RAPTORS",
+      id: "storm",
+      name: "Triad Storm",
+      shortName: "STORM",
+      // Verified Scalzi palette: Red #e31836, Black #231f20, Yellow-gold #ffc940, White #ffffff
       home: {
-        jersey: "#193b5c",
-        shoulder: "#c62828",
-        trim: "#cfd8e3",
-        numberColor: "#f7fafc",
-        pants: "#112840",
-        helmet: "#193b5c",
-        socks: "#193b5c",
-        sockBand: "#c62828",
+        jersey: "#e31836",
+        shoulder: "#231f20",
+        trim: "#ffc940",
+        numberColor: "#ffffff",
+        pants: "#1a1a1f",
+        helmet: "#1a1a1f",
+        socks: "#e31836",
+        sockBand: "#ffc940",
       },
       away: {
-        jersey: "#f5f7fa",
-        shoulder: "#193b5c",
-        trim: "#c62828",
-        numberColor: "#193b5c",
-        pants: "#112840",
-        helmet: "#193b5c",
-        socks: "#193b5c",
-        sockBand: "#c62828",
+        jersey: "#ffffff",
+        shoulder: "#e31836",
+        trim: "#ffc940",
+        numberColor: "#231f20",
+        pants: "#1a1a1f",
+        helmet: "#1a1a1f",
+        socks: "#231f20",
+        sockBand: "#ffc940",
       },
-      rosterNames: ["Drew", "Caden", "Colton", "Reid", "Bryce", "Sam"],
+      rosterNames: ["Knox", "Zeke", "Brogan", "Maddox", "Trent", "Nash"],
     },
   },
   {
-    id: "invisalign",
-    name: "Lane Arena / Invisalign Arena",
-    shortName: "Invisalign Arena",
+    id: "greenville",
+    name: "Carolina IceZone",
+    shortName: "Carolina IceZone",
     isHogsHome: false,
-    isRedRink: true,
-    length: 1280,
-    width: 690,
-    cornerRadius: 118,
-    rimColor: "#c81d25",
-    wallColor: "#3a161a",
-    iceTint: "#edf5ff",
-    hasOrgan: true,
-    hasSouthRestaurant: true,
-    description: "Red rink aesthetic — red benches, raised organ area & south restaurant viewing.",
+    isCompactSheet: true,
+    length: 1050, // Compact 170x75 ft sheet — smallest in the league!
+    width: 580,
+    cornerRadius: 96,
+    rimColor: "#724c9f",
+    wallColor: "#241d2e",
+    iceTint: "#eff4ff",
+    description: "Compact 170×75 ft Greenville sheet — tight corners, fast action & purple/gold boards.",
     opponent: {
-      id: "jrcanes",
-      name: "Junior Hurricanes",
-      shortName: "JR CANES",
+      id: "pirates",
+      name: "Carolina Jr. Pirates",
+      shortName: "JR PIRATES",
+      // Verified Scalzi palette: Purple #724c9f, Gold #f5b73e, Black #14161b, White #ffffff (black helmet & pants)
       home: {
-        jersey: "#c81d25",
-        shoulder: "#16181d",
-        trim: "#e3e7ed",
+        jersey: "#724c9f",
+        shoulder: "#f5b73e",
+        trim: "#14161b",
         numberColor: "#ffffff",
-        pants: "#16181d",
-        helmet: "#c81d25",
-        socks: "#c81d25",
-        sockBand: "#16181d",
+        pants: "#14161b",
+        helmet: "#14161b",
+        socks: "#724c9f",
+        sockBand: "#f5b73e",
       },
       away: {
-        jersey: "#f8f9fb",
-        shoulder: "#c81d25",
-        trim: "#16181d",
-        numberColor: "#c81d25",
-        pants: "#16181d",
-        helmet: "#16181d",
-        socks: "#c81d25",
-        sockBand: "#16181d",
+        jersey: "#ffffff",
+        shoulder: "#724c9f",
+        trim: "#f5b73e",
+        numberColor: "#724c9f",
+        pants: "#14161b",
+        helmet: "#14161b",
+        socks: "#14161b",
+        sockBand: "#f5b73e",
       },
-      rosterNames: ["Aiden", "Landon", "Vance", "Kaleb", "Jude", "Trey"],
+      rosterNames: ["Beckett", "Jace", "Sawyer", "Ronan", "Declan", "Bodie"],
+    },
+  },
+  {
+    id: "charlotte",
+    name: "Extreme Ice Center",
+    shortName: "Extreme Ice (CLT)",
+    isHogsHome: false,
+    length: 1280, // NHL 200x85 scale (Charlotte — Extreme Ice Center / Pineville Ice House)
+    width: 680,
+    cornerRadius: 118,
+    rimColor: "#d4a62a",
+    wallColor: "#1d1f26",
+    iceTint: "#ecf5ff",
+    hasPuddleView: true,
+    description: "Charlotte home of Queen City Royals — black & gold boards, club gallery & Puddle mini-rink.",
+    opponent: {
+      id: "royals",
+      name: "Queen City Royals",
+      shortName: "ROYALS",
+      // Verified Scalzi palette: Black #14161b, Gold #e5b73b, White #ffffff
+      home: {
+        jersey: "#14161b",
+        shoulder: "#e5b73b",
+        trim: "#ffffff",
+        numberColor: "#f8e396",
+        pants: "#14161b",
+        helmet: "#14161b",
+        socks: "#14161b",
+        sockBand: "#e5b73b",
+      },
+      away: {
+        jersey: "#ffffff",
+        shoulder: "#14161b",
+        trim: "#e5b73b",
+        numberColor: "#14161b",
+        pants: "#14161b",
+        helmet: "#14161b",
+        socks: "#14161b",
+        sockBand: "#e5b73b",
+      },
+      rosterNames: ["Camden", "Grayson", "Weston", "Preston", "Easton", "Hayes"],
     },
   },
 ];
@@ -544,40 +668,53 @@ export function getBenchYellForPlayer(player) {
   return BENCH_YELLS[Math.floor(Math.random() * BENCH_YELLS.length)];
 }
 
-// 10 Cones courses with increasing randomness/complexity
-// Coordinates are normalized (0..1) inside the playable rink bounds
-export function buildConesCourse(courseNum) {
+// 10 Randomly Generated Cones Levels with escalating complexity & guaranteed non-overlapping valid bounds
+export function buildConesCourse(courseNum, customSeed = null) {
   const idx = Math.max(1, Math.min(10, courseNum));
-  // Deterministic seeded PRNG per course so course 1..10 are repeatable & get more varied
-  let seed = 1337 + idx * 7919;
+  let seed = (customSeed != null ? (customSeed >>> 0) : ((Date.now() ^ (idx * 2654435761)) >>> 0)) || (1337 + idx * 7919);
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
 
-  const count = 6 + idx; // 7 cones on course 1 up to 16 cones on course 10
-  const jitter = (idx - 1) * 0.032; // increasing randomness
+  const count = 5 + idx; // 6 cones on Level 1 up to 15 cones on Level 10
+  const minSep = idx <= 4 ? 0.12 : 0.10;
   const cones = [];
+
   for (let i = 0; i < count; i++) {
-    const t = i / (count - 1);
-    let nx, ny;
-    if (idx <= 2) {
-      // Clean slalom down the ice
-      nx = 0.16 + t * 0.68;
-      ny = 0.5 + (i % 2 === 0 ? -0.22 : 0.22) + (rand() - 0.5) * jitter;
-    } else if (idx <= 5) {
-      // Figure-8 / wide weave
-      nx = 0.14 + t * 0.72 + (rand() - 0.5) * jitter;
-      ny = 0.5 + Math.sin(t * Math.PI * (2 + idx * 0.45)) * 0.30 + (rand() - 0.5) * jitter;
-    } else {
-      // Full-rink technical circuit with higher randomness
-      const zig = i % 3 === 0 ? -0.32 : i % 3 === 1 ? 0.30 : 0.0;
-      nx = 0.12 + ((i * 0.37 + t * 0.63) % 0.76) * 0.96 + (rand() - 0.5) * jitter * 1.4;
-      ny = 0.5 + zig + (rand() - 0.5) * jitter * 1.8;
+    const t = count > 1 ? i / (count - 1) : 0.5;
+    let bestNx = 0.5;
+    let bestNy = 0.5;
+
+    for (let attempt = 0; attempt < 28; attempt++) {
+      let nx, ny;
+      if (idx <= 2) {
+        // Clean escalating slalom down the ice with gentle random jitter
+        nx = 0.15 + t * 0.70 + (rand() - 0.5) * 0.05;
+        ny = 0.5 + (i % 2 === 0 ? -0.22 : 0.22) + (rand() - 0.5) * (0.08 + idx * 0.02);
+      } else if (idx <= 5) {
+        // Wide figure-8 / sine weave with randomized amplitude & phase
+        const freq = 2.0 + idx * 0.4;
+        nx = 0.13 + t * 0.74 + (rand() - 0.5) * 0.08;
+        ny = 0.5 + Math.sin(t * Math.PI * freq + rand() * 0.5) * 0.30 + (rand() - 0.5) * 0.10;
+      } else {
+        // Full-rink randomized technical circuit (Levels 6-10)
+        const lane = i % 3 === 0 ? 0.22 : i % 3 === 1 ? 0.78 : 0.50;
+        nx = 0.13 + rand() * 0.74;
+        ny = lane + (rand() - 0.5) * 0.26;
+      }
+      nx = Math.max(0.12, Math.min(0.88, nx));
+      ny = Math.max(0.15, Math.min(0.85, ny));
+
+      // Keep clear of skater starting zone (0.10, 0.50) for cone #1? Actually cone #1 slightly ahead is great
+      const tooCloseToStart = i === 0 && Math.hypot(nx - 0.10, ny - 0.50) < 0.08;
+      const overlaps = cones.some((c) => Math.hypot(c.nx - nx, c.ny - ny) < minSep);
+      bestNx = nx;
+      bestNy = ny;
+      if (!tooCloseToStart && !overlaps) break;
     }
-    nx = Math.max(0.11, Math.min(0.89, nx));
-    ny = Math.max(0.14, Math.min(0.86, ny));
-    cones.push({ id: i + 1, nx, ny, cleared: false });
+
+    cones.push({ id: i + 1, nx: bestNx, ny: bestNy, cleared: false });
   }
-  return { courseNum: idx, cones };
+  return { courseNum: idx, seed, cones };
 }

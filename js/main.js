@@ -2,18 +2,24 @@
 import { DIFFICULTIES, HOGS_BY_ID, HOGS_ROSTER, RINK_BY_ID, RINKS } from "./data.js";
 import { sound } from "./audio.js";
 import {
+  clearActiveGame,
+  getNextPlayoffMatchForHogs,
+  loadActiveGame,
   loadBanners,
   loadLineup,
   loadPrefs,
   loadSeason,
   loadSkillsRecords,
+  loadTeamPhoto,
   recordConesTime,
   recordSeasonGameResult,
   recordShootoutWin,
   recordZamboniTime,
   resetSeason,
+  saveActiveGame,
   saveLineup,
   savePrefs,
+  saveTeamPhoto,
   sortStandings,
 } from "./storage.js";
 import { HogsSim } from "./sim.js";
@@ -35,6 +41,8 @@ const state = {
   sim: null,
   rafId: null,
   lastFrameAt: 0,
+  lastAutoSaveAt: 0,
+  teamPhoto: loadTeamPhoto(),
 };
 
 sound.setMuted(state.prefs.muted);
@@ -77,7 +85,39 @@ function renderMenu() {
   $("menu-banner-count").textContent =
     state.banners.length > 0
       ? `🏆 ${state.banners.length} Championship Banner${state.banners.length > 1 ? "s" : ""} hanging at Sportsplex`
-      : "Triangle Youth Hockey • Top-Down 5v5 Arcade";
+      : "10-Team NC Youth Hockey • NHL '95 Arcade";
+
+  const resumeBox = $("menu-resume-box");
+  const saved = loadActiveGame();
+  if (resumeBox) {
+    if (saved && RINK_BY_ID[saved.rinkId]) {
+      const r = RINK_BY_ID[saved.rinkId];
+      const perLabel = saved.period <= 3 ? `P${saved.period}` : saved.period === 4 ? "OT" : "SO";
+      resumeBox.classList.remove("hidden");
+      resumeBox.innerHTML = `
+        <div class="resume-info">
+          <div class="resume-title">SAVED GAME IN PROGRESS</div>
+          <div class="resume-sub">HOGS ${saved.score?.hogs ?? 0} - ${saved.score?.opp ?? 0} ${r.opponent.shortName} • ${perLabel} ${formatClock(saved.clock ?? 0)} @ ${r.shortName}</div>
+        </div>
+        <div class="resume-actions">
+          <button id="btn-resume-saved" class="btn btn-primary btn-sm">Resume Game</button>
+          <button id="btn-discard-saved" class="btn btn-ghost btn-sm">Discard</button>
+        </div>
+      `;
+      $("btn-resume-saved").onclick = () => {
+        state.activeSeasonGameIndex = saved.activeSeasonGameIndex ?? null;
+        state.prefs.difficulty = saved.difficulty || state.prefs.difficulty;
+        launchGame({ mode: saved.mode, rinkId: saved.rinkId, restoreSnapshot: saved });
+      };
+      $("btn-discard-saved").onclick = () => {
+        clearActiveGame();
+        renderMenu();
+      };
+    } else {
+      resumeBox.classList.add("hidden");
+      resumeBox.innerHTML = "";
+    }
+  }
 }
 
 function renderDifficultyPills(containerId) {
@@ -126,7 +166,8 @@ function renderQuickSetup() {
 function renderSeason() {
   state.season = loadSeason();
   const s = state.season;
-  $("season-title").textContent = `Season ${s.seasonNumber}`;
+  const totalGames = s.schedule.length;
+  $("season-title").textContent = `Season ${s.seasonNumber} (10-Team League)`;
   renderDifficultyPills("season-diff-row");
 
   const champBox = $("season-champion-box");
@@ -139,17 +180,43 @@ function renderSeason() {
     const starters = [...state.lineup.offense, ...state.lineup.defense, state.lineup.goalie]
       .map((id) => HOGS_BY_ID[id])
       .filter(Boolean);
+    const photoSrc = state.teamPhoto || null;
     champBox.innerHTML = `
       <div class="champ-trophy">🏆</div>
       <h4>${champId === "hogs" ? "HILLSBOROUGH HOGS BLACK ARE CHAMPIONS!" : `${champName} Won the Championship`}</h4>
       <div class="champ-banner-box">SEASON ${s.seasonNumber} CHAMPIONS • ${champName.toUpperCase()}</div>
       ${champId === "hogs" ? `
+        <div class="champ-photo-frame">
+          ${photoSrc
+            ? `<img src="${photoSrc}" alt="Hillsborough Hogs Championship Team Photo" />`
+            : `<div class="champ-photo-placeholder">📸 Hogs Championship Team Photo Slot<br/><span class="muted">Upload your team photo to hang it on the banner!</span></div>`}
+          <div style="margin-top:8px;">
+            <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
+              ${photoSrc ? "Change Team Photo" : "Upload Team Photo"}
+              <input id="input-team-photo" type="file" accept="image/*" style="display:none;" />
+            </label>
+          </div>
+        </div>
         <p class="muted">Banner hung in the rafters at Orange County Sportsplex!</p>
         <div class="champ-pose-row">
           ${starters.map((p) => `<span class="champ-player-badge">#${p.number} ${p.name}</span>`).join("")}
         </div>
       ` : ""}
     `;
+    const photoInput = $("input-team-photo");
+    if (photoInput) {
+      photoInput.onchange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          state.teamPhoto = String(reader.result || "");
+          saveTeamPhoto(state.teamPhoto);
+          renderSeason();
+        };
+        reader.readAsDataURL(file);
+      };
+    }
     nextBox.innerHTML = `<p class="muted">Season ${s.seasonNumber} is complete. Tap <strong>New Season</strong> above to start fresh.</p>`;
   } else {
     champBox.classList.add("hidden");
@@ -157,7 +224,7 @@ function renderSeason() {
       const nextGame = s.schedule.find((g) => !g.played);
       const rink = nextGame ? RINK_BY_ID[nextGame.rinkId] : null;
       nextBox.innerHTML = nextGame && rink
-        ? `<h4>Next Regular Season Game (${nextGame.gameIndex + 1}/6)</h4>
+        ? `<h4>Next Regular Season Game (${nextGame.gameIndex + 1}/${totalGames})</h4>
            <p style="margin:0 0 10px;"><strong>${rink.name}</strong> vs <strong>${rink.opponent.name}</strong></p>
            <button id="btn-play-season-next" class="btn btn-primary btn-lg">Play Game ${nextGame.gameIndex + 1}</button>`
         : "";
@@ -169,29 +236,27 @@ function renderSeason() {
         };
       }
     } else if (s.phase === "playoffs" && s.playoffs) {
-      const nextPo = s.playoffs.matches.find((m) => !m.played && m.involvesHogs);
+      const nextPo = getNextPlayoffMatchForHogs(s);
       const rink = nextPo ? RINK_BY_ID[nextPo.rinkId] : null;
+      const roundLabel = nextPo?.round === "final" ? "Championship Final" : "Playoff Semifinal";
       nextBox.innerHTML = nextPo && rink
-        ? `<h4>Top-4 Round-Robin Playoffs</h4>
+        ? `<h4>Top-4 Playoffs — ${roundLabel}</h4>
            <p style="margin:0 0 10px;"><strong>${rink.name}</strong> vs <strong>${rink.opponent.name}</strong></p>
-           <button id="btn-play-season-next" class="btn btn-primary btn-lg">Play Playoff Game</button>`
+           <button id="btn-play-season-next" class="btn btn-primary btn-lg">Play ${roundLabel}</button>`
         : "";
       const btn = $("btn-play-season-next");
       if (btn && nextPo) {
         btn.onclick = () => {
-          state.activeSeasonGameIndex = nextPo.matchIndex;
+          state.activeSeasonGameIndex = nextPo.id;
           launchGame({ mode: "season", rinkId: nextPo.rinkId });
         };
       }
     }
   }
 
-  // Standings table (sorted with exact tiebreaker order)
-  const usePo = s.phase !== "regular" && s.playoffs;
-  $("season-table-heading").textContent = usePo ? "Playoff Round-Robin Standings (Top 4)" : "Regular Season Standings (Top 4 Make Playoffs)";
-  const rows = usePo
-    ? sortStandings(s.playoffs.standings, s.playoffs.headToHead)
-    : sortStandings(s.standings, s.headToHead);
+  // Regular season 10-team standings table (always visible; W=2, OTL=1, L=0)
+  $("season-table-heading").textContent = "10-Team Standings (W=2 • OTL=1 • Top 4 Make Playoffs)";
+  const rows = sortStandings(s.standings, s.headToHead);
 
   $("season-standings").innerHTML = `
     <table class="standings-table">
@@ -199,7 +264,7 @@ function renderSeason() {
       <tbody>
         ${rows.map((r, i) => `
           <tr class="${r.id === "hogs" ? "is-hogs" : ""}">
-            <td>${i + 1}</td>
+            <td>${i + 1}${i < 4 ? "★" : ""}</td>
             <td>${r.shortName}</td>
             <td>${r.gp}</td><td>${r.w}</td><td>${r.l}</td><td>${r.otl}</td>
             <td><strong>${r.pts}</strong></td>
@@ -211,20 +276,37 @@ function renderSeason() {
     </table>
   `;
 
-  // Schedule list
-  $("season-sched-heading").textContent = usePo ? "Playoff Matches" : "6-Game Regular Season Slate";
-  if (usePo) {
-    $("season-schedule").innerHTML = s.playoffs.matches.map((m) => {
+  // Schedule OR Playoff Bracket
+  const showBracket = s.phase !== "regular" && s.playoffs;
+  $("season-sched-heading").textContent = showBracket ? "Top-4 Playoff Bracket (Semifinals → Final)" : `${totalGames}-Game Regular Season Slate`;
+  if (showBracket) {
+    const po = s.playoffs;
+    const renderMatchCard = (m, title) => {
+      if (!m) {
+        return `<div class="bracket-card"><div class="bracket-round">${title}</div><div class="muted">Awaiting semifinal winners</div></div>`;
+      }
       const aName = s.standings[m.teamA]?.shortName || m.teamA;
       const bName = s.standings[m.teamB]?.shortName || m.teamB;
-      const res = m.played ? `${m.scoreA} - ${m.scoreB}${m.ot ? " (OT)" : ""}` : "Upcoming";
-      return `<div class="sched-row"><span>${aName} vs ${bName}</span><strong>${res}</strong></div>`;
-    }).join("");
+      return `
+        <div class="bracket-card">
+          <div class="bracket-round">${title}${m.ot ? " (OT)" : ""}</div>
+          <div class="bracket-team ${m.winnerId === m.teamA ? "winner" : ""}"><span>${aName}</span><span>${m.played ? m.scoreA : "—"}</span></div>
+          <div class="bracket-team ${m.winnerId === m.teamB ? "winner" : ""}"><span>${bName}</span><span>${m.played ? m.scoreB : "—"}</span></div>
+        </div>
+      `;
+    };
+    $("season-schedule").innerHTML = `
+      <div class="playoff-bracket">
+        ${renderMatchCard(po.semis[0], "Semifinal 1 (#1 vs #4)")}
+        ${renderMatchCard(po.semis[1], "Semifinal 2 (#2 vs #3)")}
+        ${renderMatchCard(po.final, "Championship Final")}
+      </div>
+    `;
   } else {
     $("season-schedule").innerHTML = s.schedule.map((g) => {
       const rink = RINK_BY_ID[g.rinkId];
-      const res = g.played ? `HOGS ${g.hogsScore} - ${g.oppScore}${g.so ? " (SO)" : g.ot ? " (OT)" : ""}` : "Upcoming";
-      return `<div class="sched-row"><span>G${g.gameIndex + 1}: ${rink.shortName} vs ${rink.opponent.shortName}</span><strong>${res}</strong></div>`;
+      const res = g.played ? `${g.hogsScore} - ${g.oppScore}${g.so ? " (SO)" : g.ot ? " (OT)" : ""}` : "Upcoming";
+      return `<div class="sched-row"><span>#${g.gameIndex + 1} ${rink.shortName} vs ${rink.opponent.shortName}</span><strong>${res}</strong></div>`;
     }).join("");
   }
 }
@@ -374,8 +456,11 @@ function launchGame(opts) {
     selectedSkaterId: state.selectedSkillsSkaterId,
     conesCourseNum: state.selectedConesCourse,
     banners: state.banners,
+    teamPhotoUrl: state.teamPhoto,
+    restoreSnapshot: opts.restoreSnapshot || null,
     onFinish: (result) => handleGameFinish(result),
   });
+  state.lastAutoSaveAt = performance.now();
   state.sim = sim;
   showScreen("game");
   configureControlsForMode(opts.mode);
@@ -417,6 +502,11 @@ function startLoop() {
       const ctx = canvas.getContext("2d");
       drawGame(ctx, canvas, state.sim);
       updateHud(state.sim);
+      if (now - state.lastAutoSaveAt > 2500 && !state.sim.finished && (state.sim.mode === "quick" || state.sim.mode === "season")) {
+        state.lastAutoSaveAt = now;
+        const snap = state.sim.serializeState({ activeSeasonGameIndex: state.activeSeasonGameIndex });
+        if (snap) saveActiveGame(snap);
+      }
     }
     state.rafId = requestAnimationFrame(tick);
   };
@@ -480,6 +570,7 @@ function handleGameFinish(res) {
   actions.innerHTML = "";
 
   if (res.mode === "quick" || res.mode === "season") {
+    clearActiveGame();
     const won = res.hogsScore > res.oppScore;
     const suffix = res.wentSO ? " (SO)" : res.wentOT ? " (OT)" : "";
     title.textContent = won ? `HOGS WIN!${suffix}` : `FINAL${suffix}`;
@@ -536,7 +627,7 @@ function handleGameFinish(res) {
     actions.appendChild(btnSkills);
   } else if (res.mode === "skills_zamboni") {
     const rec = recordZamboniTime(res.timeMs);
-    title.textContent = "100% ICE CLEARED!";
+    title.textContent = `100% ICE CLEARED! (GRADE ${res.grade || "A"})`;
     body.innerHTML = `
       <p style="font-size:20px;font-weight:900;">${formatMs(res.timeMs)}</p>
       <p class="rec-line">${rec.isBest ? "★ NEW BEST TIME!" : `Best: ${formatMs(rec.bestMs)}`}</p>
@@ -798,3 +889,15 @@ window.__HOGS5__ = {
   sortStandings,
   recordSeasonGameResult,
 };
+
+// Auto-save active 5v5 game state when pausing, switching apps, or closing tab
+function persistActiveGameNow() {
+  if (state.screen === "game" && state.sim && !state.sim.finished && (state.sim.mode === "quick" || state.sim.mode === "season")) {
+    const snap = state.sim.serializeState({ activeSeasonGameIndex: state.activeSeasonGameIndex });
+    if (snap) saveActiveGame(snap);
+  }
+}
+window.addEventListener("pagehide", persistActiveGameNow);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") persistActiveGameNow();
+});
