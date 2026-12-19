@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#10141c" />
+  <title>Hogs Five — 14U Hillsborough Hogs Black</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 1. SPLASH SCREEN -->
+    <section id="screen-splash" class="screen screen-active">
+      <div class="splash-card">
+        <div class="splash-crest">
+          <div class="crest-ring">
+            <span class="crest-num">5v5</span>
+          </div>
+        </div>
+        <h1 class="splash-title">HOGS FIVE</h1>
+        <p class="splash-sub">14U HILLSBOROUGH HOGS BLACK • TRIANGLE YOUTH HOCKEY</p>
+        <p class="splash-tagline">Arcade 5-on-5 Hockey • Six Triangle Rinks • Season, Playoffs &amp; Skills</p>
+        <button id="btn-start-game" class="btn btn-primary btn-xl">Start Game</button>
+      </div>
+    </section>
+
+    <!-- 2. MAIN MENU -->
+    <section id="screen-menu" class="screen">
+      <header class="top-bar">
+        <div class="brand-mini">
+          <span class="badge-red">HOGS</span>
+          <span class="brand-text">HOGS FIVE</span>
+        </div>
+        <button id="btn-menu-mute" class="btn btn-ghost btn-sm" aria-label="Toggle Sound">SFX: ON</button>
+      </header>
+      <div class="menu-wrap">
+        <div class="menu-hero">
+          <h2>HILLSBOROUGH HOGS BLACK</h2>
+          <p id="menu-banner-count" class="muted"></p>
+        </div>
+        <div class="menu-grid">
+          <button id="nav-quick" class="menu-tile tile-red">
+            <span class="tile-title">Quick Game</span>
+            <span class="tile-desc">Pick a Triangle rink &amp; drop the puck (5v5 + 60s OT + Shootout)</span>
+          </button>
+          <button id="nav-season" class="menu-tile">
+            <span class="tile-title">Season &amp; Playoffs</span>
+            <span class="tile-desc">6-game Triangle slate, Top-4 round-robin playoffs &amp; championship banners</span>
+          </button>
+          <button id="nav-lineup" class="menu-tile">
+            <span class="tile-title">Lineup / Locker</span>
+            <span class="tile-desc">Set your 3 Offense, 2 Defense &amp; Goalie starters</span>
+          </button>
+          <button id="nav-skills" class="menu-tile">
+            <span class="tile-title">Skills Challenge</span>
+            <span class="tile-desc">Overhead Shootout, 10 Cones Courses &amp; Zamboni Resurfacing</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. QUICK GAME SETUP -->
+    <section id="screen-quick" class="screen">
+      <header class="top-bar">
+        <button class="btn btn-ghost btn-sm" data-back="menu">← Menu</button>
+        <h3>Quick Game</h3>
+        <span></span>
+      </header>
+      <div class="scroll-body">
+        <div class="panel">
+          <h4>Difficulty</h4>
+          <div id="quick-diff-row" class="pill-row"></div>
+        </div>
+        <div class="panel">
+          <h4>Choose Rink <span class="muted">(sets opponent automatically)</span></h4>
+          <div id="quick-rink-list" class="rink-grid"></div>
+        </div>
+        <div class="action-bar">
+          <button id="btn-play-quick" class="btn btn-primary btn-lg">Drop the Puck</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. SEASON & PLAYOFFS -->
+    <section id="screen-season" class="screen">
+      <header class="top-bar">
+        <button class="btn btn-ghost btn-sm" data-back="menu">← Menu</button>
+        <h3 id="season-title">Season 1</h3>
+        <button id="btn-new-season" class="btn btn-danger btn-sm">New Season</button>
+      </header>
+      <div class="scroll-body">
+        <div class="panel">
+          <h4>Difficulty</h4>
+          <div id="season-diff-row" class="pill-row"></div>
+        </div>
+        <div id="season-champion-box" class="panel champion-panel hidden"></div>
+        <div id="season-next-box" class="panel"></div>
+        <div class="panel">
+          <h4 id="season-table-heading">Standings</h4>
+          <div id="season-standings"></div>
+        </div>
+        <div class="panel">
+          <h4 id="season-sched-heading">Schedule</h4>
+          <div id="season-schedule"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. LINEUP / LOCKER (ZERO NUMERIC STATS SHOWN!) -->
+    <section id="screen-lineup" class="screen">
+      <header class="top-bar">
+        <button class="btn btn-ghost btn-sm" data-back="menu">← Menu</button>
+        <h3>Lineup / Locker</h3>
+        <button id="btn-lineup-reset" class="btn btn-ghost btn-sm">Reset</button>
+      </header>
+      <div class="scroll-body">
+        <p class="hint-text">Drag &amp; drop or tap any two players to swap slots.</p>
+        <div class="panel">
+          <h4>Offense (3)</h4>
+          <div id="lineup-offense" class="slot-row slot-row-3"></div>
+          <h4 style="margin-top:12px;">Defense (2)</h4>
+          <div id="lineup-defense" class="slot-row slot-row-2"></div>
+          <h4 style="margin-top:12px;">Goalie</h4>
+          <div id="lineup-goalie" class="slot-row slot-row-1"></div>
+        </div>
+        <div class="panel">
+          <h4>Bench Roster</h4>
+          <div id="lineup-bench" class="bench-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. SKILLS HUB -->
+    <section id="screen-skills" class="screen">
+      <header class="top-bar">
+        <button class="btn btn-ghost btn-sm" data-back="menu">← Menu</button>
+        <h3>Skills Challenge</h3>
+        <span></span>
+      </header>
+      <div class="scroll-body">
+        <div class="panel">
+          <h4>Pick Hogs Player</h4>
+          <div id="skills-skater-list" class="skater-chips"></div>
+        </div>
+        <div class="skills-cards">
+          <div class="panel skill-card">
+            <h4>Overhead Shootout</h4>
+            <p class="muted">5 alternating shots per side + sudden death. Overhead camera with stick aim &amp; Shot button.</p>
+            <p id="skills-so-rec" class="rec-line"></p>
+            <button id="btn-play-shootout" class="btn btn-primary">Play Shootout</button>
+          </div>
+          <div class="panel skill-card">
+            <h4>Cones Drill (10 Courses)</h4>
+            <p class="muted">Weave through all cones in order. Courses 1–10 increase in randomness.</p>
+            <div id="cones-course-row" class="course-grid"></div>
+            <p id="skills-cones-rec" class="rec-line"></p>
+            <button id="btn-play-cones" class="btn btn-primary">Start Cones</button>
+          </div>
+          <div class="panel skill-card">
+            <h4>Zamboni Resurfacing</h4>
+            <p class="muted">Clear 100% of the ice using the steering wheel. Your player's number rides on the hood!</p>
+            <p id="skills-zam-rec" class="rec-line"></p>
+            <button id="btn-play-zamboni" class="btn btn-primary">Drive Zamboni</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. LIVE GAME CANVAS + HUD + MOBILE CONTROLS -->
+    <section id="screen-game" class="screen">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Top HUD -->
+      <div id="game-hud" class="hud-bar">
+        <div id="hud-left" class="hud-block"></div>
+        <div id="hud-center" class="hud-block hud-center"></div>
+        <div id="hud-right" class="hud-block hud-actions">
+          <button id="btn-game-mute" class="hud-btn" title="Mute (M)">🔊</button>
+          <button id="btn-game-pause" class="hud-btn" title="Pause (Esc)">⏸</button>
+        </div>
+      </div>
+
+      <!-- In-game Banner (Goals, ONE-TIMER!, Period, OT, Shootout) -->
+      <div id="game-banner" class="game-banner hidden">
+        <div id="game-banner-title" class="banner-title"></div>
+        <div id="game-banner-sub" class="banner-sub"></div>
+      </div>
+
+      <!-- Mobile Controls Overlay: Left Analog Stick + Right 4 Xbox-Style Buttons -->
+      <div id="controls-hockey" class="controls-layer">
+        <div id="stick-zone" class="stick-zone">
+          <div class="stick-base">
+            <div id="stick-knob" class="stick-knob"></div>
+          </div>
+        </div>
+
+        <div id="buttons-zone" class="buttons-zone">
+          <button id="btn-switch" class="ctrl-btn ctrl-switch" data-action="switch">SWITCH</button>
+          <button id="btn-hit" class="ctrl-btn ctrl-hit" data-action="hit">HIT<br/>POKE</button>
+          <button id="btn-pass" class="ctrl-btn ctrl-pass" data-action="pass">PASS</button>
+          <button id="btn-shoot" class="ctrl-btn ctrl-shoot" data-action="shoot">
+            <svg class="charge-svg" viewBox="0 0 100 100">
+              <circle class="charge-bg" cx="50" cy="50" r="44" />
+              <circle id="charge-ring" class="charge-fg" cx="50" cy="50" r="44" />
+            </svg>
+            <span class="shoot-label">SHOOT</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Zamboni Steering Wheel Overlay -->
+      <div id="controls-zamboni" class="controls-layer hidden">
+        <div class="wheel-wrap">
+          <div id="zam-wheel" class="zam-wheel" aria-label="Steering Wheel">
+            <div class="wheel-spoke spoke-h"></div>
+            <div class="wheel-spoke spoke-v"></div>
+            <div class="wheel-hub">STEER</div>
+          </div>
+          <div class="wheel-hint">Drag wheel or use ← / → (snaps to center)</div>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="overlay-pause" class="modal-backdrop hidden">
+        <div class="modal-card">
+          <h3>Game Paused</h3>
+          <p class="muted" style="font-size:12px;">Keyboard: WASD/Arrows • Space/J Shoot • K/Shift Pass • L/E Hit • Q/Tab Switch • M Mute</p>
+          <div class="modal-actions">
+            <button id="btn-resume" class="btn btn-primary">Resume</button>
+            <button id="btn-restart" class="btn btn-ghost">Restart</button>
+            <button id="btn-quit" class="btn btn-danger">Exit to Menu</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Post-Game / Skills Complete Summary Overlay -->
+      <div id="overlay-summary" class="modal-backdrop hidden">
+        <div class="modal-card">
+          <h3 id="summary-title">Final</h3>
+          <div id="summary-body" class="summary-body"></div>
+          <div id="summary-actions" class="modal-actions"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,1732 @@
+// Hogs Five — Complete Simulation Engine
+// Covers: 5v5 Quick/Season (with 60s OT + Best-of-3 Overhead Shootout),
+// Skills Overhead Shootout (5 rounds + SD, NO first-person), Cones (10 courses), Zamboni.
+
+import {
+  BENCH_YELLS,
+  DIFFICULTIES,
+  HOGS_BY_ID,
+  HOGS_CLUB,
+  RINK_BY_ID,
+  SIZE_TIERS,
+  buildConesCourse,
+  getCrowdLineForPlayer,
+} from "./data.js";
+import { sound } from "./audio.js";
+
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const hypot = (x, y) => Math.hypot(x, y);
+const lerp = (a, b, t) => a + (b - a) * t;
+
+export class HogsSim {
+  constructor(opts) {
+    this.mode = opts.mode || "quick"; // "quick" | "season" | "skills_shootout" | "skills_cones" | "skills_zamboni"
+    this.rink = RINK_BY_ID[opts.rinkId] || RINK_BY_ID.sportsplex;
+    this.difficultyKey = opts.difficulty || "A";
+    this.diff = DIFFICULTIES[this.difficultyKey] || DIFFICULTIES.A;
+    this.lineup = opts.lineup;
+    this.selectedSkaterId = opts.selectedSkaterId || "benjamin47";
+    this.conesCourseNum = opts.conesCourseNum || 1;
+    this.banners = opts.banners || [];
+    this.onFinish = opts.onFinish || (() => {});
+
+    // Uniforms: Hogs wear home (black) at Sportsplex; away (white) on the road
+    // Opponent wears away (white) at Sportsplex, home color at their own rink
+    this.hogsKit = this.rink.isHogsHome ? HOGS_CLUB.home : HOGS_CLUB.away;
+    this.oppKit = this.rink.isHogsHome ? this.rink.opponent.away : this.rink.opponent.home;
+
+    // Rink geometry (same scale in 5v5 and Skills)
+    this.marginX = 88;
+    this.marginY = 76;
+    this.rinkLeft = this.marginX;
+    this.rinkRight = this.rink.length - this.marginX;
+    this.rinkTop = this.marginY;
+    this.rinkBottom = this.rink.width - this.marginY;
+    this.iceW = this.rinkRight - this.rinkLeft;
+    this.iceH = this.rinkBottom - this.rinkTop;
+    this.centerX = (this.rinkLeft + this.rinkRight) * 0.5;
+    this.centerY = (this.rinkTop + this.rinkBottom) * 0.5;
+    this.blueLeftX = this.rinkLeft + this.iceW * 0.34;
+    this.blueRightX = this.rinkRight - this.iceW * 0.34;
+
+    // Net geometry (front-only goals!)
+    this.leftGoalX = this.rinkLeft + 92;
+    this.rightGoalX = this.rinkRight - 92;
+    this.netHalfH = 44;
+    this.netDepth = 36;
+
+    // Dynamic camera (smoothly follows puck / active actor)
+    this.cam = { x: this.centerX, y: this.centerY };
+
+    // Shared visual effects & feedback
+    this.crowdBubbles = [];
+    this.benchYells = [];
+    this.sparks = [];
+    this.bannerText = "";
+    this.bannerSub = "";
+    this.bannerTimer = 0;
+    this.paused = false;
+    this.finished = false;
+
+    // Input state
+    this.input = {
+      moveX: 0,
+      moveY: 0,
+      shootHeld: false,
+      passHeld: false,
+      hitPressed: false,
+      switchPressed: false,
+      wheelAngle: 0, // -1..1 for Zamboni
+      lastManualInputAt: 0,
+    };
+    this.elapsed = 0;
+    this.crowdTimer = 2.0;
+    this.benchTimer = 4.5;
+
+    // Mode-specific setup
+    if (this.mode === "quick" || this.mode === "season") {
+      this.initMatch();
+    } else if (this.mode === "skills_shootout") {
+      this.initSkillsShootout();
+    } else if (this.mode === "skills_cones") {
+      this.initSkillsCones();
+    } else if (this.mode === "skills_zamboni") {
+      this.initSkillsZamboni();
+    }
+  }
+
+  // =========================================================================
+  // 5v5 MATCH INIT
+  // =========================================================================
+  initMatch() {
+    this.period = 1; // 1, 2, 3, 4 (OT), 5 (SO)
+    this.periodLength = 90;
+    this.otLength = 60; // 60-second sudden-death OT
+    this.clock = this.periodLength;
+    this.phase = "faceoff"; // "faceoff" | "play" | "goal" | "intermission" | "shootout" | "over"
+    this.phaseTimer = 1.2;
+    this.score = { hogs: 0, opp: 0 };
+    this.shots = { hogs: 0, opp: 0 };
+    this.hits = { hogs: 0, opp: 0 };
+    this.wentOT = false;
+    this.wentSO = false;
+    this.lastScorerId = null;
+    this.goalLog = [];
+
+    this.skaters = [];
+    this.createTeams5v5();
+
+    this.puck = {
+      x: this.centerX,
+      y: this.centerY,
+      prevX: this.centerX,
+      prevY: this.centerY,
+      vx: 0,
+      vy: 0,
+      r: 5.5,
+      ownerId: null,
+      lastTeam: null,
+      lastShooterId: null,
+      isOneTimer: false,
+      hadouken: false,
+      pickupLock: 0,
+      trail: [],
+    };
+
+    this.controlledId = this.skaters.find((s) => s.team === "hogs" && s.role === "skater")?.id || null;
+    this.shootout = null;
+    this.resetFaceoff(this.centerX, this.centerY);
+    this.showBanner("PERIOD 1", `HOGS vs ${this.rink.opponent.shortName}`, 1.8);
+  }
+
+  createTeams5v5() {
+    this.skaters = [];
+    const offIds = this.lineup.offense;
+    const defIds = this.lineup.defense;
+    const goalieId = this.lineup.goalie;
+
+    // 3 offense slots + 2 defense slots
+    const hogsSlots = [
+      { id: offIds[0], slot: "F", lane: -1 },
+      { id: offIds[1], slot: "F", lane: 0 },
+      { id: offIds[2], slot: "F", lane: 1 },
+      { id: defIds[0], slot: "D", lane: -0.75 },
+      { id: defIds[1], slot: "D", lane: 0.75 },
+    ];
+    for (const entry of hogsSlots) {
+      const p = HOGS_BY_ID[entry.id] || HOGS_BY_ID.benjamin47;
+      this.skaters.push(this.makeSkater(p, "hogs", entry.slot, entry.lane));
+    }
+    const gData = HOGS_BY_ID[goalieId] || HOGS_BY_ID.logan75;
+    this.skaters.push(this.makeSkater(gData, "hogs", "G", 0));
+
+    // Opponent 5 skaters + goalie
+    const oppNames = this.rink.opponent.rosterNames || ["A", "B", "C", "D", "E", "G"];
+    const oppTiers = ["average", "large", "small", "big", "average"];
+    const oppSlots = [
+      { slot: "F", lane: -1, num: 11 },
+      { slot: "F", lane: 0, num: 19 },
+      { slot: "F", lane: 1, num: 22 },
+      { slot: "D", lane: -0.75, num: 4 },
+      { slot: "D", lane: 0.75, num: 44 },
+    ];
+    oppSlots.forEach((s, i) => {
+      const tier = oppTiers[i];
+      const tierCfg = SIZE_TIERS[tier];
+      const oppPlayer = {
+        id: `opp_${i}`,
+        number: s.num,
+        name: oppNames[i] || `#${s.num}`,
+        role: "skater",
+        tier,
+        build: tierCfg.build,
+        helmet: this.oppKit.helmet,
+        pants: this.oppKit.pants,
+        ponytail: null,
+        traits: {
+          skate: 0.96 * this.diff.aiSpeed,
+          shotPower: 0.96 + this.diff.baseScale * 1.4,
+          aim: this.diff.aiShotAcc,
+          grit: 0.95 + this.diff.level * 0.08,
+          agility: 1.0,
+          hitsToStrip: 2,
+          intercept: 0.95 + this.diff.level * 0.08,
+        },
+      };
+      this.skaters.push(this.makeSkater(oppPlayer, "opp", s.slot, s.lane));
+    });
+    this.skaters.push(
+      this.makeSkater(
+        {
+          id: "opp_g",
+          number: 31,
+          name: oppNames[5] || "Goalie",
+          role: "goalie",
+          tier: "average",
+          build: 1.02,
+          helmet: this.oppKit.helmet,
+          pants: this.oppKit.pants,
+          ponytail: null,
+          traits: { skate: 0.92, shotPower: 0.9, aim: 0.35, grit: 1.1, hitsToStrip: 3, intercept: 1.2 },
+        },
+        "opp",
+        "G",
+        0
+      )
+    );
+  }
+
+  makeSkater(rosterObj, team, slot, lane) {
+    const tierCfg = SIZE_TIERS[rosterObj.tier] || SIZE_TIERS.average;
+    return {
+      id: rosterObj.id,
+      number: rosterObj.number,
+      name: rosterObj.name,
+      shortName: rosterObj.shortName || rosterObj.name,
+      role: rosterObj.role,
+      team,
+      slot, // "F" | "D" | "G"
+      lane,
+      tier: rosterObj.tier,
+      build: rosterObj.build || tierCfg.build,
+      radius: tierCfg.radius,
+      mass: tierCfg.mass,
+      helmet: rosterObj.helmet,
+      pants: rosterObj.pants,
+      ponytail: rosterObj.ponytail,
+      shield: rosterObj.shield || null,
+      traits: {
+        skate: 1.05,
+        shotPower: 1.05,
+        aim: 0.42,
+        grit: 1.10,
+        agility: 1.05,
+        hitsToStrip: 2,
+        intercept: 1.05,
+        ...(rosterObj.traits || {}),
+      },
+      x: this.centerX,
+      y: this.centerY,
+      vx: 0,
+      vy: 0,
+      dirX: team === "hogs" ? 1 : -1,
+      dirY: 0,
+      stamina: 1.0,
+      charge: 0,
+      passCharge: 0,
+      hitCooldown: 0,
+      stunTimer: 0,
+      hitStagger: 0,
+      hitStaggerDecay: 0,
+      oneTimerWindow: 0,
+      catchTimer: 0,
+      blueSparkActive: false,
+      streakGoals: 0,
+      onFire: false,
+      stridePhase: Math.random() * Math.PI * 2,
+    };
+  }
+
+  resetFaceoff(fx, fy) {
+    this.puck.x = fx;
+    this.puck.y = fy;
+    this.puck.prevX = fx;
+    this.puck.prevY = fy;
+    this.puck.vx = 0;
+    this.puck.vy = 0;
+    this.puck.ownerId = null;
+    this.puck.isOneTimer = false;
+    this.puck.hadouken = false;
+    this.puck.pickupLock = 0.25;
+    this.puck.trail = [];
+
+    for (const s of this.skaters) {
+      s.vx = 0;
+      s.vy = 0;
+      s.charge = 0;
+      s.passCharge = 0;
+      s.stunTimer = 0;
+      s.hitStagger = 0;
+      s.catchTimer = 0;
+      s.blueSparkActive = false;
+      const sign = s.team === "hogs" ? -1 : 1;
+      s.dirX = -sign;
+      s.dirY = 0;
+
+      if (s.slot === "G") {
+        s.x = s.team === "hogs" ? this.leftGoalX + 26 : this.rightGoalX - 26;
+        s.y = this.centerY;
+      } else if (s.slot === "F") {
+        s.x = clamp(fx + sign * (s.lane === 0 ? 34 : 76), this.rinkLeft + 110, this.rinkRight - 110);
+        s.y = clamp(fy + s.lane * 115, this.rinkTop + 70, this.rinkBottom - 70);
+      } else {
+        s.x = clamp(fx + sign * 175, this.rinkLeft + 140, this.rinkRight - 140);
+        s.y = clamp(fy + s.lane * 120, this.rinkTop + 80, this.rinkBottom - 80);
+      }
+    }
+    this.cam.x = fx;
+    this.cam.y = fy;
+  }
+
+  // =========================================================================
+  // SKILLS: OVERHEAD SHOOTOUT (5 SHOTS PER SIDE + SUDDEN DEATH, NO FIRST-PERSON)
+  // =========================================================================
+  initSkillsShootout() {
+    this.phase = "shootout";
+    this.shootout = {
+      isSkills: true,
+      maxRounds: 5,
+      round: 1,
+      turn: "hogs", // "hogs" | "opp"
+      hogsGoals: 0,
+      oppGoals: 0,
+      hogsAttempts: 0,
+      oppAttempts: 0,
+      hogsLog: [],
+      oppLog: [],
+      attemptTimer: 0,
+      resultTimer: 0,
+      shotTaken: false,
+      resultBanner: "",
+    };
+    this.skaters = [];
+    const chosen = HOGS_BY_ID[this.selectedSkaterId] || HOGS_BY_ID.benjamin47;
+    const hogsGoalie = HOGS_BY_ID[this.lineup.goalie] || HOGS_BY_ID.logan75;
+    this.skaters.push(this.makeSkater(chosen, "hogs", "F", 0));
+    this.skaters.push(this.makeSkater(hogsGoalie, "hogs", "G", 0));
+    this.skaters.push(
+      this.makeSkater(
+        {
+          id: "opp_so_s", number: 19, name: this.rink.opponent.rosterNames[0] || "Shooter",
+          role: "skater", tier: "average", build: 1.0,
+          helmet: this.oppKit.helmet, pants: this.oppKit.pants, ponytail: null,
+          traits: { skate: 1.02 * this.diff.aiSpeed, shotPower: 1.04, aim: this.diff.aiShotAcc, grit: 1.1, hitsToStrip: 2 },
+        },
+        "opp", "F", 0
+      )
+    );
+    this.skaters.push(
+      this.makeSkater(
+        {
+          id: "opp_g", number: 31, name: "Goalie",
+          role: "goalie", tier: "average", build: 1.02,
+          helmet: this.oppKit.helmet, pants: this.oppKit.pants, ponytail: null,
+          traits: { skate: 0.94, shotPower: 0.9, aim: 0.35, grit: 1.1, hitsToStrip: 3 },
+        },
+        "opp", "G", 0
+      )
+    );
+    this.puck = {
+      x: this.centerX, y: this.centerY, prevX: this.centerX, prevY: this.centerY,
+      vx: 0, vy: 0, r: 5.5, ownerId: null, lastTeam: null, lastShooterId: null,
+      isOneTimer: false, hadouken: false, pickupLock: 0, trail: [],
+    };
+    this.setupShootoutAttempt();
+    this.showBanner("OVERHEAD SHOOTOUT", "5 SHOTS PER SIDE", 1.8);
+  }
+
+  startMatchShootout() {
+    this.period = 5;
+    this.wentSO = true;
+    this.phase = "shootout";
+    this.shootout = {
+      isSkills: false,
+      maxRounds: 3, // Best-of-3 alternating in Quick/Season
+      round: 1,
+      turn: "hogs",
+      hogsGoals: 0,
+      oppGoals: 0,
+      hogsAttempts: 0,
+      oppAttempts: 0,
+      hogsLog: [],
+      oppLog: [],
+      shooterIdx: 0,
+      attemptTimer: 0,
+      resultTimer: 0,
+      shotTaken: false,
+      resultBanner: "",
+    };
+    this.setupShootoutAttempt();
+    this.showBanner("SHOOTOUT!", "BEST OF 3 ROUNDS", 2.0);
+  }
+
+  setupShootoutAttempt() {
+    const so = this.shootout;
+    so.attemptTimer = 11.0;
+    so.resultTimer = 0;
+    so.shotTaken = false;
+    so.resultBanner = "";
+
+    const hogsSkaters = this.skaters.filter((s) => s.team === "hogs" && s.role === "skater");
+    const oppSkaters = this.skaters.filter((s) => s.team === "opp" && s.role === "skater");
+    const hogsG = this.skaters.find((s) => s.team === "hogs" && s.role === "goalie");
+    const oppG = this.skaters.find((s) => s.team === "opp" && s.role === "goalie");
+
+    // Park unused skaters off-ice on bench
+    for (const s of this.skaters) {
+      s.vx = 0; s.vy = 0; s.charge = 0; s.passCharge = 0; s.blueSparkActive = false;
+      s.x = this.centerX;
+      s.y = this.rinkTop - 60;
+      s.activeInShootout = false;
+    }
+
+    if (so.turn === "hogs") {
+      const shooter = hogsSkaters[(so.hogsAttempts) % hogsSkaters.length];
+      shooter.activeInShootout = true;
+      shooter.x = this.centerX;
+      shooter.y = this.centerY;
+      shooter.dirX = 1; shooter.dirY = 0;
+      shooter.stamina = 1;
+      oppG.activeInShootout = true;
+      oppG.x = this.rightGoalX - 28;
+      oppG.y = this.centerY;
+      oppG.dirX = -1; oppG.dirY = 0;
+      this.controlledId = shooter.id;
+      this.puck.ownerId = shooter.id;
+      this.puck.x = shooter.x + 18;
+      this.puck.y = shooter.y;
+      this.puck.prevX = this.puck.x;
+      this.puck.prevY = this.puck.y;
+      this.puck.vx = 0; this.puck.vy = 0;
+      this.puck.hadouken = false;
+      this.puck.trail = [];
+      this.cam.x = shooter.x;
+      this.cam.y = shooter.y;
+    } else {
+      const shooter = oppSkaters[(so.oppAttempts) % oppSkaters.length];
+      shooter.activeInShootout = true;
+      shooter.x = this.centerX;
+      shooter.y = this.centerY;
+      shooter.dirX = -1; shooter.dirY = 0;
+      shooter.stamina = 1;
+      hogsG.activeInShootout = true;
+      hogsG.x = this.leftGoalX + 28;
+      hogsG.y = this.centerY;
+      hogsG.dirX = 1; hogsG.dirY = 0;
+      this.controlledId = null; // Goalie is partially nudged by stick, not manually selected
+      this.puck.ownerId = shooter.id;
+      this.puck.x = shooter.x - 18;
+      this.puck.y = shooter.y;
+      this.puck.prevX = this.puck.x;
+      this.puck.prevY = this.puck.y;
+      this.puck.vx = 0; this.puck.vy = 0;
+      this.puck.hadouken = false;
+      this.puck.trail = [];
+      this.cam.x = shooter.x;
+      this.cam.y = shooter.y;
+    }
+  }
+
+  // =========================================================================
+  // SKILLS: CONES (10 COURSES)
+  // =========================================================================
+  initSkillsCones() {
+    this.phase = "cones";
+    const chosen = HOGS_BY_ID[this.selectedSkaterId] || HOGS_BY_ID.lucas17;
+    const skater = this.makeSkater(chosen, "hogs", "F", 0);
+    skater.x = this.rinkLeft + 115;
+    skater.y = this.centerY;
+    skater.dirX = 1;
+    skater.dirY = 0;
+    this.skaters = [skater];
+    this.controlledId = skater.id;
+
+    this.puck = {
+      x: skater.x + 18, y: skater.y, prevX: skater.x + 18, prevY: skater.y,
+      vx: 0, vy: 0, r: 5.5, ownerId: skater.id, lastTeam: "hogs",
+      lastShooterId: null, isOneTimer: false, hadouken: false, pickupLock: 0, trail: [],
+    };
+
+    const course = buildConesCourse(this.conesCourseNum);
+    this.cones = course.cones.map((c) => ({
+      ...c,
+      x: this.rinkLeft + 55 + c.nx * (this.iceW - 110),
+      y: this.rinkTop + 45 + c.ny * (this.iceH - 90),
+      r: 18,
+    }));
+    this.conesNextIdx = 0;
+    this.conesStarted = false;
+    this.conesTimeMs = 0;
+    this.cam.x = skater.x;
+    this.cam.y = skater.y;
+    this.showBanner(`CONES COURSE ${this.conesCourseNum}`, "SKATE THROUGH EVERY CONE IN ORDER!", 1.8);
+  }
+
+  // =========================================================================
+  // SKILLS: ZAMBONI
+  // =========================================================================
+  initSkillsZamboni() {
+    this.phase = "zamboni";
+    const chosen = HOGS_BY_ID[this.selectedSkaterId] || HOGS_BY_ID.benjamin47;
+    this.skaters = [];
+    this.puck = null;
+
+    // Ice clearing grid covering the playable ice
+    this.zamCols = 34;
+    this.zamRows = 18;
+    this.zamGrid = new Uint8Array(this.zamCols * this.zamRows);
+    this.zamValidCells = 0;
+    this.zamClearedCells = 0;
+
+    const cellW = this.iceW / this.zamCols;
+    const cellH = this.iceH / this.zamRows;
+    for (let r = 0; r < this.zamRows; r++) {
+      for (let c = 0; c < this.zamCols; c++) {
+        const cx = this.rinkLeft + (c + 0.5) * cellW;
+        const cy = this.rinkTop + (r + 0.5) * cellH;
+        if (this.isPointInsideIce(cx, cy, 8)) {
+          this.zamGrid[r * this.zamCols + c] = 1; // 1 = snowy/scuffed, 2 = resurfaced
+          this.zamValidCells++;
+        } else {
+          this.zamGrid[r * this.zamCols + c] = 0; // outside rounded corner
+        }
+      }
+    }
+
+    // Zamboni starts inside the bottom-left tunnel; doors close once it drives onto the ice
+    this.zamboni = {
+      x: this.rinkLeft + 150,
+      y: this.rinkBottom + 36,
+      angle: -Math.PI / 2,
+      speed: 178,
+      length: 64,
+      width: 38,
+      jerseyNumber: chosen.number,
+      playerName: chosen.name,
+      enteredIce: false,
+      doorOpen: 1.0, // 1 = open, 0 = closed
+      timeMs: 0,
+      pctCleared: 0,
+    };
+    this.cam.x = this.zamboni.x;
+    this.cam.y = this.zamboni.y - 40;
+    this.showBanner("ZAMBONI CHALLENGE", "CLEAR 100% OF THE ICE!", 1.8);
+  }
+
+  isPointInsideIce(x, y, pad = 0) {
+    const cr = this.rink.cornerRadius - pad;
+    const l = this.rinkLeft + pad;
+    const r = this.rinkRight - pad;
+    const t = this.rinkTop + pad;
+    const b = this.rinkBottom - pad;
+    if (x < l || x > r || y < t || y > b) return false;
+    if (x < l + cr && y < t + cr) return hypot(x - (l + cr), y - (t + cr)) <= cr;
+    if (x > r - cr && y < t + cr) return hypot(x - (r - cr), y - (t + cr)) <= cr;
+    if (x < l + cr && y > b - cr) return hypot(x - (l + cr), y - (b - cr)) <= cr;
+    if (x > r - cr && y > b - cr) return hypot(x - (r - cr), y - (b - cr)) <= cr;
+    return true;
+  }
+
+  // =========================================================================
+  // MAIN STEP
+  // =========================================================================
+  step(dt) {
+    if (this.paused || this.finished) return;
+    dt = Math.min(dt, 0.05);
+    this.elapsed += dt;
+
+    if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
+    this.updateEffects(dt);
+
+    if (this.mode === "skills_cones") {
+      this.stepCones(dt);
+      return;
+    }
+    if (this.mode === "skills_zamboni") {
+      this.stepZamboni(dt);
+      return;
+    }
+    if (this.phase === "shootout") {
+      this.stepShootout(dt);
+      return;
+    }
+    this.stepMatch5v5(dt);
+  }
+
+  updateEffects(dt) {
+    for (let i = this.crowdBubbles.length - 1; i >= 0; i--) {
+      this.crowdBubbles[i].ttl -= dt;
+      this.crowdBubbles[i].y -= dt * 10;
+      if (this.crowdBubbles[i].ttl <= 0) this.crowdBubbles.splice(i, 1);
+    }
+    for (let i = this.benchYells.length - 1; i >= 0; i--) {
+      this.benchYells[i].ttl -= dt;
+      this.benchYells[i].y -= dt * 8;
+      if (this.benchYells[i].ttl <= 0) this.benchYells.splice(i, 1);
+    }
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const sp = this.sparks[i];
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.ttl -= dt;
+      if (sp.ttl <= 0) this.sparks.splice(i, 1);
+    }
+  }
+
+  showBanner(text, sub = "", dur = 1.8) {
+    this.bannerText = text;
+    this.bannerSub = sub;
+    this.bannerTimer = dur;
+  }
+
+  spawnCrowdBubble(text, side = "top") {
+    const x = this.rinkLeft + 120 + Math.random() * (this.iceW - 240);
+    const y = side === "bottom" ? this.rinkBottom + 36 : this.rinkTop - 26;
+    this.crowdBubbles.push({ text, x, y, ttl: 2.3 });
+    if (this.crowdBubbles.length > 4) this.crowdBubbles.shift();
+  }
+
+  spawnBenchYell(text) {
+    const x = this.centerX + (Math.random() - 0.5) * 200;
+    const y = this.rinkTop - 14;
+    this.benchYells.push({ text, x, y, ttl: 1.9 });
+    if (this.benchYells.length > 2) this.benchYells.shift();
+  }
+
+  spawnSparks(x, y, color, count = 8) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 45 + Math.random() * 110;
+      this.sparks.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, color, ttl: 0.35 + Math.random() * 0.25 });
+    }
+  }
+
+  isOnBlueLine(skater) {
+    return Math.abs(skater.x - this.blueLeftX) <= 28 || Math.abs(skater.x - this.blueRightX) <= 28;
+  }
+
+  // =========================================================================
+  // 5v5 MATCH STEP
+  // =========================================================================
+  stepMatch5v5(dt) {
+    if (this.phase === "faceoff" || this.phase === "goal" || this.phase === "intermission") {
+      this.phaseTimer -= dt;
+      if (this.phaseTimer <= 0) {
+        if (this.phase === "goal") {
+          if (this.period === 4) {
+            // Sudden-death OT winner!
+            this.finishMatch();
+            return;
+          }
+          this.resetFaceoff(this.centerX, this.centerY);
+          this.phase = "faceoff";
+          this.phaseTimer = 0.75;
+        } else if (this.phase === "intermission") {
+          this.period++;
+          if (this.period === 4) {
+            this.wentOT = true;
+            this.clock = this.otLength; // 60s sudden-death OT
+            this.showBanner("OVERTIME!", "60s SUDDEN DEATH", 2.0);
+          } else {
+            this.clock = this.periodLength;
+            this.showBanner(`PERIOD ${this.period}`, "", 1.5);
+          }
+          this.resetFaceoff(this.centerX, this.centerY);
+          this.phase = "faceoff";
+          this.phaseTimer = 0.85;
+        } else {
+          this.phase = "play";
+          sound.whistle();
+        }
+      }
+      this.updateCamera(this.puck.x, this.puck.y, dt);
+      return;
+    }
+
+    // Active play clock
+    this.clock = Math.max(0, this.clock - dt);
+    if (this.clock <= 0) {
+      sound.buzzer();
+      if (this.period < 3) {
+        this.phase = "intermission";
+        this.phaseTimer = 2.0;
+        this.showBanner(`END OF PERIOD ${this.period}`, `HOGS ${this.score.hogs} - ${this.score.opp} ${this.rink.opponent.shortName}`, 2.0);
+      } else if (this.period === 3) {
+        if (this.score.hogs === this.score.opp) {
+          this.phase = "intermission";
+          this.phaseTimer = 2.2;
+          this.showBanner("TIED AFTER REGULATION!", "60s OVERTIME NEXT", 2.2);
+        } else {
+          this.finishMatch();
+        }
+      } else if (this.period === 4) {
+        // Still tied after 60s OT -> Best-of-3 Shootout!
+        this.startMatchShootout();
+      }
+      return;
+    }
+
+    // Periodic crowd bubbles & quiet bench yells
+    this.crowdTimer -= dt;
+    if (this.crowdTimer <= 0) {
+      this.crowdTimer = 3.2 + Math.random() * 2.8;
+      const owner = this.getPuckOwner();
+      if (owner && owner.team === "opp" && owner.x < this.blueLeftX) {
+        this.spawnCrowdBubble(getCrowdLineForPlayer(null, "opponentInZone"), "top");
+      } else if (owner && owner.team === "hogs") {
+        this.spawnCrowdBubble(getCrowdLineForPlayer(owner), Math.random() < 0.5 ? "top" : "bottom");
+      } else {
+        const hogsActive = this.skaters.find((s) => s.id === this.controlledId);
+        this.spawnCrowdBubble(getCrowdLineForPlayer(Math.random() < 0.55 ? hogsActive : null), "top");
+      }
+    }
+    this.benchTimer -= dt;
+    if (this.benchTimer <= 0) {
+      this.benchTimer = 5.5 + Math.random() * 4.0;
+      this.spawnBenchYell(BENCH_YELLS[Math.floor(Math.random() * BENCH_YELLS.length)]);
+    }
+
+    // Switch skater button
+    if (this.input.switchPressed) {
+      this.input.switchPressed = false;
+      this.switchToClosestHogsSkater();
+    }
+
+    // Auto-switch to Hogs skater if they pick up the puck
+    const currentOwner = this.getPuckOwner();
+    if (currentOwner && currentOwner.team === "hogs" && currentOwner.role === "skater") {
+      this.controlledId = currentOwner.id;
+    }
+
+    const autoplayActive = this.elapsed - this.input.lastManualInputAt > 1.5;
+
+    // Update all skaters
+    for (const s of this.skaters) {
+      if (s.hitCooldown > 0) s.hitCooldown = Math.max(0, s.hitCooldown - dt);
+      if (s.stunTimer > 0) s.stunTimer = Math.max(0, s.stunTimer - dt);
+      if (s.oneTimerWindow > 0) s.oneTimerWindow = Math.max(0, s.oneTimerWindow - dt);
+      if (s.hitStagger > 0) {
+        s.hitStaggerDecay += dt;
+        if (s.hitStaggerDecay > 2.2) {
+          s.hitStagger = 0;
+          s.hitStaggerDecay = 0;
+        }
+      }
+
+      // #47 Benjamin blue-line energy check (ONLY on the blue line!)
+      s.blueSparkActive = !!(s.traits.blueLineHadouken && this.isOnBlueLine(s));
+      if (s.blueSparkActive && Math.random() < 0.45) {
+        this.spawnSparks(s.x, s.y, "#38bdf8", 1);
+      }
+
+      if (s.slot === "G") {
+        this.updateGoalie(s, dt);
+      } else if (s.team === "hogs" && s.id === this.controlledId && !autoplayActive) {
+        this.updateControlledSkater(s, dt);
+      } else {
+        this.updateAiSkater(s, dt);
+      }
+
+      this.integrateSkater(s, dt);
+    }
+
+    // Clear one-shot hit flag
+    this.input.hitPressed = false;
+
+    // Skater-to-skater separation
+    this.resolveSkaterCollisions();
+
+    // Update puck
+    this.updatePuck(dt);
+
+    // Dynamic camera smoothly tracks puck (slightly biased toward puck velocity)
+    const camTargetX = clamp(this.puck.x + this.puck.vx * 0.14, this.rinkLeft + 180, this.rinkRight - 180);
+    const camTargetY = clamp(this.puck.y + this.puck.vy * 0.14, this.rinkTop + 120, this.rinkBottom - 120);
+    this.updateCamera(camTargetX, camTargetY, dt);
+  }
+
+  updateControlledSkater(s, dt) {
+    if (s.stunTimer > 0) return;
+    const mx = this.input.moveX;
+    const my = this.input.moveY;
+    const mag = clamp(hypot(mx, my), 0, 1);
+
+    // Stamina: NO turbo button; hard skating drains, coasting/standing refills, empty = 70% speed
+    if (mag > 0.72) {
+      s.stamina = Math.max(0, s.stamina - dt * 0.17);
+    } else {
+      s.stamina = Math.min(1, s.stamina + dt * (mag < 0.15 ? 0.34 : 0.18));
+    }
+
+    const staminaFactor = 0.70 + 0.30 * Math.min(1, s.stamina / 0.25);
+    const maxSpeed = 238 * s.traits.skate * staminaFactor * (s.onFire ? 1.06 : 1.0);
+    const accel = 920 * (s.traits.agility || 1.05);
+
+    if (mag > 0.08) {
+      const nx = mx / mag;
+      const ny = my / mag;
+      s.vx += nx * accel * mag * dt;
+      s.vy += ny * accel * mag * dt;
+      const spd = hypot(s.vx, s.vy);
+      if (spd > maxSpeed) {
+        s.vx = (s.vx / spd) * maxSpeed;
+        s.vy = (s.vy / spd) * maxSpeed;
+      }
+      s.dirX = lerp(s.dirX, nx, Math.min(1, dt * 14));
+      s.dirY = lerp(s.dirY, ny, Math.min(1, dt * 14));
+      const dl = hypot(s.dirX, s.dirY) || 1;
+      s.dirX /= dl; s.dirY /= dl;
+    }
+
+    const hasPuck = this.puck.ownerId === s.id;
+
+    // Shoot button (hold to charge, release to shoot)
+    if (this.input.shootHeld) {
+      if (hasPuck) {
+        // #47 Benjamin charges ~4x faster on the blue line!
+        const chargeRate = s.blueSparkActive ? 4.2 : 1.05;
+        s.charge = Math.min(1, s.charge + dt * chargeRate);
+      } else if (s.oneTimerWindow > 0 && hypot(this.puck.x - s.x, this.puck.y - s.y) < 58 && !this.puck.ownerId) {
+        // Immediate one-timer strike!
+        this.fireShot(s, 0.92, true);
+        s.oneTimerWindow = 0;
+      }
+    } else if (s.charge > 0) {
+      if (hasPuck) {
+        this.fireShot(s, s.charge, s.oneTimerWindow > 0);
+      }
+      s.charge = 0;
+    }
+
+    // Pass button (hold for pass strength, release to pass)
+    if (this.input.passHeld && hasPuck) {
+      s.passCharge = Math.min(1, s.passCharge + dt * 1.4);
+    } else if (s.passCharge > 0) {
+      if (hasPuck) {
+        this.firePass(s, s.passCharge);
+      }
+      s.passCharge = 0;
+    }
+
+    // Hit / Poke button
+    if (this.input.hitPressed && !hasPuck && s.hitCooldown <= 0) {
+      this.performHitOrPoke(s);
+    }
+  }
+
+  updateAiSkater(s, dt) {
+    if (s.stunTimer > 0) return;
+    const isHogs = s.team === "hogs";
+    const attackX = isHogs ? this.rightGoalX : this.leftGoalX;
+    const defendX = isHogs ? this.leftGoalX : this.rightGoalX;
+    const hasPuck = this.puck.ownerId === s.id;
+    const owner = this.getPuckOwner();
+    const teamHasPuck = owner && owner.team === s.team;
+
+    let tx = this.puck.x;
+    let ty = this.puck.y;
+    let desire = 0.85;
+
+    if (hasPuck) {
+      // Drive toward opponent net
+      const targetNetX = attackX + (isHogs ? -85 : 85);
+      const targetNetY = this.centerY + s.lane * 55;
+      tx = targetNetX;
+      ty = targetNetY;
+      desire = 0.95;
+
+      // #47 Benjamin loves firing from the blue line
+      if (s.blueSparkActive && Math.random() < 0.14) {
+        this.fireShot(s, 1.0, false);
+        return;
+      }
+
+      const distToNet = hypot(attackX - s.x, this.centerY - s.y);
+      const shootChance = isHogs ? 0.055 : this.diff.aiShotFreq;
+      if (distToNet < 310 && Math.random() < shootChance) {
+        this.fireShot(s, 0.55 + Math.random() * 0.45, false);
+        return;
+      }
+
+      // Pass to open teammate occasionally
+      const passChance = isHogs ? 0.018 : this.diff.aiPassChance * 0.035;
+      if (distToNet > 180 && Math.random() < passChance) {
+        this.firePass(s, 0.65);
+        return;
+      }
+    } else if (teamHasPuck) {
+      // Support positioning
+      const isHeroDef = s.slot === "D" && s.traits.heroDefense; // #18 Connor & #82 Ezra hero hockey!
+      if (s.slot === "D" && !isHeroDef) {
+        // Regular defense hangs back near blue line / point
+        tx = isHogs ? Math.min(this.puck.x - 160, this.blueRightX - 35) : Math.max(this.puck.x + 160, this.blueLeftX + 35);
+        ty = this.centerY + s.lane * 145;
+        desire = 0.72;
+      } else {
+        // Forwards (and #18/#82 hero defense!) drive open ice toward the net
+        tx = clamp(this.puck.x + (isHogs ? 155 : -155), this.rinkLeft + 140, this.rinkRight - 140);
+        ty = clamp(this.centerY + s.lane * 150, this.rinkTop + 70, this.rinkBottom - 70);
+        desire = isHeroDef ? 0.96 : 0.86;
+      }
+    } else {
+      // Loose puck or opponent has puck
+      const closestToPuck = this.isClosestSkaterToPuck(s);
+      const isHeroDef = s.slot === "D" && s.traits.heroDefense;
+      if (closestToPuck || isHeroDef) {
+        tx = this.puck.x;
+        ty = this.puck.y;
+        desire = 0.96;
+        if (owner && owner.team !== s.team && hypot(owner.x - s.x, owner.y - s.y) < s.radius + owner.radius + 14 && s.hitCooldown <= 0) {
+          const hitProb = isHogs ? 0.14 : 0.05 + this.diff.aiAggression * 0.10;
+          if (Math.random() < hitProb) this.performHitOrPoke(s);
+        }
+      } else if (s.slot === "D") {
+        // Defend slot
+        tx = lerp(defendX, this.puck.x, 0.36);
+        ty = clamp(this.centerY + s.lane * 105, this.rinkTop + 75, this.rinkBottom - 75);
+        desire = 0.78;
+      } else {
+        // Backcheck & cover lane
+        tx = lerp(defendX, this.puck.x, 0.58);
+        ty = clamp(this.puck.y + s.lane * 110, this.rinkTop + 75, this.rinkBottom - 75);
+        desire = 0.80;
+      }
+    }
+
+    // Add gentle randomness for lower difficulty opponents
+    if (!isHogs && this.diff.aiRandomness > 0) {
+      tx += Math.sin(this.elapsed * 2.1 + s.number) * 85 * this.diff.aiRandomness;
+      ty += Math.cos(this.elapsed * 1.9 + s.number) * 85 * this.diff.aiRandomness;
+    }
+
+    const dx = tx - s.x;
+    const dy = ty - s.y;
+    const dist = hypot(dx, dy);
+    if (dist > 6) {
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const effort = clamp(dist / 65, 0.25, desire);
+      if (effort > 0.78) s.stamina = Math.max(0, s.stamina - dt * 0.13);
+      else s.stamina = Math.min(1, s.stamina + dt * 0.20);
+
+      const staminaFactor = 0.70 + 0.30 * Math.min(1, s.stamina / 0.25);
+      const maxSpeed = 232 * s.traits.skate * staminaFactor;
+      const accel = 840 * (s.traits.agility || 1.0);
+      s.vx += nx * accel * effort * dt;
+      s.vy += ny * accel * effort * dt;
+      const spd = hypot(s.vx, s.vy);
+      if (spd > maxSpeed) {
+        s.vx = (s.vx / spd) * maxSpeed;
+        s.vy = (s.vy / spd) * maxSpeed;
+      }
+      s.dirX = lerp(s.dirX, nx, Math.min(1, dt * 10));
+      s.dirY = lerp(s.dirY, ny, Math.min(1, dt * 10));
+      const dl = hypot(s.dirX, s.dirY) || 1;
+      s.dirX /= dl; s.dirY /= dl;
+    }
+  }
+
+  updateGoalie(g, dt) {
+    const isHogs = g.team === "hogs";
+    const homeX = isHogs ? this.leftGoalX + 26 : this.rightGoalX - 26;
+
+    // If goalie caught the puck, hold briefly then pass it out to an open teammate
+    if (this.puck.ownerId === g.id) {
+      g.catchTimer -= dt;
+      if (g.catchTimer <= 0) {
+        this.firePass(g, 0.72);
+      }
+      return;
+    }
+
+    const react = isHogs ? 0.84 : this.diff.goalieReact;
+    let targetY = clamp(this.puck.y, this.centerY - this.netHalfH + 8, this.centerY + this.netHalfH - 8);
+
+    // User's analog stick partially nudges Hogs goalie when defending!
+    if (isHogs && Math.abs(this.input.moveY) > 0.15) {
+      targetY = clamp(targetY + this.input.moveY * 26, this.centerY - this.netHalfH + 6, this.centerY + this.netHalfH - 6);
+    }
+
+    const puckClose = Math.abs(this.puck.x - homeX) < 260;
+    const targetX = homeX + (puckClose ? (isHogs ? 10 : -10) : 0);
+
+    g.vx = (targetX - g.x) * 6.5 * react;
+    g.vy = (targetY - g.y) * 7.2 * react;
+    g.dirX = isHogs ? 1 : -1;
+    g.dirY = 0;
+  }
+
+  integrateSkater(s, dt) {
+    // Ice glide friction
+    const drag = Math.pow(0.24, dt);
+    s.vx *= drag;
+    s.vy *= drag;
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+
+    const spd = hypot(s.vx, s.vy);
+    if (spd > 20) s.stridePhase += dt * (spd * 0.055);
+
+    this.constrainToRink(s, s.radius, 0.35);
+    this.keepOutsideNets(s, s.radius);
+  }
+
+  resolveSkaterCollisions() {
+    for (let i = 0; i < this.skaters.length; i++) {
+      const a = this.skaters[i];
+      for (let j = i + 1; j < this.skaters.length; j++) {
+        const b = this.skaters[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = hypot(dx, dy);
+        const minD = a.radius + b.radius;
+        if (dist > 0.001 && dist < minD) {
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const overlap = (minD - dist) * 0.5;
+          const totalM = a.mass + b.mass;
+          a.x -= nx * overlap * (b.mass / totalM) * 2;
+          a.y -= ny * overlap * (b.mass / totalM) * 2;
+          b.x += nx * overlap * (a.mass / totalM) * 2;
+          b.y += ny * overlap * (a.mass / totalM) * 2;
+        }
+      }
+    }
+  }
+
+  performHitOrPoke(attacker) {
+    attacker.hitCooldown = 0.45;
+    attacker.vx += attacker.dirX * 135;
+    attacker.vy += attacker.dirY * 135;
+
+    let landed = false;
+    for (const target of this.skaters) {
+      if (target.team === attacker.team || target.role === "goalie") continue;
+      const dx = target.x - attacker.x;
+      const dy = target.y - attacker.y;
+      const dist = hypot(dx, dy);
+      if (dist < attacker.radius + target.radius + 24) {
+        landed = true;
+        const nx = dx / (dist || 1);
+        const ny = dy / (dist || 1);
+        const power = (attacker.mass / target.mass) * (attacker.traits.grit || 1.0);
+        target.vx += nx * 210 * power;
+        target.vy += ny * 210 * power;
+        target.stunTimer = Math.max(target.stunTimer, 0.28);
+
+        if (attacker.team === "hogs") this.hits.hogs++;
+        else this.hits.opp++;
+
+        // Direct angle check (frontal hit dislodges faster)
+        const dot = nx * attacker.dirX + ny * attacker.dirY;
+        const directAngle = dot > 0.82;
+        const bigHit = power > 1.2 || attacker.traits.bigHitQueen;
+        sound.hit(bigHit);
+        this.spawnSparks((attacker.x + target.x) * 0.5, (attacker.y + target.y) * 0.5, "#f8fafc", bigHit ? 10 : 5);
+
+        // #74 Karen special hit crowd lines!
+        if (attacker.traits.bigHitQueen) {
+          this.spawnCrowdBubble(getCrowdLineForPlayer(attacker, "karenHit"), "top");
+        }
+
+        // Puck strip logic:
+        // #38 Amelia & #14 Lionel strip in 1 hit; #42 Carter takes 3 hits; default 2 (or 1 on direct angle)
+        if (this.puck.ownerId === target.id) {
+          const needed = target.traits.hitsToStrip || 2;
+          const step = attacker.traits.stripInOne ? needed : directAngle ? 2 : 1;
+          target.hitStagger += step;
+          target.hitStaggerDecay = 0;
+          if (target.hitStagger >= needed) {
+            target.hitStagger = 0;
+            this.puck.ownerId = null;
+            this.puck.pickupLock = 0.22;
+            this.puck.vx = nx * 160 + (Math.random() - 0.5) * 60;
+            this.puck.vy = ny * 160 + (Math.random() - 0.5) * 60;
+          }
+        }
+        break;
+      }
+    }
+    if (!landed) sound.skate();
+  }
+
+  firePass(passer, charge) {
+    // Pick best teammate in front / toward aim direction
+    const teammates = this.skaters.filter((t) => t.team === passer.team && t.id !== passer.id && t.role === "skater");
+    let best = null;
+    let bestScore = -999;
+    for (const t of teammates) {
+      const dx = t.x - passer.x;
+      const dy = t.y - passer.y;
+      const dist = hypot(dx, dy) || 1;
+      const align = (dx / dist) * passer.dirX + (dy / dist) * passer.dirY;
+      const score = align * 2.2 - dist * 0.0018;
+      if (score > bestScore) {
+        bestScore = score;
+        best = t;
+      }
+    }
+    let ax = passer.dirX;
+    let ay = passer.dirY;
+    if (best) {
+      const dx = best.x + best.vx * 0.22 - passer.x;
+      const dy = best.y + best.vy * 0.22 - passer.y;
+      const d = hypot(dx, dy) || 1;
+      ax = dx / d;
+      ay = dy / d;
+      best.oneTimerWindow = 0.85; // Enables crisp one-timer if user hits Shoot!
+    }
+    const speed = 420 + charge * 230;
+    this.puck.ownerId = null;
+    this.puck.pickupLock = 0.14;
+    this.puck.lastTeam = passer.team;
+    this.puck.lastShooterId = passer.id;
+    this.puck.isOneTimer = false;
+    this.puck.hadouken = false;
+    this.puck.vx = ax * speed;
+    this.puck.vy = ay * speed;
+    sound.pass();
+  }
+
+  fireShot(shooter, charge, isOneTimer = false) {
+    const isHogs = shooter.team === "hogs";
+    const targetNetX = isHogs ? this.rightGoalX : this.leftGoalX;
+
+    // Directional aim blended toward net mouth
+    const toNetX = targetNetX - shooter.x;
+    const toNetY = this.centerY - shooter.y;
+    const toNetDist = hypot(toNetX, toNetY) || 1;
+    let ax = toNetX / toNetDist;
+    let ay = toNetY / toNetDist;
+
+    // Let user steer top/bottom corner with analog stick
+    if (isHogs && this.controlledId === shooter.id && hypot(this.input.moveX, this.input.moveY) > 0.15) {
+      ay = clamp(ay + this.input.moveY * 0.34, -0.75, 0.75);
+      const len = hypot(ax, ay) || 1;
+      ax /= len; ay /= len;
+    }
+
+    // Accuracy spread (higher aim = tighter spread; House AI is much more random)
+    const acc = clamp(shooter.traits.aim || 0.42, 0.08, 0.85);
+    const maxSpread = (1.0 - acc) * 0.34;
+    const angle = Math.atan2(ay, ax) + (Math.random() - 0.5) * maxSpread;
+
+    const isHadouken = !!(shooter.blueSparkActive && charge >= 0.45);
+    const baseSpd = 540 + charge * 330;
+    const speed = baseSpd * (shooter.traits.shotPower || 1.0) * (isOneTimer ? 1.15 : 1.0) * (isHadouken ? 1.28 : 1.0);
+
+    this.puck.ownerId = null;
+    this.puck.pickupLock = 0.16;
+    this.puck.lastTeam = shooter.team;
+    this.puck.lastShooterId = shooter.id;
+    this.puck.isOneTimer = !!isOneTimer;
+    this.puck.hadouken = isHadouken;
+    this.puck.vx = Math.cos(angle) * speed;
+    this.puck.vy = Math.sin(angle) * speed;
+
+    if (this.shots) {
+      if (isHogs) this.shots.hogs++;
+      else this.shots.opp++;
+    }
+
+    if (isHadouken) {
+      sound.hadouken();
+      this.spawnSparks(shooter.x + Math.cos(angle) * 20, shooter.y + Math.sin(angle) * 20, "#38bdf8", 16);
+    } else {
+      sound.shot(charge);
+    }
+  }
+
+  // =========================================================================
+  // PUCK PHYSICS + FRONT-ONLY GOAL DETECTION
+  // =========================================================================
+  updatePuck(dt) {
+    const p = this.puck;
+    p.prevX = p.x;
+    p.prevY = p.y;
+    if (p.pickupLock > 0) p.pickupLock = Math.max(0, p.pickupLock - dt);
+
+    const owner = this.getPuckOwner();
+    if (owner) {
+      const stickDist = owner.radius + 7;
+      p.x = owner.x + owner.dirX * stickDist;
+      p.y = owner.y + owner.dirY * stickDist;
+      p.vx = owner.vx;
+      p.vy = owner.vy;
+      p.hadouken = false;
+      return;
+    }
+
+    // Free puck movement
+    const friction = Math.pow(p.hadouken ? 0.72 : 0.42, dt);
+    p.vx *= friction;
+    p.vy *= friction;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    const spd = hypot(p.vx, p.vy);
+    if (spd < 240) p.hadouken = false;
+    if (spd > 280 || p.hadouken) {
+      p.trail.push({ x: p.x, y: p.y, hadouken: p.hadouken, ttl: 0.24 });
+      if (p.trail.length > 16) p.trail.shift();
+    }
+    for (let i = p.trail.length - 1; i >= 0; i--) {
+      p.trail[i].ttl -= dt;
+      if (p.trail[i].ttl <= 0) p.trail.splice(i, 1);
+    }
+
+    // 1. Check FRONT-ONLY goals first!
+    if (this.checkFrontGoalAndNetBounce()) return;
+
+    // 2. Board collisions
+    if (this.constrainToRink(p, p.r, 0.78)) {
+      if (spd > 150) sound.board();
+      p.isOneTimer = false;
+      p.hadouken = false;
+    }
+
+    // 3. Goalie saves / catches & skater pickups / pass interceptions / shot blocks
+    if (p.pickupLock <= 0) {
+      for (const s of this.skaters) {
+        if (this.phase === "shootout" && !s.activeInShootout) continue;
+        if (s.stunTimer > 0) continue;
+
+        const d = hypot(p.x - s.x, p.y - s.y);
+        if (s.role === "goalie") {
+          if (d < s.radius + p.r + 7) {
+            // Goalie save / catch!
+            sound.save();
+            p.hadouken = false;
+            p.isOneTimer = false;
+            if (this.phase === "shootout") {
+              p.vx = (s.team === "hogs" ? 1 : -1) * 160;
+              p.vy = (Math.random() - 0.5) * 140;
+              this.finishShootoutAttempt(false, "SAVE!");
+              return;
+            }
+            // Catch and pass out
+            p.ownerId = s.id;
+            s.catchTimer = 0.55;
+            p.vx = 0; p.vy = 0;
+            return;
+          }
+          continue;
+        }
+
+        // User teammates have 25% chance to block opponent shots!
+        if (s.team === "hogs" && p.lastTeam === "opp" && spd > 360 && d < s.radius + p.r + 12) {
+          if (Math.random() < 0.25) {
+            sound.save();
+            p.vx *= -0.35;
+            p.vy *= 0.45;
+            p.lastTeam = "hogs";
+            p.pickupLock = 0.14;
+            this.spawnSparks(p.x, p.y, "#e2e8f0", 5);
+            return;
+          }
+        }
+
+        // Interception / pickup radius (#83 Jack intercepts passes quicker than anyone!)
+        const interceptBoost = p.lastTeam !== s.team && spd > 180 ? (s.traits.intercept || 1.0) : 1.0;
+        const reach = (s.radius + p.r + 8) * Math.min(1.55, interceptBoost);
+        if (d < reach) {
+          // If it's a fast shot from opponent, don't effortlessly magnet-catch unless Jack intercepts
+          if (spd > 520 && p.lastTeam !== s.team && interceptBoost < 1.5) continue;
+          p.ownerId = s.id;
+          p.lastTeam = s.team;
+          p.hadouken = false;
+          if (s.team === "hogs" && this.phase === "play") {
+            this.controlledId = s.id;
+          }
+          return;
+        }
+      }
+    }
+  }
+
+  checkFrontGoalAndNetBounce() {
+    const p = this.puck;
+    const topY = this.centerY - this.netHalfH;
+    const botY = this.centerY + this.netHalfH;
+
+    // --- RIGHT NET (Hogs attack, mouth faces LEFT at x = rightGoalX) ---
+    if (p.prevX <= this.rightGoalX && p.x > this.rightGoalX && p.y > topY + p.r && p.y < botY - p.r) {
+      this.onGoalScored("hogs");
+      return true;
+    }
+    // Bounce off back, top, bottom, and posts of right net
+    if (this.bounceOffNetBox(p, this.rightGoalX, this.rightGoalX + this.netDepth, topY, botY, "left")) {
+      return false;
+    }
+
+    // --- LEFT NET (Opp attacks, mouth faces RIGHT at x = leftGoalX) ---
+    if (p.prevX >= this.leftGoalX && p.x < this.leftGoalX && p.y > topY + p.r && p.y < botY - p.r) {
+      this.onGoalScored("opp");
+      return true;
+    }
+    // Bounce off back, top, bottom, and posts of left net
+    if (this.bounceOffNetBox(p, this.leftGoalX - this.netDepth, this.leftGoalX, topY, botY, "right")) {
+      return false;
+    }
+    return false;
+  }
+
+  bounceOffNetBox(p, minX, maxX, minY, maxY, openSide) {
+    // Check goal posts first
+    const postX = openSide === "left" ? minX : maxX;
+    for (const py of [minY, maxY]) {
+      const dx = p.x - postX;
+      const dy = p.y - py;
+      const dist = hypot(dx, dy);
+      const minD = p.r + 4.5;
+      if (dist < minD && dist > 0.001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        p.x = postX + nx * minD;
+        p.y = py + ny * minD;
+        const dot = p.vx * nx + p.vy * ny;
+        if (dot < 0) {
+          p.vx -= 1.85 * dot * nx;
+          p.vy -= 1.85 * dot * ny;
+        }
+        sound.post();
+        p.isOneTimer = false;
+        p.hadouken = false;
+        return true;
+      }
+    }
+
+    // Solid exterior box (back & sides) — never lets a puck enter from behind/sides!
+    if (p.x + p.r > minX && p.x - p.r < maxX && p.y + p.r > minY && p.y - p.r < maxY) {
+      const dLeft = Math.abs(p.x - minX);
+      const dRight = Math.abs(maxX - p.x);
+      const dTop = Math.abs(p.y - minY);
+      const dBot = Math.abs(maxY - p.y);
+      const m = Math.min(dLeft, dRight, dTop, dBot);
+      if (m === dTop) { p.y = minY - p.r; p.vy = -Math.abs(p.vy) * 0.65; }
+      else if (m === dBot) { p.y = maxY + p.r; p.vy = Math.abs(p.vy) * 0.65; }
+      else if (m === dLeft) { p.x = minX - p.r; p.vx = -Math.abs(p.vx) * 0.65; }
+      else { p.x = maxX + p.r; p.vx = Math.abs(p.vx) * 0.65; }
+      sound.board();
+      p.isOneTimer = false;
+      p.hadouken = false;
+      return true;
+    }
+    return false;
+  }
+
+  onGoalScored(scoringTeam) {
+    sound.goal();
+    this.spawnSparks(this.puck.x, this.puck.y, scoringTeam === "hogs" ? "#ef4444" : "#38bdf8", 22);
+
+    if (this.phase === "shootout") {
+      this.finishShootoutAttempt(true, "GOAL!");
+      return;
+    }
+
+    if (scoringTeam === "hogs") this.score.hogs++;
+    else this.score.opp++;
+
+    const scorer = this.skaters.find((s) => s.id === this.puck.lastShooterId);
+    // On-fire streak tracking (consecutive goals by same skater)
+    if (scorer) {
+      if (this.lastScorerId === scorer.id) {
+        scorer.streakGoals++;
+        if (scorer.streakGoals >= 2) scorer.onFire = true;
+      } else {
+        for (const sk of this.skaters) { sk.streakGoals = 0; sk.onFire = false; }
+        scorer.streakGoals = 1;
+        this.lastScorerId = scorer.id;
+      }
+      this.goalLog.push({ team: scoringTeam, number: scorer.number, name: scorer.name, period: this.period });
+    }
+
+    // IMPORTANT: "ONE-TIMER!" banner ONLY appears AFTER the goal is actually scored!
+    let title = scoringTeam === "hogs" ? "HOGS GOAL!" : `${this.rink.opponent.shortName} GOAL!`;
+    if (this.puck.isOneTimer) {
+      title = "ONE-TIMER!";
+    } else if (this.puck.hadouken) {
+      title = "BLUE LINE BLAST!";
+    }
+    const sub = scorer ? `#${scorer.number} ${scorer.name}${scorer.onFire ? " 🔥 ON FIRE!" : ""}` : "";
+    this.showBanner(title, sub, 2.1);
+
+    this.puck.vx *= 0.12;
+    this.puck.vy *= 0.12;
+    this.puck.isOneTimer = false;
+    this.puck.hadouken = false;
+    this.phase = "goal";
+    this.phaseTimer = 2.1;
+  }
+
+  // =========================================================================
+  // SHOOTOUT STEP (OVERHEAD ONLY — BOTH MATCH & SKILLS)
+  // =========================================================================
+  stepShootout(dt) {
+    const so = this.shootout;
+    if (so.resultTimer > 0) {
+      so.resultTimer -= dt;
+      if (so.resultTimer <= 0) {
+        this.advanceShootoutTurn();
+      }
+      return;
+    }
+
+    so.attemptTimer -= dt;
+    if (so.attemptTimer <= 0) {
+      this.finishShootoutAttempt(false, "TIME UP!");
+      return;
+    }
+
+    for (const s of this.skaters) {
+      if (!s.activeInShootout) continue;
+      s.blueSparkActive = !!(s.traits.blueLineHadouken && this.isOnBlueLine(s));
+
+      if (s.role === "goalie") {
+        this.updateGoalie(s, dt);
+      } else if (so.turn === "hogs" && s.team === "hogs") {
+        this.updateControlledSkater(s, dt);
+        if (!this.puck.ownerId && !so.shotTaken) so.shotTaken = true;
+      } else if (so.turn === "opp" && s.team === "opp") {
+        // AI shootout skater drives toward Hogs net and shoots
+        const dx = this.leftGoalX + 85 - s.x;
+        const dy = (this.centerY + Math.sin(this.elapsed * 3.1) * 42) - s.y;
+        const dist = hypot(dx, dy) || 1;
+        const spd = 215 * s.traits.skate;
+        s.vx = lerp(s.vx, (dx / dist) * spd, Math.min(1, dt * 6));
+        s.vy = lerp(s.vy, (dy / dist) * spd, Math.min(1, dt * 6));
+        s.dirX = dx / dist;
+        s.dirY = dy / dist;
+        if (this.puck.ownerId === s.id && s.x < this.leftGoalX + 210 && Math.random() < 0.045 + this.diff.level * 0.015) {
+          this.fireShot(s, 0.72 + Math.random() * 0.25, false);
+          so.shotTaken = true;
+        }
+      }
+      this.integrateSkater(s, dt);
+    }
+
+    this.updatePuck(dt);
+
+    // If shot was taken and puck slowed/missed past goal line without scoring -> miss/save
+    if (so.shotTaken && !this.puck.ownerId && so.resultTimer <= 0) {
+      const spd = hypot(this.puck.vx, this.puck.vy);
+      const pastEnd = so.turn === "hogs" ? this.puck.x > this.rightGoalX + 18 : this.puck.x < this.leftGoalX - 18;
+      if (spd < 55 || pastEnd) {
+        this.finishShootoutAttempt(false, pastEnd ? "WIDE!" : "STOPPED!");
+      }
+    }
+
+    this.updateCamera(this.puck.x, this.puck.y, dt);
+  }
+
+  finishShootoutAttempt(scored, label) {
+    const so = this.shootout;
+    if (so.resultTimer > 0) return;
+    if (so.turn === "hogs") {
+      so.hogsAttempts++;
+      if (scored) so.hogsGoals++;
+      so.hogsLog.push(scored);
+    } else {
+      so.oppAttempts++;
+      if (scored) so.oppGoals++;
+      so.oppLog.push(scored);
+    }
+    so.resultBanner = label;
+    so.resultTimer = 1.45;
+    this.showBanner(label, `SHOOTOUT: HOGS ${so.hogsGoals} - ${so.oppGoals} ${this.rink.opponent.shortName}`, 1.45);
+  }
+
+  advanceShootoutTurn() {
+    const so = this.shootout;
+    // Check early clinch within regulation rounds
+    const hogsRem = Math.max(0, so.maxRounds - so.hogsAttempts);
+    const oppRem = Math.max(0, so.maxRounds - so.oppAttempts);
+    const regulationOver = so.hogsAttempts >= so.maxRounds && so.oppAttempts >= so.maxRounds;
+    const evenAttempts = so.hogsAttempts === so.oppAttempts;
+
+    const clinchedEarly =
+      so.hogsGoals > so.oppGoals + oppRem ||
+      so.oppGoals > so.hogsGoals + hogsRem;
+
+    if (clinchedEarly || (regulationOver && evenAttempts && so.hogsGoals !== so.oppGoals)) {
+      const hogsWon = so.hogsGoals > so.oppGoals;
+      if (!so.isSkills) {
+        if (hogsWon) this.score.hogs++;
+        else this.score.opp++;
+        this.finishMatch();
+      } else {
+        this.finished = true;
+        this.onFinish({
+          mode: "skills_shootout",
+          hogsWon,
+          hogsGoals: so.hogsGoals,
+          oppGoals: so.oppGoals,
+          rounds: so.round,
+        });
+      }
+      return;
+    }
+
+    if (so.turn === "hogs") {
+      so.turn = "opp";
+    } else {
+      so.turn = "hogs";
+      so.round++;
+    }
+    this.setupShootoutAttempt();
+  }
+
+  finishMatch() {
+    this.phase = "over";
+    this.finished = true;
+    this.onFinish({
+      mode: this.mode,
+      rinkId: this.rink.id,
+      hogsScore: this.score.hogs,
+      oppScore: this.score.opp,
+      shots: this.shots,
+      hits: this.hits,
+      wentOT: this.wentOT,
+      wentSO: this.wentSO,
+      goalLog: this.goalLog,
+    });
+  }
+
+  // =========================================================================
+  // SKILLS: CONES STEP
+  // =========================================================================
+  stepCones(dt) {
+    const s = this.skaters[0];
+    if (hypot(this.input.moveX, this.input.moveY) > 0.1) {
+      this.conesStarted = true;
+    }
+    if (this.conesStarted) {
+      this.conesTimeMs += dt * 1000;
+    }
+    this.updateControlledSkater(s, dt);
+    this.integrateSkater(s, dt);
+    this.puck.ownerId = s.id;
+    this.puck.x = s.x + s.dirX * (s.radius + 7);
+    this.puck.y = s.y + s.dirY * (s.radius + 7);
+
+    const nextCone = this.cones[this.conesNextIdx];
+    if (nextCone && hypot(s.x - nextCone.x, s.y - nextCone.y) < s.radius + nextCone.r + 8) {
+      nextCone.cleared = true;
+      this.conesNextIdx++;
+      sound.cone();
+      this.spawnSparks(nextCone.x, nextCone.y, "#f97316", 10);
+      if (this.conesNextIdx >= this.cones.length) {
+        sound.goal();
+        this.finished = true;
+        this.onFinish({
+          mode: "skills_cones",
+          courseNum: this.conesCourseNum,
+          timeMs: Math.round(this.conesTimeMs),
+          skaterName: s.name,
+          skaterNumber: s.number,
+        });
+      }
+    }
+
+    this.updateCamera(s.x, s.y, dt);
+  }
+
+  // =========================================================================
+  // SKILLS: ZAMBONI STEP
+  // =========================================================================
+  stepZamboni(dt) {
+    const z = this.zamboni;
+    z.timeMs += dt * 1000;
+
+    // Steering wheel drives turn rate; wheel snaps back to center in main.js when released
+    const turnRate = 2.45;
+    z.angle += this.input.wheelAngle * turnRate * dt;
+
+    z.x += Math.cos(z.angle) * z.speed * dt;
+    z.y += Math.sin(z.angle) * z.speed * dt;
+
+    // Once Zamboni drives fully onto the ice, close the tunnel doors!
+    if (!z.enteredIce && z.y < this.rinkBottom - 30) {
+      z.enteredIce = true;
+      sound.board();
+    }
+    if (z.enteredIce) {
+      z.doorOpen = Math.max(0, z.doorOpen - dt * 2.2);
+      // Keep Zamboni inside rink boards once doors close
+      const body = { x: z.x, y: z.y, vx: Math.cos(z.angle) * z.speed, vy: Math.sin(z.angle) * z.speed };
+      if (this.constrainToRink(body, 22, 0.2)) {
+        z.x = body.x;
+        z.y = body.y;
+      }
+    } else {
+      z.x = clamp(z.x, this.rinkLeft + 110, this.rinkLeft + 190);
+      z.y = clamp(z.y, this.rinkTop + 26, this.rinkBottom + 54);
+    }
+
+    // Resurface ice cells under the Zamboni conditioner blade
+    const cellW = this.iceW / this.zamCols;
+    const cellH = this.iceH / this.zamRows;
+    const clearR = 34;
+    const cMin = Math.max(0, Math.floor((z.x - clearR - this.rinkLeft) / cellW));
+    const cMax = Math.min(this.zamCols - 1, Math.floor((z.x + clearR - this.rinkLeft) / cellW));
+    const rMin = Math.max(0, Math.floor((z.y - clearR - this.rinkTop) / cellH));
+    const rMax = Math.min(this.zamRows - 1, Math.floor((z.y + clearR - this.rinkTop) / cellH));
+
+    for (let r = rMin; r <= rMax; r++) {
+      for (let c = cMin; c <= cMax; c++) {
+        const idx = r * this.zamCols + c;
+        if (this.zamGrid[idx] === 1) {
+          const cx = this.rinkLeft + (c + 0.5) * cellW;
+          const cy = this.rinkTop + (r + 0.5) * cellH;
+          if (hypot(cx - z.x, cy - z.y) <= clearR) {
+            this.zamGrid[idx] = 2;
+            this.zamClearedCells++;
+          }
+        }
+      }
+    }
+
+    z.pctCleared = this.zamValidCells > 0 ? Math.min(100, (this.zamClearedCells / this.zamValidCells) * 100) : 0;
+    if (z.pctCleared >= 99.5) {
+      z.pctCleared = 100;
+      sound.goal();
+      this.finished = true;
+      this.onFinish({
+        mode: "skills_zamboni",
+        timeMs: Math.round(z.timeMs),
+        jerseyNumber: z.jerseyNumber,
+      });
+    }
+
+    this.updateCamera(z.x, z.y, dt);
+  }
+
+  // =========================================================================
+  // HELPERS
+  // =========================================================================
+  updateCamera(tx, ty, dt) {
+    const smooth = 1 - Math.exp(-dt * 5.2);
+    this.cam.x = lerp(this.cam.x, tx, smooth);
+    this.cam.y = lerp(this.cam.y, ty, smooth);
+  }
+
+  getPuckOwner() {
+    if (!this.puck || !this.puck.ownerId) return null;
+    return this.skaters.find((s) => s.id === this.puck.ownerId) || null;
+  }
+
+  isClosestSkaterToPuck(skater) {
+    let bestD = Infinity;
+    let bestId = null;
+    for (const s of this.skaters) {
+      if (s.team !== skater.team || s.role !== "skater") continue;
+      const d = hypot(s.x - this.puck.x, s.y - this.puck.y);
+      if (d < bestD) { bestD = d; bestId = s.id; }
+    }
+    return bestId === skater.id;
+  }
+
+  switchToClosestHogsSkater() {
+    let bestD = Infinity;
+    let bestId = this.controlledId;
+    for (const s of this.skaters) {
+      if (s.team !== "hogs" || s.role !== "skater") continue;
+      const d = hypot(s.x - this.puck.x, s.y - this.puck.y);
+      if (d < bestD) { bestD = d; bestId = s.id; }
+    }
+    this.controlledId = bestId;
+  }
+
+  constrainToRink(obj, r, bounce = 0.5) {
+    let hit = false;
+    const l = this.rinkLeft + r;
+    const ri = this.rinkRight - r;
+    const t = this.rinkTop + r;
+    const b = this.rinkBottom - r;
+
+    if (obj.x < l) { obj.x = l; obj.vx = Math.abs(obj.vx) * bounce; hit = true; }
+    if (obj.x > ri) { obj.x = ri; obj.vx = -Math.abs(obj.vx) * bounce; hit = true; }
+    if (obj.y < t) { obj.y = t; obj.vy = Math.abs(obj.vy) * bounce; hit = true; }
+    if (obj.y > b) { obj.y = b; obj.vy = -Math.abs(obj.vy) * bounce; hit = true; }
+
+    // Rounded corners
+    const cr = this.rink.cornerRadius - r;
+    const corners = [
+      { cx: l + cr, cy: t + cr, cond: obj.x < l + cr && obj.y < t + cr },
+      { cx: ri - cr, cy: t + cr, cond: obj.x > ri - cr && obj.y < t + cr },
+      { cx: l + cr, cy: b - cr, cond: obj.x < l + cr && obj.y > b - cr },
+      { cx: ri - cr, cy: b - cr, cond: obj.x > ri - cr && obj.y > b - cr },
+    ];
+    for (const c of corners) {
+      if (!c.cond) continue;
+      const dx = obj.x - c.cx;
+      const dy = obj.y - c.cy;
+      const dist = hypot(dx, dy);
+      if (dist > cr && dist > 0.001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        obj.x = c.cx + nx * cr;
+        obj.y = c.cy + ny * cr;
+        const dot = obj.vx * nx + obj.vy * ny;
+        if (dot > 0) {
+          obj.vx -= (1 + bounce) * dot * nx;
+          obj.vy -= (1 + bounce) * dot * ny;
+        }
+        hit = true;
+      }
+    }
+    return hit;
+  }
+
+  keepOutsideNets(s, r) {
+    const topY = this.centerY - this.netHalfH;
+    const botY = this.centerY + this.netHalfH;
+    const boxes = [
+      { minX: this.leftGoalX - this.netDepth, maxX: this.leftGoalX, minY: topY, maxY: botY },
+      { minX: this.rightGoalX, maxX: this.rightGoalX + this.netDepth, minY: topY, maxY: botY },
+    ];
+    for (const box of boxes) {
+      if (s.x + r > box.minX && s.x - r < box.maxX && s.y + r > box.minY && s.y - r < box.maxY) {
+        const dL = Math.abs(s.x - box.minX);
+        const dR = Math.abs(box.maxX - s.x);
+        const dT = Math.abs(s.y - box.minY);
+        const dB = Math.abs(box.maxY - s.y);
+        const m = Math.min(dL, dR, dT, dB);
+        if (m === dT) s.y = box.minY - r;
+        else if (m === dB) s.y = box.maxY + r;
+        else if (m === dL) s.x = box.minX - r;
+        else s.x = box.maxX + r;
+      }
+    }
+  }
+}
