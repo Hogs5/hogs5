@@ -269,167 +269,134 @@ export function getSkaterFrames(opts) {
 }
 
 // =========================================================================
-// MATCHING 16-BIT PIXEL-ART GOALIE SPRITE (2 READY/BUTTERFLY FRAMES)
-// Wide leg pads, blocker, catching glove, goalie stick, & simple white goalie mask!
+// 16-BIT PIXEL-ART GOALIE SPRITE — extracted from John's 2x2 goalie sprite sheet
+// The 4 quadrants are near-identical ready stances, so the cleanest frame is used
+// plus a subtle 2nd frame (1px upper-body crouch / glove settle) so goalies feel alive.
+// Head center is aligned to x=28 and pad bottoms to y=60, same anchor as the skaters.
 // =========================================================================
+const GOALIE_ALPHA = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const GOALIE_ALPHA_MAP = Object.create(null);
+for (let i = 0; i < GOALIE_ALPHA.length; i++) GOALIE_ALPHA_MAP[GOALIE_ALPHA[i]] = i;
+
+// Semantic indices: 0 transparent, 1 outline, 2-4 helmet dark/mid/hi, 5-7 jersey dark/mid/hi,
+// 11-12 trim dark/mid, 26-28 skin, 36-41 fixed gear greys (pads, blocker, catcher, stick, mask frame)
+const GOALIE_RLE =
+  "0:541,1:7,0:55,1:2,4:2,3,2,1,4,3,1:2,0:52,1,2:2,3:4,1:2,3:2,1,0:51,1,2:4,3:4,1:2,3:2,1,0:49,1,2:2,1,2,1:2,2,3:2,4,1:2,3:2,1,0:48,1,2:2,1,2,1:2,2,3:4,1,3:3,1,0:46,1:6,3,2:6,3:4,1,0:46,1,2:4,3,2,1,d:10,1,0:45,1,2:2,1,2,3,1,d,1:6,b,1:4,0:45,1,2:2,1:2,3,1,d,1,c,1:4,c,1,Q,1:2,0:45,1,2:2,1:2,3,1,d,1,c,Q:3,1,c,Q,1:3,0:46,1,2,3,2,3,1,d,1,c,S,f,1,R,c,1,R,1:2,0:46,1:2,3:3,1,d,b,c,S:2,R:2,c,R:2,1:2,0:43,1:6,2,3,2,1,R,c,R:4,c,R,1:2,0:43,1:2,3:3,2:2,1:2,2:2,1,d,R:3,1,c,1,c,1,0:42,1,3:6,2,B,1:2,2,1:2,d,R:3,c,1,b,0:42,1,3:8,2,B,1:6,c:4,1,0:41,1,7:9,6,C,6,1:2,5:2,6:4,1,0:41,1,7:2,6:2,7:4,1,7:2,B:2,1:4,6:2,a:2,1,0:32,1:2,0:6,1,6,7:2,6:3,7:2,1:2,7:3,B,C,1,B,1:2,6,a,6,1,0:31,1,e,d,1,0:5,1,7:6,5,7,1:2,7:4,B:2,6,1:2,5:2,1,0:32,1:3,b:2,0:3,1,5,6,7:4,6,5,1:2,5,7:5,6,7,5,1:3,0:36,1,b,c,0:2,5,6:3,7:3,5:2,1:2,5,7:4,6:2,7,1,5:2,1,0:37,1,b,1,0,5,6:2,7,C:4,5,1:2,7:4,6:3,1:2,5:2,1,0:38,1,e,1,5,6,B,C,7,6:3,B,1:2,6,7:4,6,1:2,5:3,B,1,0:38,c,e,1,5,B,6,7,6:4,7,1,5,6,5,7:2,5,1:2,5:2,B,6:2,1,0:2,1:3,0:32,1,c,e,1,6:3,1,f:2,1:5,5:4,1:2,5,B,6:2,1:4,f:3,1,0:31,1:2,c,e,5,6,5,1,f:6,1,5:4,1:2,B,5:2,1,f:2,d,f,d,e,f:2,1,0:30,5:2,1,c,d,1:2,d,f:4,d,f,1,B:2,6,5,1:6,d:2,f,c:4,f:2,1:2,0:28,5:3,1,c,d,1,d,f:2,d,f:3,1,5:2,1:3,f:4,1,c,d,c:2,a,b,a,c,e,f,1,0:28,1:5,c,1,d,f:3,d,f:2,1:3,d:2,f:3,d,f,1,c,d,c,a,c:3,a,c,f,1,0:28,1,5:3,1:3,d,f:4,d,f,1:3,d:2,f,e,f:2,d,e,b,d,b,c,a,c,b,c:2,f,1,0:28,1,5,6,5:2,1:2,d,f,d,f:2,d,f,1:4,d,f:4,e,f,1,d,b,d:2,c:2,a,d,f,1,0:28,1:2,a,1:4,d,f:2,d,f:3,1:4,d:2,f,e,f:3,1:2,d:3,c,a,e,f,1,0:30,1:4,d,1,d,f:3,d,f:2,1:5,d,f:4,d,f,1,d:2,c:2,f:2,1,0:31,1:3,f,d,1,d,f,d,f:2,d,f,1:3,d,a,d,f:2,d:2,f:2,1:2,d:2,f,d,1,0:33,1:2,f,d,1,d,f:4,e,f,1:2,d:5,f:5,1,0,1:4,0:32,1:3,f:2,d,1,d,f:6,c,1,d:4,c,f:5,1,0:36,1:3,f:2,d,e,1:2,d:6,1,f,1,d:3,c,f,e,d:2,f,1,0:36,1:2,f:3,e:2,d,1:7,d,f:2,1:2,d,c,f,d,f:3,1,0:35,1,a,e,f:2,d,e,d,e:2,c,d:2,1:2,d:2,f:3,1,d,c,f,d,f:3,1,0:34,1:2,d,f:2,d,e,d,f:3,e:2,d,1,0,1,d,f:4,1,c,f,d,f:3,1,0:34,1,d:2,f,d:2,e:2,f:2,d,f,d:2,1,0:2,1,d,f:3,c:2,f,d,f,d:2,1,0:34,1,d:2,f,d,e:2,f:2,d,f,d:2,1,0:3,1:2,d,f:3,1:2,d:3,f:2,1,0:33,1,d:2,e,f:3,d:2,f:2,d,1,0:4,1,c,1,d,f:4,1,e,d,f:3,1,0:31,1:2,d:3,f:4,d:3,1,0:5,1,c:2,1,d,f:4,1,d:2,f:2,1,0:5,1:2,0:24,1:2,d,e:2,c,f:2,d,f:2,d,1,0:6,1,c:3,f:5,1,d:3,1:5,c,f,e,1,0:23,1:2,d:2,e:2,f:6,1,0:6,1:2,b,1:2,d,f:3,1:4,f:3,e,f:3,d:2,0:24,1:2,d,e:2,f:6,1,0:6,1,c,1:4,e,f:3,e:3,f:3,d,f:3,d:2,0:23,1,d,1:2,d:7,1,0:7,1,c,d,c:2,1:2,f:3,e:3,f:3,d,f:3,d:2,0:22,1,e:2,a,1:5,b,1:2,0:8,1:7,d,e,f,e:3,f:3,e:4,1:2,0:22,1,e,d:7,a,1,0:16,1,d:2,e:5,d:2,1:3,0:273";
+
+function decodeGoalieRLE(str) {
+  const out = new Uint8Array(SPRITE_SIZE * SPRITE_SIZE);
+  let pos = 0;
+  for (const p of str.split(",")) {
+    const colon = p.indexOf(":");
+    if (colon === -1) {
+      out[pos++] = GOALIE_ALPHA_MAP[p];
+    } else {
+      const val = GOALIE_ALPHA_MAP[p.slice(0, colon)];
+      const cnt = parseInt(p.slice(colon + 1), 10);
+      out.fill(val, pos, pos + cnt);
+      pos += cnt;
+    }
+  }
+  return out;
+}
+
+// The sheet's head center landed at x=32; shift left 4px so it matches the skater anchor (x=28).
+function shiftGoalieLeft(grid, dx) {
+  const W = SPRITE_SIZE;
+  const out = new Uint8Array(grid.length);
+  for (let y = 0; y < W; y++) {
+    for (let x = 0; x < W; x++) {
+      const sx = x + dx;
+      out[y * W + x] = sx < W ? grid[y * W + sx] : 0;
+    }
+  }
+  return out;
+}
+
+const GOALIE_BASE = shiftGoalieLeft(decodeGoalieRLE(GOALIE_RLE), 4);
+
+// Frame 1: settle the upper body (helmet, mask, jersey, arms, gloves; rows 0..40) down by 1px,
+// keeping the leg pads and skates planted on the ice.
+function buildGoalieSettleFrame(base) {
+  const out = new Uint8Array(base.length);
+  const W = SPRITE_SIZE;
+  for (let y = 0; y < W; y++) {
+    for (let x = 0; x < W; x++) {
+      if (y >= 42) out[y * W + x] = base[y * W + x];
+      else if (y === 0) out[y * W + x] = 0;
+      else if (y === 41) {
+        // blend row: keep planted pad tops, otherwise take the settled upper body
+        const below = base[y * W + x];
+        const fromAbove = base[(y - 1) * W + x];
+        out[y * W + x] = below !== 0 && fromAbove === 0 ? below : (fromAbove !== 0 ? fromAbove : below);
+      } else out[y * W + x] = base[(y - 1) * W + x];
+    }
+  }
+  return out;
+}
+
+const GOALIE_GRIDS = [GOALIE_BASE, buildGoalieSettleFrame(GOALIE_BASE)];
+
+const GOALIE_FIXED = {
+  26: [200, 138, 98, 255],   // skin dark
+  27: [240, 186, 144, 255],  // skin mid
+  28: [253, 219, 188, 255],  // skin hi
+  36: [56, 56, 58, 255],     // gear deep shadow
+  37: [98, 95, 92, 255],     // gear shadow
+  38: [140, 137, 133, 255],  // gear dark mid
+  39: [180, 176, 172, 255],  // gear mid
+  40: [212, 208, 204, 255],  // gear light
+  41: [240, 237, 232, 255],  // gear snow white
+};
+
+function buildGoaliePalette(opts) {
+  const helmet = opts.helmet || "#181a20";
+  const jersey = opts.jersey || "#14161b";
+  const trim = opts.trim || "#d42027";
+  const pal = new Array(42).fill(null);
+  pal[0] = [0, 0, 0, 0];
+  pal[1] = [13, 15, 21, 255];
+  pal[2] = [...shadeRGB(helmet, "dark"), 255];
+  pal[3] = [...shadeRGB(helmet, "mid"), 255];
+  pal[4] = [...shadeRGB(helmet, "hi"), 255];
+  pal[5] = [...shadeRGB(jersey, "dark"), 255];
+  pal[6] = [...shadeRGB(jersey, "mid"), 255];
+  pal[7] = [...shadeRGB(jersey, "hi"), 255];
+  pal[11] = [...shadeRGB(trim, "dark"), 255];
+  pal[12] = [...shadeRGB(trim, "mid"), 255];
+  for (const k of Object.keys(GOALIE_FIXED)) pal[k] = GOALIE_FIXED[k];
+  return pal;
+}
+
 const goalieCache = new Map();
 
-function rgbStr(arr) {
-  return "rgb(" + arr[0] + "," + arr[1] + "," + arr[2] + ")";
-}
-
-function drawGoalieFrame(opts, bobY) {
-  const c = document.createElement("canvas");
-  c.width = SPRITE_SIZE;
-  c.height = SPRITE_SIZE;
-  const ctx = c.getContext("2d");
-  ctx.imageSmoothingEnabled = false;
-
-  const out = "#0d0f15";
-  const jDark = rgbStr(shadeRGB(opts.jersey, "dark"));
-  const jMid  = rgbStr(shadeRGB(opts.jersey, "mid"));
-  const jHi   = rgbStr(shadeRGB(opts.jersey, "hi"));
-  const sDark = rgbStr(shadeRGB(opts.shoulder, "dark"));
-  const sMid  = rgbStr(shadeRGB(opts.shoulder, "mid"));
-  const sHi   = rgbStr(shadeRGB(opts.shoulder, "hi"));
-  const tMid  = rgbStr(shadeRGB(opts.trim, "mid"));
-  const pDark = rgbStr(shadeRGB(opts.pants, "dark"));
-  const pMid  = rgbStr(shadeRGB(opts.pants, "mid"));
-  const hDark = rgbStr(shadeRGB(opts.helmet || "#181a20", "dark"));
-  const hMid  = rgbStr(shadeRGB(opts.helmet || "#181a20", "mid"));
-  const hHi   = rgbStr(shadeRGB(opts.helmet || "#181a20", "hi"));
-
-  const padHi = "#ffffff";
-  const padMid = "#e2eaf4";
-  const padDark = "#a8b8cc";
-  const woodDark = "#6e3e1b";
-  const woodMid = "#a0642f";
-  const woodHi = "#cf9255";
-
-  const y0 = bobY;
-
-  // --- 1. GOALIE STICK (angled forward to right, resting on ice) ---
-  for (let i = 0; i < 15; i++) {
-    const sx = 36 + Math.round(i * 0.68);
-    const sy = 35 + y0 + i;
-    px(ctx, sx - 1, sy, out, 4, 2);
-    px(ctx, sx, sy, i < 7 ? woodMid : woodHi, 2, 1);
-  }
-  // Wide goalie paddle
-  px(ctx, 44, 47 + y0, out, 5, 10);
-  px(ctx, 45, 48 + y0, woodMid, 3, 8);
-  px(ctx, 46, 48 + y0, woodHi, 1, 7);
-  px(ctx, 45, 53 + y0, woodDark, 3, 2);
-  // Taped goalie blade along ice
-  px(ctx, 44, 56, out, 14, 4);
-  px(ctx, 57, 57, out, 1, 2);
-  px(ctx, 45, 57, "#e2e8f0", 12, 2);
-  px(ctx, 47, 57, "#ffffff", 8, 1);
-
-  // --- 2. CURVED GOALIE LEG PADS (butterfly-ready crouch, knee rolls) ---
-  // Back/left leg pad
-  px(ctx, 15, 42, out, 9, 1);
-  px(ctx, 14, 43, out, 11, 15);
-  px(ctx, 15, 43, padMid, 9, 14);
-  px(ctx, 16, 43, padHi, 4, 13);
-  px(ctx, 22, 44, padDark, 2, 13);
-  px(ctx, 15, 46, tMid, 9, 2);
-  px(ctx, 15, 50, padDark, 9, 1); // knee roll crease
-  px(ctx, 15, 53, sMid, 9, 2);
-  // Left skate
-  px(ctx, 13, 57, out, 12, 3);
-  px(ctx, 14, 58, "#1e293b", 10, 1);
-  px(ctx, 14, 59, "#e2e8f0", 10, 1);
-
-  // Front/right leg pad
-  px(ctx, 27, 42, out, 9, 1);
-  px(ctx, 26, 43, out, 11, 15);
-  px(ctx, 27, 43, padMid, 9, 14);
-  px(ctx, 28, 43, padHi, 4, 13);
-  px(ctx, 34, 44, padDark, 2, 13);
-  px(ctx, 27, 46, tMid, 9, 2);
-  px(ctx, 27, 50, padDark, 9, 1); // knee roll crease
-  px(ctx, 27, 53, sMid, 9, 2);
-  // Right skate
-  px(ctx, 26, 57, out, 12, 3);
-  px(ctx, 27, 58, "#1e293b", 10, 1);
-  px(ctx, 27, 59, "#e2e8f0", 10, 1);
-
-  // --- 3. GOALIE PANTS ---
-  px(ctx, 16, 36 + y0, out, 19, 7);
-  px(ctx, 17, 37 + y0, pMid, 17, 5);
-  px(ctx, 17, 40 + y0, pDark, 17, 2);
-
-  // --- 4. ROUNDED GOALIE JERSEY TORSO & SHOULDERS ---
-  px(ctx, 18, 20 + y0, out, 15, 1);
-  px(ctx, 15, 21 + y0, out, 21, 2);
-  px(ctx, 14, 23 + y0, out, 23, 14);
-  // Shoulder yoke (curved)
-  px(ctx, 18, 21 + y0, sHi, 15, 1);
-  px(ctx, 16, 22 + y0, sMid, 19, 3);
-  px(ctx, 31, 22 + y0, sDark, 4, 3);
-  // Jersey body
-  px(ctx, 15, 25 + y0, jMid, 21, 11);
-  px(ctx, 16, 25 + y0, jHi, 6, 9);
-  px(ctx, 31, 25 + y0, jDark, 5, 11);
-  // Trim lines (collar/yoke + hem)
-  px(ctx, 15, 25 + y0, tMid, 21, 1);
-  px(ctx, 15, 33 + y0, tMid, 21, 2);
-
-  // --- 5. CURVED CATCHING GLOVE (TRAPPER) raised on left ---
-  px(ctx, 10, 23 + y0, out, 6, 1);
-  px(ctx, 9, 24 + y0, out, 8, 9);
-  px(ctx, 10, 33 + y0, out, 6, 1);
-  px(ctx, 10, 24 + y0, padHi, 6, 8);
-  px(ctx, 11, 25 + y0, tMid, 4, 4); // trapper pocket
-  px(ctx, 10, 30 + y0, padDark, 6, 2);
-
-  // --- 6. BLOCKER on stick hand ---
-  px(ctx, 35, 29 + y0, out, 7, 1);
-  px(ctx, 34, 30 + y0, out, 8, 9);
-  px(ctx, 35, 39 + y0, out, 6, 1);
-  px(ctx, 35, 30 + y0, padHi, 6, 8);
-  px(ctx, 36, 32 + y0, tMid, 4, 2);
-  px(ctx, 39, 30 + y0, padDark, 2, 8);
-
-  // --- 7. ROUNDED GOALIE HELMET + SIMPLE WHITE CONTOURED MASK (NO WIRE CAGE!) ---
-  // Rounded dome top
-  px(ctx, 21, 7 + y0, out, 10, 1);
-  px(ctx, 19, 8 + y0, out, 14, 2);
-  px(ctx, 18, 10 + y0, out, 16, 9);
-  px(ctx, 20, 19 + y0, out, 13, 2);
-  // Helmet back shell
-  px(ctx, 21, 8 + y0, hHi, 9, 2);
-  px(ctx, 19, 10 + y0, hMid, 12, 8);
-  px(ctx, 19, 16 + y0, hDark, 7, 3);
-
-  // Smooth contoured white goalie mask front shell
-  px(ctx, 25, 9 + y0, out, 9, 1);
-  px(ctx, 24, 10 + y0, out, 11, 9);
-  px(ctx, 25, 19 + y0, out, 9, 2);
-  px(ctx, 25, 10 + y0, "#ffffff", 9, 8);
-  px(ctx, 26, 18 + y0, "#dce5f0", 7, 2);
-  // Team accent forehead stripe
-  px(ctx, 28, 10 + y0, tMid, 3, 2);
-  // Clean dark contoured eye slit (simple goalie mask, NO wire bars!)
-  px(ctx, 27, 13 + y0, "#141821", 7, 2);
-  px(ctx, 28, 13 + y0, "#334155", 2, 1);
-  // Subtle chin vent dots
-  px(ctx, 29, 18 + y0, "#64748b", 1, 1);
-  px(ctx, 31, 18 + y0, "#64748b", 1, 1);
-
-  return c;
-}
-
 export function getGoalieFrames(opts) {
-  const key = [
-    "G", opts.jersey, opts.shoulder, opts.trim, opts.pants, opts.helmet || "#181a20",
-  ].join("|");
-
+  const key = ["G", opts.jersey, opts.trim, opts.helmet || "#181a20"].join("|");
   const cached = goalieCache.get(key);
   if (cached) return cached;
 
-  const frames = [drawGoalieFrame(opts, 0), drawGoalieFrame(opts, 1)];
+  const pal = buildGoaliePalette(opts);
+  const frames = GOALIE_GRIDS.map((grid) => {
+    const c = document.createElement("canvas");
+    c.width = SPRITE_SIZE;
+    c.height = SPRITE_SIZE;
+    const ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    const img = ctx.createImageData(SPRITE_SIZE, SPRITE_SIZE);
+    const data = img.data;
+    for (let i = 0; i < grid.length; i++) {
+      const col = pal[grid[i]];
+      if (!col || grid[i] === 0) continue;
+      const off = i * 4;
+      data[off] = col[0];
+      data[off + 1] = col[1];
+      data[off + 2] = col[2];
+      data[off + 3] = col[3];
+    }
+    ctx.putImageData(img, 0, 0);
+    return c;
+  });
+
   goalieCache.set(key, frames);
   return frames;
 }
