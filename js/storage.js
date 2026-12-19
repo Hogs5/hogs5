@@ -10,7 +10,7 @@ const KEYS = {
   banners: "hogs5_banners_v1",
   skills: "hogs5_skills_v1",
   settings: "hogs5_settings_v1",
-  activeGame: "hogs5_saved_game_v1",
+  activeGame: "hogs5_saved_game_v2",
   teamPhoto: "hogs5_team_photo_v1",
 };
 

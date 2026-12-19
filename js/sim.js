@@ -38,24 +38,24 @@ export class HogsSim {
     this.hogsKit = this.rink.isHogsHome ? HOGS_CLUB.home : HOGS_CLUB.away;
     this.oppKit = this.rink.isHogsHome ? this.rink.opponent.away : this.rink.opponent.home;
 
-    // Rink geometry (same scale in 5v5 and Skills)
-    this.marginX = 88;
-    this.marginY = 76;
+    // Vertical NHL '95 Rink Geometry (North-South: Hogs defend BOTTOM, attack UP to TOP!)
+    this.marginX = 76;
+    this.marginY = 88;
     this.rinkLeft = this.marginX;
-    this.rinkRight = this.rink.length - this.marginX;
+    this.rinkRight = this.rink.width - this.marginX;
     this.rinkTop = this.marginY;
-    this.rinkBottom = this.rink.width - this.marginY;
+    this.rinkBottom = this.rink.length - this.marginY;
     this.iceW = this.rinkRight - this.rinkLeft;
     this.iceH = this.rinkBottom - this.rinkTop;
     this.centerX = (this.rinkLeft + this.rinkRight) * 0.5;
     this.centerY = (this.rinkTop + this.rinkBottom) * 0.5;
-    this.blueLeftX = this.rinkLeft + this.iceW * 0.34;
-    this.blueRightX = this.rinkRight - this.iceW * 0.34;
+    this.blueTopY = this.rinkTop + this.iceH * 0.34;
+    this.blueBotY = this.rinkBottom - this.iceH * 0.34;
 
-    // Net geometry (front-only goals!)
-    this.leftGoalX = this.rinkLeft + 92;
-    this.rightGoalX = this.rinkRight - 92;
-    this.netHalfH = 44;
+    // Vertical Net Geometry (front-only goals: Top net faces DOWN, Bottom net faces UP!)
+    this.topGoalY = this.rinkTop + 92;
+    this.botGoalY = this.rinkBottom - 92;
+    this.netHalfW = 44;
     this.netDepth = 36;
 
     // NHL '95-style zoomed tracking camera with critically damped velocity + directional look-ahead
@@ -262,8 +262,8 @@ export class HogsSim {
       y: this.centerY,
       vx: 0,
       vy: 0,
-      dirX: team === "hogs" ? 1 : -1,
-      dirY: 0,
+      dirX: 0,
+      dirY: team === "hogs" ? -1 : 1,
       stamina: 1.0,
       charge: 0,
       passCharge: 0,
@@ -307,19 +307,19 @@ export class HogsSim {
       s.hitStagger = 0;
       s.catchTimer = 0;
       s.blueSparkActive = false;
-      const sign = s.team === "hogs" ? -1 : 1;
-      s.dirX = -sign;
-      s.dirY = 0;
+      const sign = s.team === "hogs" ? 1 : -1; // Hogs below (+y) facing UP (-y)
+      s.dirX = 0;
+      s.dirY = -sign;
 
       if (s.slot === "G") {
-        s.x = s.team === "hogs" ? this.leftGoalX + 26 : this.rightGoalX - 26;
-        s.y = this.centerY;
+        s.x = this.centerX;
+        s.y = s.team === "hogs" ? this.botGoalY - 26 : this.topGoalY + 26;
       } else if (s.slot === "F") {
-        s.x = clamp(fx + sign * (s.lane === 0 ? 34 : 76), this.rinkLeft + 110, this.rinkRight - 110);
-        s.y = clamp(fy + s.lane * 115, this.rinkTop + 70, this.rinkBottom - 70);
+        s.x = clamp(fx + s.lane * 115, this.rinkLeft + 65, this.rinkRight - 65);
+        s.y = clamp(fy + sign * (s.lane === 0 ? 34 : 76), this.rinkTop + 110, this.rinkBottom - 110);
       } else {
-        s.x = clamp(fx + sign * 175, this.rinkLeft + 140, this.rinkRight - 140);
-        s.y = clamp(fy + s.lane * 120, this.rinkTop + 80, this.rinkBottom - 80);
+        s.x = clamp(fx + s.lane * 115, this.rinkLeft + 70, this.rinkRight - 70);
+        s.y = clamp(fy + sign * 175, this.rinkTop + 140, this.rinkBottom - 140);
       }
     }
     this.cam.x = fx;
@@ -433,16 +433,16 @@ export class HogsSim {
       shooter.activeInShootout = true;
       shooter.x = this.centerX;
       shooter.y = this.centerY;
-      shooter.dirX = 1; shooter.dirY = 0;
+      shooter.dirX = 0; shooter.dirY = -1;
       shooter.stamina = 1;
       oppG.activeInShootout = true;
-      oppG.x = this.rightGoalX - 28;
-      oppG.y = this.centerY;
-      oppG.dirX = -1; oppG.dirY = 0;
+      oppG.x = this.centerX;
+      oppG.y = this.topGoalY + 28;
+      oppG.dirX = 0; oppG.dirY = 1;
       this.controlledId = shooter.id;
       this.puck.ownerId = shooter.id;
-      this.puck.x = shooter.x + 18;
-      this.puck.y = shooter.y;
+      this.puck.x = shooter.x;
+      this.puck.y = shooter.y - 18;
       this.puck.prevX = this.puck.x;
       this.puck.prevY = this.puck.y;
       this.puck.vx = 0; this.puck.vy = 0;
@@ -455,16 +455,16 @@ export class HogsSim {
       shooter.activeInShootout = true;
       shooter.x = this.centerX;
       shooter.y = this.centerY;
-      shooter.dirX = -1; shooter.dirY = 0;
+      shooter.dirX = 0; shooter.dirY = 1;
       shooter.stamina = 1;
       hogsG.activeInShootout = true;
-      hogsG.x = this.leftGoalX + 28;
-      hogsG.y = this.centerY;
-      hogsG.dirX = 1; hogsG.dirY = 0;
+      hogsG.x = this.centerX;
+      hogsG.y = this.botGoalY - 28;
+      hogsG.dirX = 0; hogsG.dirY = -1;
       this.controlledId = null; // Goalie is partially nudged by stick, not manually selected
       this.puck.ownerId = shooter.id;
-      this.puck.x = shooter.x - 18;
-      this.puck.y = shooter.y;
+      this.puck.x = shooter.x;
+      this.puck.y = shooter.y + 18;
       this.puck.prevX = this.puck.x;
       this.puck.prevY = this.puck.y;
       this.puck.vx = 0; this.puck.vy = 0;
@@ -482,15 +482,15 @@ export class HogsSim {
     this.phase = "cones";
     const chosen = HOGS_BY_ID[this.selectedSkaterId] || HOGS_BY_ID.lucas17;
     const skater = this.makeSkater(chosen, "hogs", "F", 0);
-    skater.x = this.rinkLeft + 115;
-    skater.y = this.centerY;
-    skater.dirX = 1;
-    skater.dirY = 0;
+    skater.x = this.centerX;
+    skater.y = this.rinkBottom - 95;
+    skater.dirX = 0;
+    skater.dirY = -1;
     this.skaters = [skater];
     this.controlledId = skater.id;
 
     this.puck = {
-      x: skater.x + 18, y: skater.y, prevX: skater.x + 18, prevY: skater.y,
+      x: skater.x, y: skater.y - 18, prevX: skater.x, prevY: skater.y - 18,
       vx: 0, vy: 0, r: 5.5, ownerId: skater.id, lastTeam: "hogs",
       lastShooterId: null, isOneTimer: false, hadouken: false, pickupLock: 0, trail: [],
     };
@@ -520,9 +520,9 @@ export class HogsSim {
     this.skaters = [];
     this.puck = null;
 
-    // High-res pixel-textured ice clearing grid covering all reachable ice (fixes corner/edge unreachable bug!)
-    this.zamCols = 42;
-    this.zamRows = 22;
+    // High-res vertical pixel-textured ice clearing grid covering all reachable ice (22 wide x 42 tall!)
+    this.zamCols = 22;
+    this.zamRows = 42;
     this.zamGrid = new Uint8Array(this.zamCols * this.zamRows);
     this.zamValidCells = 0;
     this.zamClearedCells = 0;
@@ -542,9 +542,9 @@ export class HogsSim {
       }
     }
 
-    // Zamboni starts inside the bottom-left tunnel; doors close once it drives onto the ice
+    // Zamboni starts inside the bottom tunnel; doors close once it drives UP onto the vertical ice
     this.zamboni = {
-      x: this.rinkLeft + 150,
+      x: this.centerX,
       y: this.rinkBottom + 36,
       angle: -Math.PI / 2,
       speed: 178,
@@ -628,19 +628,19 @@ export class HogsSim {
     this.bannerTimer = dur;
   }
 
-  spawnCrowdBubble(text, side = "top") {
-    // Anchor near active camera X so crowd bubbles stay clearly visible in zoomed NHL '95 camera
-    const baseX = Number.isFinite(this.cam.x) ? this.cam.x : this.centerX;
-    const x = clamp(baseX + (Math.random() - 0.5) * 260, this.rinkLeft + 110, this.rinkRight - 110);
-    const y = side === "bottom" ? this.rinkBottom + 32 : this.rinkTop - 24;
+  spawnCrowdBubble(text, side = "left") {
+    // Anchor near active camera Y along side boards so bubbles stay visible in vertical NHL '95 camera!
+    const baseY = Number.isFinite(this.cam.y) ? this.cam.y : this.centerY;
+    const y = clamp(baseY + (Math.random() - 0.5) * 220, this.rinkTop + 100, this.rinkBottom - 100);
+    const x = side === "right" || side === "bottom" ? this.rinkRight - 46 : this.rinkLeft + 46;
     this.crowdBubbles.push({ text, x, y, ttl: 2.5 });
     if (this.crowdBubbles.length > 4) this.crowdBubbles.shift();
   }
 
   spawnBenchYell(text) {
-    const baseX = Number.isFinite(this.cam.x) ? this.cam.x : this.centerX;
-    const x = clamp(baseX + (Math.random() - 0.5) * 210, this.rinkLeft + 130, this.rinkRight - 130);
-    const y = this.rinkTop - 14;
+    const baseY = Number.isFinite(this.cam.y) ? this.cam.y : this.centerY;
+    const y = clamp(baseY + (Math.random() - 0.5) * 180, this.rinkTop + 120, this.rinkBottom - 120);
+    const x = this.rinkRight - 52;
     this.benchYells.push({ text, x, y, ttl: 2.1 });
     if (this.benchYells.length > 2) this.benchYells.shift();
   }
@@ -654,7 +654,7 @@ export class HogsSim {
   }
 
   isOnBlueLine(skater) {
-    return Math.abs(skater.x - this.blueLeftX) <= 28 || Math.abs(skater.x - this.blueRightX) <= 28;
+    return Math.abs(skater.y - this.blueTopY) <= 28 || Math.abs(skater.y - this.blueBotY) <= 28;
   }
 
   // =========================================================================
@@ -732,7 +732,7 @@ export class HogsSim {
     if (this.crowdTimer <= 0) {
       this.crowdTimer = 3.2 + Math.random() * 2.8;
       const owner = this.getPuckOwner();
-      if (owner && owner.team === "opp" && owner.x < this.blueLeftX) {
+      if (owner && owner.team === "opp" && owner.y > this.blueBotY) {
         this.spawnCrowdBubble(getCrowdLineForPlayer(null, "opponentInZone"), "top");
       } else if (owner && owner.team === "hogs") {
         this.spawnCrowdBubble(getCrowdLineForPlayer(owner), Math.random() < 0.5 ? "top" : "bottom");
@@ -822,16 +822,16 @@ export class HogsSim {
     if (ctrl && owner && owner.id === ctrl.id) {
       targetX = ctrl.x * 0.65 + this.puck.x * 0.35;
       targetY = ctrl.y * 0.65 + this.puck.y * 0.35;
-      desiredLookX = (ctrl.dirX || 0) * 82 + ctrl.vx * 0.12;
-      desiredLookY = (ctrl.dirY || 0) * 44 + ctrl.vy * 0.08;
+      desiredLookX = (ctrl.dirX || 0) * 38 + ctrl.vx * 0.08;
+      desiredLookY = (ctrl.dirY || 0) * 86 + ctrl.vy * 0.13;
     } else if (ctrl) {
       targetX = this.puck.x * 0.60 + ctrl.x * 0.40;
       targetY = this.puck.y * 0.60 + ctrl.y * 0.40;
-      desiredLookX = clamp(this.puck.vx * 0.11, -70, 70);
-      desiredLookY = clamp(this.puck.vy * 0.08, -42, 42);
+      desiredLookX = clamp(this.puck.vx * 0.08, -42, 42);
+      desiredLookY = clamp(this.puck.vy * 0.12, -75, 75);
     } else {
-      desiredLookX = clamp(this.puck.vx * 0.12, -75, 75);
-      desiredLookY = clamp(this.puck.vy * 0.09, -45, 45);
+      desiredLookX = clamp(this.puck.vx * 0.08, -45, 45);
+      desiredLookY = clamp(this.puck.vy * 0.12, -75, 75);
     }
 
     const lookLerp = 1 - Math.exp(-dt * 3.8);
@@ -913,8 +913,8 @@ export class HogsSim {
   updateAiSkater(s, dt) {
     if (s.stunTimer > 0) return;
     const isHogs = s.team === "hogs";
-    const attackX = isHogs ? this.rightGoalX : this.leftGoalX;
-    const defendX = isHogs ? this.leftGoalX : this.rightGoalX;
+    const attackY = isHogs ? this.topGoalY : this.botGoalY;
+    const defendY = isHogs ? this.botGoalY : this.topGoalY;
     const hasPuck = this.puck.ownerId === s.id;
     const owner = this.getPuckOwner();
     const teamHasPuck = owner && owner.team === s.team;
@@ -924,11 +924,9 @@ export class HogsSim {
     let desire = 0.85;
 
     if (hasPuck) {
-      // Drive toward opponent net
-      const targetNetX = attackX + (isHogs ? -85 : 85);
-      const targetNetY = this.centerY + s.lane * 55;
-      tx = targetNetX;
-      ty = targetNetY;
+      // Drive UP toward top net (Hogs) or DOWN toward bottom net (Opp)
+      tx = this.centerX + s.lane * 55;
+      ty = attackY + (isHogs ? 85 : -85);
       desire = 0.95;
 
       // #47 Benjamin loves firing from the blue line
@@ -937,7 +935,7 @@ export class HogsSim {
         return;
       }
 
-      const distToNet = hypot(attackX - s.x, this.centerY - s.y);
+      const distToNet = hypot(this.centerX - s.x, attackY - s.y);
       const shootChance = isHogs ? 0.055 : this.diff.aiShotFreq;
       if (distToNet < 310 && Math.random() < shootChance) {
         this.fireShot(s, 0.55 + Math.random() * 0.45, false);
@@ -951,21 +949,19 @@ export class HogsSim {
         return;
       }
     } else if (teamHasPuck) {
-      // Support positioning
       const isHeroDef = s.slot === "D" && s.traits.heroDefense; // #18 Connor & #82 Ezra hero hockey!
       if (s.slot === "D" && !isHeroDef) {
         // Regular defense hangs back near blue line / point
-        tx = isHogs ? Math.min(this.puck.x - 160, this.blueRightX - 35) : Math.max(this.puck.x + 160, this.blueLeftX + 35);
-        ty = this.centerY + s.lane * 145;
+        tx = clamp(this.centerX + s.lane * 140, this.rinkLeft + 70, this.rinkRight - 70);
+        ty = isHogs ? Math.max(this.puck.y + 160, this.blueTopY + 35) : Math.min(this.puck.y - 160, this.blueBotY - 35);
         desire = 0.72;
       } else {
         // Forwards (and #18/#82 hero defense!) drive open ice toward the net
-        tx = clamp(this.puck.x + (isHogs ? 155 : -155), this.rinkLeft + 140, this.rinkRight - 140);
-        ty = clamp(this.centerY + s.lane * 150, this.rinkTop + 70, this.rinkBottom - 70);
+        tx = clamp(this.centerX + s.lane * 145, this.rinkLeft + 70, this.rinkRight - 70);
+        ty = clamp(this.puck.y + (isHogs ? -155 : 155), this.rinkTop + 140, this.rinkBottom - 140);
         desire = isHeroDef ? 0.96 : 0.86;
       }
     } else {
-      // Loose puck or opponent has puck
       const closestToPuck = this.isClosestSkaterToPuck(s);
       const isHeroDef = s.slot === "D" && s.traits.heroDefense;
       if (closestToPuck || isHeroDef) {
@@ -978,13 +974,13 @@ export class HogsSim {
         }
       } else if (s.slot === "D") {
         // Defend slot
-        tx = lerp(defendX, this.puck.x, 0.36);
-        ty = clamp(this.centerY + s.lane * 105, this.rinkTop + 75, this.rinkBottom - 75);
+        tx = clamp(this.centerX + s.lane * 100, this.rinkLeft + 75, this.rinkRight - 75);
+        ty = lerp(defendY, this.puck.y, 0.36);
         desire = 0.78;
       } else {
         // Backcheck & cover lane
-        tx = lerp(defendX, this.puck.x, 0.58);
-        ty = clamp(this.puck.y + s.lane * 110, this.rinkTop + 75, this.rinkBottom - 75);
+        tx = clamp(this.puck.x + s.lane * 105, this.rinkLeft + 75, this.rinkRight - 75);
+        ty = lerp(defendY, this.puck.y, 0.58);
         desire = 0.80;
       }
     }
@@ -1024,7 +1020,7 @@ export class HogsSim {
 
   updateGoalie(g, dt) {
     const isHogs = g.team === "hogs";
-    const homeX = isHogs ? this.leftGoalX + 26 : this.rightGoalX - 26;
+    const homeY = isHogs ? this.botGoalY - 26 : this.topGoalY + 26;
 
     // If goalie caught the puck, hold briefly then pass it out to an open teammate
     if (this.puck.ownerId === g.id) {
@@ -1036,20 +1032,20 @@ export class HogsSim {
     }
 
     const react = isHogs ? 0.84 : this.diff.goalieReact;
-    let targetY = clamp(this.puck.y, this.centerY - this.netHalfH + 8, this.centerY + this.netHalfH - 8);
+    let targetX = clamp(this.puck.x, this.centerX - this.netHalfW + 8, this.centerX + this.netHalfW - 8);
 
-    // User's analog stick partially nudges Hogs goalie when defending!
-    if (isHogs && Math.abs(this.input.moveY) > 0.15) {
-      targetY = clamp(targetY + this.input.moveY * 26, this.centerY - this.netHalfH + 6, this.centerY + this.netHalfH - 6);
+    // User's analog stick partially nudges Hogs goalie left-right when defending!
+    if (isHogs && Math.abs(this.input.moveX) > 0.15) {
+      targetX = clamp(targetX + this.input.moveX * 26, this.centerX - this.netHalfW + 6, this.centerX + this.netHalfW - 6);
     }
 
-    const puckClose = Math.abs(this.puck.x - homeX) < 260;
-    const targetX = homeX + (puckClose ? (isHogs ? 10 : -10) : 0);
+    const puckClose = Math.abs(this.puck.y - homeY) < 260;
+    const targetY = homeY + (puckClose ? (isHogs ? -10 : 10) : 0);
 
-    g.vx = (targetX - g.x) * 6.5 * react;
-    g.vy = (targetY - g.y) * 7.2 * react;
-    g.dirX = isHogs ? 1 : -1;
-    g.dirY = 0;
+    g.vx = (targetX - g.x) * 7.2 * react;
+    g.vy = (targetY - g.y) * 6.5 * react;
+    g.dirX = 0;
+    g.dirY = isHogs ? -1 : 1;
   }
 
   integrateSkater(s, dt) {
@@ -1192,18 +1188,18 @@ export class HogsSim {
 
   fireShot(shooter, charge, isOneTimer = false) {
     const isHogs = shooter.team === "hogs";
-    const targetNetX = isHogs ? this.rightGoalX : this.leftGoalX;
+    const targetNetY = isHogs ? this.topGoalY : this.botGoalY;
 
-    // Directional aim blended toward net mouth
-    const toNetX = targetNetX - shooter.x;
-    const toNetY = this.centerY - shooter.y;
+    // Directional aim blended toward vertical net mouth
+    const toNetX = this.centerX - shooter.x;
+    const toNetY = targetNetY - shooter.y;
     const toNetDist = hypot(toNetX, toNetY) || 1;
     let ax = toNetX / toNetDist;
     let ay = toNetY / toNetDist;
 
-    // Let user steer top/bottom corner with analog stick
+    // Let user steer left/right corner with analog stick!
     if (isHogs && this.controlledId === shooter.id && hypot(this.input.moveX, this.input.moveY) > 0.15) {
-      ay = clamp(ay + this.input.moveY * 0.34, -0.75, 0.75);
+      ax = clamp(ax + this.input.moveX * 0.36, -0.75, 0.75);
       const len = hypot(ax, ay) || 1;
       ax /= len; ay /= len;
     }
@@ -1301,18 +1297,18 @@ export class HogsSim {
         if (s.role === "goalie") {
           if (d < s.radius + p.r + 7) {
             // Goalie save / catch! Pick expressive cel-shaded save pose!
-            const dySave = p.y - s.y;
-            s.goalieAnim = dySave < -8 ? "glove" : Math.abs(dySave) > 10 ? "padkick" : "butterfly";
+            const dxSave = p.x - s.x;
+            s.goalieAnim = dxSave < -10 ? "glove" : Math.abs(dxSave) > 10 ? "padkick" : "butterfly";
             s.goalieAnimTimer = 0.62;
             if (s.team === "hogs" && Math.random() < 0.38) {
-              this.spawnCrowdBubble(getCrowdLineForPlayer(s, "goalieSave"), "top");
+              this.spawnCrowdBubble(getCrowdLineForPlayer(s, "goalieSave"), "left");
             }
             sound.save();
             p.hadouken = false;
             p.isOneTimer = false;
             if (this.phase === "shootout") {
-              p.vx = (s.team === "hogs" ? 1 : -1) * 160;
-              p.vy = (Math.random() - 0.5) * 140;
+              p.vx = (Math.random() - 0.5) * 140;
+              p.vy = (s.team === "hogs" ? -1 : 1) * 160;
               this.finishShootoutAttempt(false, "SAVE!");
               return;
             }
@@ -1358,44 +1354,44 @@ export class HogsSim {
 
   checkFrontGoalAndNetBounce() {
     const p = this.puck;
-    const topY = this.centerY - this.netHalfH;
-    const botY = this.centerY + this.netHalfH;
+    const leftX = this.centerX - this.netHalfW;
+    const rightX = this.centerX + this.netHalfW;
 
-    // --- RIGHT NET (Hogs attack, mouth faces LEFT at x = rightGoalX) ---
-    if (p.prevX <= this.rightGoalX && p.x > this.rightGoalX && p.y > topY + p.r && p.y < botY - p.r) {
+    // --- TOP NET (Hogs attack UP, mouth faces DOWN at y = topGoalY) ---
+    if (p.prevY >= this.topGoalY && p.y < this.topGoalY && p.x > leftX + p.r && p.x < rightX - p.r) {
       this.onGoalScored("hogs");
       return true;
     }
-    // Bounce off back, top, bottom, and posts of right net
-    if (this.bounceOffNetBox(p, this.rightGoalX, this.rightGoalX + this.netDepth, topY, botY, "left")) {
+    // Bounce off back (top), left, right, and posts of top net
+    if (this.bounceOffNetBox(p, leftX, rightX, this.topGoalY - this.netDepth, this.topGoalY, "bottom")) {
       return false;
     }
 
-    // --- LEFT NET (Opp attacks, mouth faces RIGHT at x = leftGoalX) ---
-    if (p.prevX >= this.leftGoalX && p.x < this.leftGoalX && p.y > topY + p.r && p.y < botY - p.r) {
+    // --- BOTTOM NET (Opp attacks DOWN, mouth faces UP at y = botGoalY) ---
+    if (p.prevY <= this.botGoalY && p.y > this.botGoalY && p.x > leftX + p.r && p.x < rightX - p.r) {
       this.onGoalScored("opp");
       return true;
     }
-    // Bounce off back, top, bottom, and posts of left net
-    if (this.bounceOffNetBox(p, this.leftGoalX - this.netDepth, this.leftGoalX, topY, botY, "right")) {
+    // Bounce off back (bottom), left, right, and posts of bottom net
+    if (this.bounceOffNetBox(p, leftX, rightX, this.botGoalY, this.botGoalY + this.netDepth, "top")) {
       return false;
     }
     return false;
   }
 
   bounceOffNetBox(p, minX, maxX, minY, maxY, openSide) {
-    // Check goal posts first
-    const postX = openSide === "left" ? minX : maxX;
-    for (const py of [minY, maxY]) {
-      const dx = p.x - postX;
-      const dy = p.y - py;
+    // Check vertical goal posts first (left post & right post on the open goal line)
+    const postY = openSide === "bottom" ? maxY : minY;
+    for (const px of [minX, maxX]) {
+      const dx = p.x - px;
+      const dy = p.y - postY;
       const dist = hypot(dx, dy);
       const minD = p.r + 4.5;
       if (dist < minD && dist > 0.001) {
         const nx = dx / dist;
         const ny = dy / dist;
-        p.x = postX + nx * minD;
-        p.y = py + ny * minD;
+        p.x = px + nx * minD;
+        p.y = postY + ny * minD;
         const dot = p.vx * nx + p.vy * ny;
         if (dot < 0) {
           p.vx -= 1.85 * dot * nx;
@@ -1516,16 +1512,16 @@ export class HogsSim {
         this.updateControlledSkater(s, dt);
         if (!this.puck.ownerId && !so.shotTaken) so.shotTaken = true;
       } else if (so.turn === "opp" && s.team === "opp") {
-        // AI shootout skater drives toward Hogs net and shoots
-        const dx = this.leftGoalX + 85 - s.x;
-        const dy = (this.centerY + Math.sin(this.elapsed * 3.1) * 42) - s.y;
+        // AI shootout skater drives DOWN toward Hogs bottom net and shoots
+        const dx = (this.centerX + Math.sin(this.elapsed * 3.1) * 42) - s.x;
+        const dy = (this.botGoalY - 85) - s.y;
         const dist = hypot(dx, dy) || 1;
         const spd = 215 * s.traits.skate;
         s.vx = lerp(s.vx, (dx / dist) * spd, Math.min(1, dt * 6));
         s.vy = lerp(s.vy, (dy / dist) * spd, Math.min(1, dt * 6));
         s.dirX = dx / dist;
         s.dirY = dy / dist;
-        if (this.puck.ownerId === s.id && s.x < this.leftGoalX + 210 && Math.random() < 0.045 + this.diff.level * 0.015) {
+        if (this.puck.ownerId === s.id && s.y > this.botGoalY - 210 && Math.random() < 0.045 + this.diff.level * 0.015) {
           this.fireShot(s, 0.72 + Math.random() * 0.25, false);
           so.shotTaken = true;
         }
@@ -1538,15 +1534,15 @@ export class HogsSim {
     // If shot was taken and puck slowed/missed past goal line without scoring -> miss/save
     if (so.shotTaken && !this.puck.ownerId && so.resultTimer <= 0) {
       const spd = hypot(this.puck.vx, this.puck.vy);
-      const pastEnd = so.turn === "hogs" ? this.puck.x > this.rightGoalX + 18 : this.puck.x < this.leftGoalX - 18;
+      const pastEnd = so.turn === "hogs" ? this.puck.y < this.topGoalY - 18 : this.puck.y > this.botGoalY + 18;
       if (spd < 55 || pastEnd) {
         this.finishShootoutAttempt(false, pastEnd ? "WIDE!" : "STOPPED!");
       }
     }
 
-    const netX = so.turn === "hogs" ? this.rightGoalX : this.leftGoalX;
-    const soCamX = lerp(this.puck.x, netX, 0.24);
-    const soCamY = lerp(this.puck.y, this.centerY, 0.30);
+    const netY = so.turn === "hogs" ? this.topGoalY : this.botGoalY;
+    const soCamX = lerp(this.puck.x, this.centerX, 0.30);
+    const soCamY = lerp(this.puck.y, netY, 0.26);
     this.updateCamera(soCamX, soCamY, dt, false);
   }
 
@@ -1691,7 +1687,7 @@ export class HogsSim {
         z.y = body.y;
       }
     } else {
-      z.x = clamp(z.x, this.rinkLeft + 110, this.rinkLeft + 190);
+      z.x = clamp(z.x, this.centerX - 40, this.centerX + 40);
       z.y = clamp(z.y, this.rinkTop + 26, this.rinkBottom + 54);
     }
 
@@ -1970,11 +1966,11 @@ export class HogsSim {
   }
 
   keepOutsideNets(s, r) {
-    const topY = this.centerY - this.netHalfH;
-    const botY = this.centerY + this.netHalfH;
+    const leftX = this.centerX - this.netHalfW;
+    const rightX = this.centerX + this.netHalfW;
     const boxes = [
-      { minX: this.leftGoalX - this.netDepth, maxX: this.leftGoalX, minY: topY, maxY: botY },
-      { minX: this.rightGoalX, maxX: this.rightGoalX + this.netDepth, minY: topY, maxY: botY },
+      { minX: leftX, maxX: rightX, minY: this.topGoalY - this.netDepth, maxY: this.topGoalY },
+      { minX: leftX, maxX: rightX, minY: this.botGoalY, maxY: this.botGoalY + this.netDepth },
     ];
     for (const box of boxes) {
       if (s.x + r > box.minX && s.x - r < box.maxX && s.y + r > box.minY && s.y - r < box.maxY) {

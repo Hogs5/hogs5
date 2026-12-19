@@ -668,7 +668,7 @@ export function getBenchYellForPlayer(player) {
   return BENCH_YELLS[Math.floor(Math.random() * BENCH_YELLS.length)];
 }
 
-// 10 Randomly Generated Cones Levels with escalating complexity & guaranteed non-overlapping valid bounds
+// 10 Randomly Generated Vertical Cones Levels (bottom -> top up the ice, non-overlapping & valid bounds)
 export function buildConesCourse(courseNum, customSeed = null) {
   const idx = Math.max(1, Math.min(10, courseNum));
   let seed = (customSeed != null ? (customSeed >>> 0) : ((Date.now() ^ (idx * 2654435761)) >>> 0)) || (1337 + idx * 7919);
@@ -678,7 +678,7 @@ export function buildConesCourse(courseNum, customSeed = null) {
   };
 
   const count = 5 + idx; // 6 cones on Level 1 up to 15 cones on Level 10
-  const minSep = idx <= 4 ? 0.12 : 0.10;
+  const minSep = idx <= 4 ? 0.11 : 0.095;
   const cones = [];
 
   for (let i = 0; i < count; i++) {
@@ -689,25 +689,24 @@ export function buildConesCourse(courseNum, customSeed = null) {
     for (let attempt = 0; attempt < 28; attempt++) {
       let nx, ny;
       if (idx <= 2) {
-        // Clean escalating slalom down the ice with gentle random jitter
-        nx = 0.15 + t * 0.70 + (rand() - 0.5) * 0.05;
-        ny = 0.5 + (i % 2 === 0 ? -0.22 : 0.22) + (rand() - 0.5) * (0.08 + idx * 0.02);
+        // Clean escalating slalom UP the vertical ice (bottom y=0.84 -> top y=0.14)
+        ny = 0.84 - t * 0.70 + (rand() - 0.5) * 0.04;
+        nx = 0.5 + (i % 2 === 0 ? -0.24 : 0.24) + (rand() - 0.5) * (0.08 + idx * 0.02);
       } else if (idx <= 5) {
-        // Wide figure-8 / sine weave with randomized amplitude & phase
+        // Wide figure-8 / sine weave UP the ice
         const freq = 2.0 + idx * 0.4;
-        nx = 0.13 + t * 0.74 + (rand() - 0.5) * 0.08;
-        ny = 0.5 + Math.sin(t * Math.PI * freq + rand() * 0.5) * 0.30 + (rand() - 0.5) * 0.10;
+        ny = 0.85 - t * 0.72 + (rand() - 0.5) * 0.06;
+        nx = 0.5 + Math.sin(t * Math.PI * freq + rand() * 0.5) * 0.30 + (rand() - 0.5) * 0.10;
       } else {
-        // Full-rink randomized technical circuit (Levels 6-10)
+        // Full-rink randomized vertical technical circuit (Levels 6-10)
         const lane = i % 3 === 0 ? 0.22 : i % 3 === 1 ? 0.78 : 0.50;
-        nx = 0.13 + rand() * 0.74;
-        ny = lane + (rand() - 0.5) * 0.26;
+        ny = 0.86 - t * 0.72 + (rand() - 0.5) * 0.16;
+        nx = lane + (rand() - 0.5) * 0.26;
       }
-      nx = Math.max(0.12, Math.min(0.88, nx));
-      ny = Math.max(0.15, Math.min(0.85, ny));
+      nx = Math.max(0.15, Math.min(0.85, nx));
+      ny = Math.max(0.12, Math.min(0.87, ny));
 
-      // Keep clear of skater starting zone (0.10, 0.50) for cone #1? Actually cone #1 slightly ahead is great
-      const tooCloseToStart = i === 0 && Math.hypot(nx - 0.10, ny - 0.50) < 0.08;
+      const tooCloseToStart = i === 0 && Math.hypot(nx - 0.50, ny - 0.90) < 0.08;
       const overlaps = cones.some((c) => Math.hypot(c.nx - nx, c.ny - ny) < minSep);
       bestNx = nx;
       bestNy = ny;
