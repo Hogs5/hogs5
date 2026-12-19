@@ -11,6 +11,7 @@ import {
   SIZE_TIERS,
   buildConesCourse,
   getCrowdLineForPlayer,
+  getBenchYellForPlayer,
 } from "./data.js";
 import { sound } from "./audio.js";
 
@@ -55,8 +56,15 @@ export class HogsSim {
     this.netHalfH = 44;
     this.netDepth = 36;
 
-    // Dynamic camera (smoothly follows puck / active actor)
-    this.cam = { x: this.centerX, y: this.centerY };
+    // NHL '95-style zoomed tracking camera with critically damped velocity + directional look-ahead
+    this.cam = {
+      x: this.centerX,
+      y: this.centerY,
+      vx: 0,
+      vy: 0,
+      lookX: 0,
+      lookY: 0,
+    };
 
     // Shared visual effects & feedback
     this.crowdBubbles = [];
@@ -264,6 +272,11 @@ export class HogsSim {
       streakGoals: 0,
       onFire: false,
       stridePhase: Math.random() * Math.PI * 2,
+      animAction: null,     // "slapshot" | "poke" | "check" | "recoil" | "celly"
+      animTimer: 0,
+      animDuration: 0.4,
+      goalieAnim: "ready",  // "ready" | "butterfly" | "glove" | "padkick"
+      goalieAnimTimer: 0,
     };
   }
 
@@ -610,16 +623,19 @@ export class HogsSim {
   }
 
   spawnCrowdBubble(text, side = "top") {
-    const x = this.rinkLeft + 120 + Math.random() * (this.iceW - 240);
-    const y = side === "bottom" ? this.rinkBottom + 36 : this.rinkTop - 26;
-    this.crowdBubbles.push({ text, x, y, ttl: 2.3 });
+    // Anchor near active camera X so crowd bubbles stay clearly visible in zoomed NHL '95 camera
+    const baseX = Number.isFinite(this.cam.x) ? this.cam.x : this.centerX;
+    const x = clamp(baseX + (Math.random() - 0.5) * 260, this.rinkLeft + 110, this.rinkRight - 110);
+    const y = side === "bottom" ? this.rinkBottom + 32 : this.rinkTop - 24;
+    this.crowdBubbles.push({ text, x, y, ttl: 2.5 });
     if (this.crowdBubbles.length > 4) this.crowdBubbles.shift();
   }
 
   spawnBenchYell(text) {
-    const x = this.centerX + (Math.random() - 0.5) * 200;
+    const baseX = Number.isFinite(this.cam.x) ? this.cam.x : this.centerX;
+    const x = clamp(baseX + (Math.random() - 0.5) * 210, this.rinkLeft + 130, this.rinkRight - 130);
     const y = this.rinkTop - 14;
-    this.benchYells.push({ text, x, y, ttl: 1.9 });
+    this.benchYells.push({ text, x, y, ttl: 2.1 });
     if (this.benchYells.length > 2) this.benchYells.shift();
   }
 
@@ -669,7 +685,16 @@ export class HogsSim {
           sound.whistle();
         }
       }
-      this.updateCamera(this.puck.x, this.puck.y, dt);
+      for (const s of this.skaters) {
+        if (s.animTimer > 0) {
+          s.animTimer = Math.max(0, s.animTimer - dt);
+          if (s.animTimer === 0) s.animAction = null;
+        }
+      }
+      const focusSkater = this.phase === "goal"
+        ? (this.skaters.find((s) => s.id === this.puck.lastShooterId) || this.puck)
+        : this.puck;
+      this.updateCamera(focusSkater.x, focusSkater.y, dt);
       return;
     }
 
@@ -712,8 +737,9 @@ export class HogsSim {
     }
     this.benchTimer -= dt;
     if (this.benchTimer <= 0) {
-      this.benchTimer = 5.5 + Math.random() * 4.0;
-      this.spawnBenchYell(BENCH_YELLS[Math.floor(Math.random() * BENCH_YELLS.length)]);
+      this.benchTimer = 5.2 + Math.random() * 3.8;
+      const hogsActive = this.skaters.find((s) => s.id === this.controlledId) || this.getPuckOwner();
+      this.spawnBenchYell(getBenchYellForPlayer(hogsActive && hogsActive.team === "hogs" ? hogsActive : null));
     }
 
     // Switch skater button
@@ -734,6 +760,14 @@ export class HogsSim {
     for (const s of this.skaters) {
       if (s.hitCooldown > 0) s.hitCooldown = Math.max(0, s.hitCooldown - dt);
       if (s.stunTimer > 0) s.stunTimer = Math.max(0, s.stunTimer - dt);
+      if (s.animTimer > 0) {
+        s.animTimer = Math.max(0, s.animTimer - dt);
+        if (s.animTimer === 0) s.animAction = null;
+      }
+      if (s.goalieAnimTimer > 0) {
+        s.goalieAnimTimer = Math.max(0, s.goalieAnimTimer - dt);
+        if (s.goalieAnimTimer === 0) s.goalieAnim = "ready";
+      }
       if (s.oneTimerWindow > 0) s.oneTimerWindow = Math.max(0, s.oneTimerWindow - dt);
       if (s.hitStagger > 0) {
         s.hitStaggerDecay += dt;
@@ -769,10 +803,36 @@ export class HogsSim {
     // Update puck
     this.updatePuck(dt);
 
-    // Dynamic camera smoothly tracks puck (slightly biased toward puck velocity)
-    const camTargetX = clamp(this.puck.x + this.puck.vx * 0.14, this.rinkLeft + 180, this.rinkRight - 180);
-    const camTargetY = clamp(this.puck.y + this.puck.vy * 0.14, this.rinkTop + 120, this.rinkBottom - 120);
-    this.updateCamera(camTargetX, camTargetY, dt);
+    // NHL '95-style zoomed tracking camera:
+    // Carrying puck -> ~65% controlled skater + ~35% puck + directional look-ahead
+    // Chasing/loose -> ~60% puck + ~40% controlled skater + subtle puck velocity lead
+    const ctrl = this.skaters.find((s) => s.id === this.controlledId);
+    const owner = this.getPuckOwner();
+    let targetX = this.puck.x;
+    let targetY = this.puck.y;
+    let desiredLookX = 0;
+    let desiredLookY = 0;
+
+    if (ctrl && owner && owner.id === ctrl.id) {
+      targetX = ctrl.x * 0.65 + this.puck.x * 0.35;
+      targetY = ctrl.y * 0.65 + this.puck.y * 0.35;
+      desiredLookX = (ctrl.dirX || 0) * 82 + ctrl.vx * 0.12;
+      desiredLookY = (ctrl.dirY || 0) * 44 + ctrl.vy * 0.08;
+    } else if (ctrl) {
+      targetX = this.puck.x * 0.60 + ctrl.x * 0.40;
+      targetY = this.puck.y * 0.60 + ctrl.y * 0.40;
+      desiredLookX = clamp(this.puck.vx * 0.11, -70, 70);
+      desiredLookY = clamp(this.puck.vy * 0.08, -42, 42);
+    } else {
+      desiredLookX = clamp(this.puck.vx * 0.12, -75, 75);
+      desiredLookY = clamp(this.puck.vy * 0.09, -45, 45);
+    }
+
+    const lookLerp = 1 - Math.exp(-dt * 3.8);
+    this.cam.lookX = lerp(this.cam.lookX, desiredLookX, lookLerp);
+    this.cam.lookY = lerp(this.cam.lookY, desiredLookY, lookLerp);
+
+    this.updateCamera(targetX + this.cam.lookX, targetY + this.cam.lookY, dt, true);
   }
 
   updateControlledSkater(s, dt) {
@@ -1043,6 +1103,9 @@ export class HogsSim {
         target.vx += nx * 210 * power;
         target.vy += ny * 210 * power;
         target.stunTimer = Math.max(target.stunTimer, 0.28);
+        target.animAction = "recoil";
+        target.animDuration = 0.36;
+        target.animTimer = 0.36;
 
         if (attacker.team === "hogs") this.hits.hogs++;
         else this.hits.opp++;
@@ -1077,6 +1140,9 @@ export class HogsSim {
         break;
       }
     }
+    attacker.animAction = landed ? "check" : "poke";
+    attacker.animDuration = 0.34;
+    attacker.animTimer = 0.34;
     if (!landed) sound.skate();
   }
 
@@ -1159,6 +1225,10 @@ export class HogsSim {
       else this.shots.opp++;
     }
 
+    shooter.animAction = "slapshot";
+    shooter.animDuration = 0.42;
+    shooter.animTimer = 0.42;
+
     if (isHadouken) {
       sound.hadouken();
       this.spawnSparks(shooter.x + Math.cos(angle) * 20, shooter.y + Math.sin(angle) * 20, "#38bdf8", 16);
@@ -1224,7 +1294,13 @@ export class HogsSim {
         const d = hypot(p.x - s.x, p.y - s.y);
         if (s.role === "goalie") {
           if (d < s.radius + p.r + 7) {
-            // Goalie save / catch!
+            // Goalie save / catch! Pick expressive cel-shaded save pose!
+            const dySave = p.y - s.y;
+            s.goalieAnim = dySave < -8 ? "glove" : Math.abs(dySave) > 10 ? "padkick" : "butterfly";
+            s.goalieAnimTimer = 0.62;
+            if (s.team === "hogs" && Math.random() < 0.38) {
+              this.spawnCrowdBubble(getCrowdLineForPlayer(s, "goalieSave"), "top");
+            }
             sound.save();
             p.hadouken = false;
             p.isOneTimer = false;
@@ -1378,6 +1454,22 @@ export class HogsSim {
     } else if (this.puck.hadouken) {
       title = "BLUE LINE BLAST!";
     }
+    if (scorer) {
+      scorer.animAction = "celly";
+      scorer.animDuration = 2.1;
+      scorer.animTimer = 2.1;
+    }
+    for (const sk of this.skaters) {
+      if (sk.team === scoringTeam && sk.role === "skater" && sk !== scorer) {
+        sk.animAction = "celly";
+        sk.animDuration = 1.9;
+        sk.animTimer = 1.9;
+      }
+    }
+    if (scoringTeam === "hogs" && scorer) {
+      this.spawnCrowdBubble(getCrowdLineForPlayer(scorer), "top");
+    }
+
     const sub = scorer ? `#${scorer.number} ${scorer.name}${scorer.onFire ? " 🔥 ON FIRE!" : ""}` : "";
     this.showBanner(title, sub, 2.1);
 
@@ -1446,7 +1538,10 @@ export class HogsSim {
       }
     }
 
-    this.updateCamera(this.puck.x, this.puck.y, dt);
+    const netX = so.turn === "hogs" ? this.rightGoalX : this.leftGoalX;
+    const soCamX = lerp(this.puck.x, netX, 0.24);
+    const soCamY = lerp(this.puck.y, this.centerY, 0.30);
+    this.updateCamera(soCamX, soCamY, dt, false);
   }
 
   finishShootoutAttempt(scored, label) {
@@ -1634,10 +1729,68 @@ export class HogsSim {
   // =========================================================================
   // HELPERS
   // =========================================================================
-  updateCamera(tx, ty, dt) {
-    const smooth = 1 - Math.exp(-dt * 5.2);
-    this.cam.x = lerp(this.cam.x, tx, smooth);
-    this.cam.y = lerp(this.cam.y, ty, smooth);
+  updateCamera(tx, ty, dt, useDeadzone = false) {
+    let dx = tx - this.cam.x;
+    let dy = ty - this.cam.y;
+
+    // Soft deadzone prevents micro-jitter during tight stickhandling
+    if (useDeadzone) {
+      const dzX = 26;
+      const dzY = 18;
+      if (Math.abs(dx) <= dzX) dx = 0;
+      else dx -= Math.sign(dx) * dzX;
+      if (Math.abs(dy) <= dzY) dy = 0;
+      else dy -= Math.sign(dy) * dzY;
+    }
+
+    // Critically damped spring smoothing for silky NHL '95 camera weight
+    const omega = 6.2;
+    const step = Math.min(dt, 0.05);
+    const f = 1 + 2 * step * omega;
+    const oo = omega * omega;
+    const hoo = step * oo;
+    const hhoo = step * hoo;
+    const detInv = 1 / (f + hhoo);
+
+    const newX = (f * this.cam.x + step * this.cam.vx + hhoo * (this.cam.x + dx)) * detInv;
+    const newVx = (this.cam.vx + hoo * dx) * detInv;
+    const newY = (f * this.cam.y + step * this.cam.vy + hhoo * (this.cam.y + dy)) * detInv;
+    const newVy = (this.cam.vy + hoo * dy) * detInv;
+
+    this.cam.x = newX;
+    this.cam.vx = newVx;
+    this.cam.y = newY;
+    this.cam.vy = newVy;
+  }
+
+  // Clamp camera cleanly to the arena perimeter (boards + architectural surround) so no empty void shows
+  getClampedCamera(viewW, viewH, zoom) {
+    const padX = 148;
+    const padY = 148;
+    const worldMinX = this.rinkLeft - padX;
+    const worldMaxX = this.rinkRight + padX;
+    const worldMinY = this.rinkTop - padY;
+    const worldMaxY = this.rinkBottom + padY;
+
+    const halfW = (viewW * 0.5) / zoom;
+    const halfH = (viewH * 0.5) / zoom;
+
+    let cx = this.cam.x;
+    let cy = this.cam.y;
+
+    if (worldMaxX - worldMinX <= halfW * 2) {
+      cx = this.centerX;
+    } else {
+      cx = clamp(cx, worldMinX + halfW, worldMaxX - halfW);
+    }
+
+    if (worldMaxY - worldMinY <= halfH * 2) {
+      cy = this.centerY;
+    } else {
+      cy = clamp(cy, worldMinY + halfH, worldMaxY - halfH);
+    }
+
+    return { x: cx, y: cy };
   }
 
   getPuckOwner() {

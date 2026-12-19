@@ -219,9 +219,10 @@ export const RINKS = [
     name: "Cary Ice House",
     shortName: "Cary Ice House",
     isHogsHome: false,
-    length: 1140, // Shorter rink
-    width: 650,
-    cornerRadius: 108,
+    length: 1100, // Shorter rink
+    width: 640,
+    cornerRadius: 106,
+    woodPaneling: true,
     rimColor: "#d95b16",
     wallColor: "#e8dcc8",
     iceTint: "#eaf4fd",
@@ -263,9 +264,10 @@ export const RINKS = [
     width: 670,
     cornerRadius: 114,
     rimColor: "#1e6e3e",
-    wallColor: "#dfd2bc",
+    wallColor: "#b88954",
     iceTint: "#e9f6f1",
-    description: "North-side bleachers only, left standing room & classic wood paneling.",
+    woodPanelingEverywhere: true,
+    description: "Wood paneling everywhere, north-side bleachers & left standing room.",
     opponent: {
       id: "bears",
       name: "North Carolina Golden Bears",
@@ -296,16 +298,17 @@ export const RINKS = [
   },
   {
     id: "raleigh",
-    name: "Raleigh Ice Plex",
-    shortName: "Raleigh Ice Plex",
+    name: "Polar Ice Raleigh",
+    shortName: "Polar Ice Raleigh",
     isHogsHome: false,
-    length: 1320,
-    width: 790, // Olympic size (wider)
-    cornerRadius: 124,
+    isOlympic: true,
+    length: 1340,
+    width: 830, // Olympic size (noticeably wider!)
+    cornerRadius: 128,
     rimColor: "#6d2a8e",
     wallColor: "#eef1f6",
     iceTint: "#edf4ff",
-    description: "Olympic-width sheet with wooden bleachers along the left wall.",
+    description: "Olympic-width ice sheet with wooden bleachers along the left wall.",
     opponent: {
       id: "rabbits",
       name: "Rabbits",
@@ -376,17 +379,19 @@ export const RINKS = [
   },
   {
     id: "invisalign",
-    name: "Invisalign Arena",
+    name: "Lane Arena / Invisalign Arena",
     shortName: "Invisalign Arena",
     isHogsHome: false,
+    isRedRink: true,
     length: 1280,
     width: 690,
     cornerRadius: 118,
     rimColor: "#c81d25",
-    wallColor: "#e7eaef",
-    iceTint: "#eaf4ff",
+    wallColor: "#3a161a",
+    iceTint: "#edf5ff",
     hasOrgan: true,
-    description: "Large red bleachers on the left & isometric arena organ at top-left.",
+    hasSouthRestaurant: true,
+    description: "Red rink aesthetic — red benches, raised organ area & south restaurant viewing.",
     opponent: {
       id: "jrcanes",
       name: "Junior Hurricanes",
@@ -499,15 +504,44 @@ export function getCrowdLineForPlayer(player, context = "general") {
   if (context === "karenHit") {
     return Math.random() < 0.5 ? "Wow! BIG HIT Karen!" : "Get 'em KAREN!!!";
   }
+  if (context === "goalieSave") {
+    return Math.random() < 0.5 ? "BRICK WALL LOGAN!" : "WHAT A SAVE #75!";
+  }
   if (player) {
-    if (player.number === 47) return Math.random() < 0.55 ? "LET'S GO BENNY" : "BIG BEN";
+    if (player.number === 47) return Math.random() < 0.55 ? "LET'S GO BENNY!" : "BIG BEN FROM THE BLUE LINE!";
     if (player.number === 17) return "C'MON FAST FOOTIES!";
-    if (player.number === 83) return Math.random() < 0.55 ? "LET'S GO JACK JACK" : "BIG JACK!";
-    if (player.name && !player.name.startsWith("#")) {
-      return `LET'S GO ${player.name.toUpperCase()}`;
+    if (player.number === 83) return Math.random() < 0.55 ? "LET'S GO JACK JACK!" : "BIG JACK!";
+    if (player.number === 74) return Math.random() < 0.5 ? "WAY TO GO KAREN!" : "BOOM! KAREN #74!";
+    if (player.number === 18) return "HOLD THE LINE CONNOR!";
+    if (player.number === 82) return "GET 'EM EZRA!";
+    if (player.number === 97) return "WHEELS WYATT!";
+    if (player.number === 26) return "GO HAWKINS! RED PANTS!";
+    if (player.number === 75) return "LOGAN! BRICK WALL!";
+    const label = (player.shortName || player.name || "").split(" ")[0];
+    if (label && !label.startsWith("#")) {
+      return `LET'S GO ${label.toUpperCase()}!`;
     }
   }
   return CROWD_GENERIC[Math.floor(Math.random() * CROWD_GENERIC.length)];
+}
+
+export function getBenchYellForPlayer(player) {
+  if (player && Math.random() < 0.65) {
+    if (player.number === 83) return "JACK — JUMP THAT PASS!";
+    if (player.number === 47) return "BENNY — BLUE LINE BOMB!";
+    if (player.number === 74) return "KAREN — STEP UP ON 'EM!";
+    if (player.number === 17) return "LUCAS — USE THOSE WHEELS!";
+    if (player.number === 18) return "CONNOR — OWN THE SLOT!";
+    if (player.number === 82) return "EZRA — SHUT IT DOWN!";
+    if (player.number === 26) return "HAWKINS — DRIVE THE NET!";
+    if (player.number === 97) return "WYATT — BURY IT!";
+    const first = (player.shortName || player.name || "").split(" ")[0];
+    if (first && !first.startsWith("#")) {
+      const cues = ["HEAD UP", "OPEN ICE", "WHEELS", "NET FRONT", "BACKCHECK"];
+      return `${first.toUpperCase()} — ${cues[Math.floor(Math.random() * cues.length)]}!`;
+    }
+  }
+  return BENCH_YELLS[Math.floor(Math.random() * BENCH_YELLS.length)];
 }
 
 // 10 Cones courses with increasing randomness/complexity
