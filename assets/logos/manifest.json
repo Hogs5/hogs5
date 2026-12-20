@@ -1,4 +1,16 @@
 {
-  "available": [],
-  "note": "Add team IDs here (hogs, jrcanes, goldenbears, thunder, raptors, comets, rabbits, storm, pirates, royals) as transparent PNG crests are added to assets/logos/<teamId>.png"
+  "available": [
+    "hogs",
+    "jrcanes",
+    "goldenbears",
+    "thunder",
+    "raptors",
+    "comets",
+    "rabbits",
+    "storm",
+    "pirates",
+    "royals",
+    "ladythunderbirds"
+  ],
+  "note": "Official transparent center-ice crests (plus cel-shaded crests for Cary Comets and Raleigh Rabbits)."
 }
