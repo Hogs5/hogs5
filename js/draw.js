@@ -156,11 +156,11 @@ function drawFaceoffSquare(ctx, bufW, bufH, sim) {
     };
     const frames = getSkaterSheet("skating", opts);
     if (!frames || !frames[0]) return;
-    const sz = isCompact ? 36 : 48;
+    const sz = isCompact ? 40 : 54;
     ctx.save();
-    ctx.translate(cx, dotY + 6);
+    ctx.translate(cx, dotY + 7);
     if (flipRight) ctx.scale(-1, 1);
-    ctx.drawImage(frames[0], Math.round(-sz * 0.5), Math.round(-sz * 0.92), sz, sz);
+    ctx.drawImage(frames[0], Math.round(-sz * 0.5), Math.round(-sz * 0.95), sz, sz);
     ctx.restore();
   };
 
@@ -741,6 +741,7 @@ function drawBenchKid(ctx, x, y, kit, side = "right", seed = 1) {
     pants: kit.pants || "#14161b",
     helmet,
     skin,
+    frameIdx: Math.floor(rng() * 2),
     hasStick: true,
   });
 
@@ -750,14 +751,16 @@ function drawBenchKid(ctx, x, y, kit, side = "right", seed = 1) {
 
   // Bench floor shadow
   ctx.fillStyle = "rgba(10, 14, 22, 0.38)";
-  ctx.fillRect(-10, 8, 20, 4);
+  ctx.fillRect(-11, 9, 22, 4);
 
   // Sprite faces LEFT by default (toward ice when sitting on right bench); flip on left bench to face RIGHT!
   if (side === "left") ctx.scale(-1, 1);
 
-  const w = 28;
-  const h = 32;
-  ctx.drawImage(spr, -Math.round(w * 0.5), -Math.round(h * 0.58), w, h);
+  if (spr) {
+    const w = 40;
+    const h = 40;
+    ctx.drawImage(spr, -Math.round(w * 0.5), -Math.round(h * 0.68), w, h);
+  }
   ctx.restore();
 }
 
@@ -2114,7 +2117,7 @@ export function drawSkater(ctx, sim, s) {
   const isControlled = s.id === sim.controlledId;
   const build = s.build || 1.0;
 
-  const drawSize = Math.round((s.role === "goalie" ? 72 : 68) * build);
+  const drawSize = Math.round((s.role === "goalie" ? 78 : 74) * build);
   const footY = Math.round(12 * build);
 
   if (Math.abs(s.dirX) > 0.12) {
@@ -2250,7 +2253,7 @@ export function drawSkater(ctx, sim, s) {
       ctx.globalAlpha = 0.72;
     }
     const dx = Math.round(-drawSize * 0.5);
-    const dy = Math.round(footY - drawSize * (30 / 32));
+    const dy = Math.round(footY - drawSize * (61 / 64));
     ctx.drawImage(frameCanvas, dx, dy, drawSize, drawSize);
     ctx.restore();
   } else {
