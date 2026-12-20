@@ -2137,7 +2137,7 @@ export function drawSkater(ctx, sim, s) {
   const isControlled = s.id === sim.controlledId;
   const build = s.build || 1.0;
 
-  const drawSize = Math.round((s.role === "goalie" ? 78 : 74) * build);
+  let drawSize = (s.role === "goalie" ? 78 : 74) * build;
   const footY = Math.round(12 * build);
 
   if (Math.abs(s.dirX) > 0.12) {
@@ -2238,6 +2238,8 @@ export function drawSkater(ctx, sim, s) {
     if (s.animAction === "celly" && s.animTimer > 0) {
       sheetName = "actions";
       fIdx = 3;
+      // Match skater's body/helmet height to their skating size (arms & stick extend above)
+      drawSize *= 1.244;
     } else if (s.animAction === "slapshot" && s.animTimer > 0) {
       sheetName = "slapshot";
       const progress = 1 - s.animTimer / (s.animDuration || 0.42);
@@ -2273,8 +2275,8 @@ export function drawSkater(ctx, sim, s) {
     if (s.stunTimer > 0 && Math.floor((sim.elapsed || 0) * 24) % 2 === 0) {
       ctx.globalAlpha = 0.72;
     }
-    const dx = Math.round(-drawSize * 0.5);
-    const dy = Math.round(footY - drawSize * (61 / 64));
+    const dx = -drawSize * 0.5;
+    const dy = footY - drawSize * (61 / 64);
     ctx.drawImage(frameCanvas, dx, dy, drawSize, drawSize);
     ctx.restore();
   } else {
