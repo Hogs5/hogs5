@@ -430,14 +430,10 @@ function renderLineup() {
     div.draggable = p.role === "skater";
     if (state.swapPick && state.swapPick.playerId === playerId) div.classList.add("selected-swap");
 
-    const pantsSwatch = p.pants === "red" ? "#d42027" : "#14161b";
+    // Roster cards stay clean: number + name only (no helmet/pants color swatches or gear labels).
     div.innerHTML = `
       <div class="player-num">#${p.number}</div>
       <div class="player-name">${p.name}</div>
-      <div class="player-dots" title="Helmet &amp; Pants">
-        <span class="dot-swatch" style="background:${p.helmet}"></span>
-        <span class="dot-swatch" style="background:${pantsSwatch}"></span>
-      </div>
     `;
 
     if (p.role === "skater") {

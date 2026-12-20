@@ -739,3 +739,139 @@ html, body, #app {
   .ctrl-hit { width: 50px; height: 50px; right: 12px; top: 2px; font-size: 8px; }
   .ctrl-switch { width: 46px; height: 46px; left: 16px; top: 10px; font-size: 8px; }
 }
+
+/* =========================================================================
+   HD-16 — Slim, clean retro menus (earlier Hogs Five proportions + crisp 16-bit look)
+   Thin 2px borders, 2px hard pixel shadows, compact padding. Game HUD/controls untouched.
+   ========================================================================= */
+:root {
+  --line: #2c3c60;
+  --line-hi: #3d5280;
+}
+
+/* Splash */
+.splash-card {
+  border: 2px solid var(--line-hi);
+  box-shadow: 0 0 0 2px var(--red), 3px 3px 0 #05070e;
+  padding: 26px 22px;
+}
+.crest-ring {
+  width: 80px; height: 80px;
+  border: 3px solid var(--red);
+  box-shadow: 0 0 0 2px var(--gold), 2px 2px 0 #05070e;
+}
+.splash-title { text-shadow: 2px 2px 0 var(--red), 4px 4px 0 #05070e; }
+
+/* Buttons: compact, crisp, thin bevel */
+.btn {
+  border: 2px solid var(--border-dark);
+  padding: 8px 14px;
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,0.16), 2px 2px 0 var(--border-dark);
+}
+.btn:active { transform: translate(1px, 1px); box-shadow: inset 1px 1px 0 rgba(0,0,0,0.35), 1px 1px 0 var(--border-dark); }
+.btn-primary { box-shadow: inset 1px 1px 0 #ff6b70, inset -1px -1px 0 var(--red-sh), 2px 2px 0 var(--border-dark); }
+.btn-danger { box-shadow: inset 1px 1px 0 #b91c1c, inset -1px -1px 0 #450a0a, 2px 2px 0 var(--border-dark); }
+.btn-ghost {
+  background: rgba(255,255,255,0.06);
+  border: 1px solid var(--line-hi);
+  box-shadow: 1px 1px 0 var(--border-dark);
+}
+.btn-sm { padding: 6px 10px; font-size: 11px; }
+.btn-lg { padding: 11px; font-size: 13px; }
+.btn-xl { padding: 12px; font-size: 13px; }
+
+/* Top bar */
+.top-bar {
+  padding: 9px 14px;
+  border-bottom: 2px solid var(--line);
+  box-shadow: none;
+}
+.top-bar h3 { font-size: 12px; }
+.badge-red { border: 1px solid var(--border-dark); box-shadow: none; padding: 3px 6px; }
+
+/* Main menu */
+.menu-grid { gap: 10px; }
+.menu-tile {
+  padding: 13px 14px;
+  gap: 5px;
+  background: #16203a;
+  border: 2px solid var(--line);
+  box-shadow: 2px 2px 0 #05070e;
+}
+.menu-tile:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 #05070e; }
+.menu-tile.tile-red {
+  background: #a9181e;
+  border-color: #e0464c;
+  box-shadow: 2px 2px 0 #05070e;
+}
+.tile-title { font-size: 14px; text-shadow: 1px 1px 0 rgba(0,0,0,0.5); }
+.tile-desc { font-size: 12.5px; font-weight: 400; }
+
+/* Panels */
+.panel {
+  background: #141d33;
+  border: 2px solid var(--line);
+  padding: 12px;
+  margin-bottom: 12px;
+  box-shadow: 2px 2px 0 #05070e;
+}
+.panel h4 { margin: 0 0 8px; font-size: 12.5px; }
+
+.pill {
+  padding: 8px 10px;
+  border: 2px solid var(--line);
+  box-shadow: 1px 1px 0 #05070e;
+}
+.pill.active {
+  border-color: #ff6b70;
+  box-shadow: 1px 1px 0 #05070e;
+}
+
+/* Rink picker */
+.rink-card {
+  padding: 10px 11px;
+  border: 2px solid var(--line);
+  box-shadow: 2px 2px 0 #05070e;
+}
+.rink-card.selected {
+  border-color: var(--red-hi);
+  box-shadow: inset 3px 0 0 var(--red), 2px 2px 0 #05070e;
+}
+
+/* Season */
+.sched-row { border: 1px solid var(--line); }
+.bracket-card { border: 2px solid var(--line); box-shadow: 2px 2px 0 #05070e; }
+.slot-card { border: 2px solid var(--line); box-shadow: 2px 2px 0 #05070e; }
+.slot-card.active { border-color: var(--red-hi); box-shadow: inset 3px 0 0 var(--red), 2px 2px 0 #05070e; }
+.banner-chip { border-width: 1px; }
+.champ-banner-box { border: 2px solid var(--red); box-shadow: 0 0 0 1px var(--gold), 2px 2px 0 #000; }
+.champ-photo-frame { border: 2px solid var(--border-dark); box-shadow: 0 0 0 2px var(--gold), 3px 3px 0 #05070e; }
+.resume-box { border: 2px solid var(--red); box-shadow: 2px 2px 0 #05070e; }
+
+/* Lineup / roster cards: clean number + name */
+.player-card {
+  padding: 8px 6px;
+  gap: 3px;
+  border: 2px solid var(--line);
+  box-shadow: 1px 1px 0 #05070e;
+}
+.player-card.selected-swap { border-color: var(--gold); }
+.player-card.drag-over { border-color: var(--ice); }
+.player-num { font-size: 13px; }
+.player-dots, .dot-swatch { display: none !important; }
+
+/* Skills */
+.skater-chip { border: 1px solid var(--line-hi); box-shadow: 1px 1px 0 #05070e; }
+.skater-chip.active { border-color: #ff6b70; box-shadow: 1px 1px 0 #05070e; }
+.course-btn { border: 1px solid var(--line-hi); }
+
+/* Modals */
+.modal-card {
+  border: 2px solid var(--line-hi);
+  box-shadow: 0 0 0 2px var(--gold), 3px 3px 0 #000;
+}
+
+/* Phone: keep the Season header title ("NCHL Season N • Slot N") on one crisp line */
+@media (max-width: 480px) {
+  #screen-season .top-bar h3 { font-size: 9px; letter-spacing: 0; white-space: nowrap; }
+}
