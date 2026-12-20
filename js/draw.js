@@ -636,8 +636,12 @@ function drawBenchKid(ctx, x, y, kit, side = "right", seed = 1) {
 // Detailed open-top Team Benches (with seated backup kids, sticks, water bottles, doors),
 // separate Penalty Boxes, and Scorer's Booth with scoreboard console & timekeeper!
 function drawTeamBenchesAndScorer(ctx, sim, opts = {}) {
-  const bx = sim.rinkRight + 13;
   const bw = 54;
+  const leftSide = opts.side === "left";
+  // Right side (default): ice edge of bench at rinkRight + 13. Left side (Sportsplex): mirrored.
+  const bx = leftSide ? sim.rinkLeft - 13 - bw : sim.rinkRight + 13;
+  // lx(off, w): x of a feature whose right-side offset from bx is off (width w), mirrored on left side
+  const lx = (off, w = 0) => (leftSide ? bx + bw - off - w : bx + off);
   const benchH = 166;
   const penH = 44;
   const scorerH = 82;
@@ -647,7 +651,7 @@ function drawTeamBenchesAndScorer(ctx, sim, opts = {}) {
   // Rubber skate walkway behind the entire bench & scorer run
   drawRubberMatting(
     ctx,
-    bx - 2,
+    leftSide ? bx - 32 : bx - 2,
     sim.centerY - 252,
     bw + 34,
     504,
@@ -667,33 +671,33 @@ function drawTeamBenchesAndScorer(ctx, sim, opts = {}) {
 
     // Padded / wooden seating plank along back of bench
     ctx.fillStyle = redTheme ? "#991b1b" : "#b47b44";
-    ctx.fillRect(bx + bw - 19, by + 6, 14, bh - 12);
+    ctx.fillRect(lx(bw - 19, 14), by + 6, 14, bh - 12);
     ctx.strokeStyle = "#0f172a";
     ctx.lineWidth = 1.2;
-    ctx.strokeRect(bx + bw - 19, by + 6, 14, bh - 12);
+    ctx.strokeRect(lx(bw - 19, 14), by + 6, 14, bh - 12);
 
     // Bench dasher doors (two clear white door notches on the ice side)
     ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(bx - 3, by + 18, 5, 22);
-    ctx.fillRect(bx - 3, by + bh - 40, 5, 22);
+    ctx.fillRect(lx(-3, 5), by + 18, 5, 22);
+    ctx.fillRect(lx(-3, 5), by + bh - 40, 5, 22);
 
     // Water bottles lined along the dasher ledge
     const bottleColors = ["#22c55e", "#38bdf8", "#facc15", "#f8fafc"];
     for (let i = 0; i < 4; i++) {
       ctx.fillStyle = bottleColors[i % bottleColors.length];
       ctx.beginPath();
-      ctx.arc(bx + 6, by + 48 + i * 22, 2.5, 0, Math.PI * 2);
+      ctx.arc(leftSide ? bx + bw - 6 : bx + 6, by + 48 + i * 22, 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
 
     // 4 seated backup kids in team jerseys & helmets (NO bench coaches!)
     for (let i = 0; i < 4; i++) {
       const ky = by + 26 + i * 36;
-      drawBenchKid(ctx, bx + bw - 16, ky, kit, "right", seedBase + i * 17);
+      drawBenchKid(ctx, leftSide ? bx + 16 : bx + bw - 16, ky, kit, leftSide ? "left" : "right", seedBase + i * 17);
     }
 
     ctx.save();
-    ctx.translate(bx + bw + 11, by + bh * 0.5);
+    ctx.translate(leftSide ? bx - 11 : bx + bw + 11, by + bh * 0.5);
     ctx.rotate(Math.PI * 0.5);
     ctx.fillStyle = "#f8fafc";
     ctx.font = "900 9px sans-serif";
@@ -709,17 +713,17 @@ function drawTeamBenchesAndScorer(ctx, sim, opts = {}) {
   if (!opts.skipScorer) {
     const drawPenalty = (py) => {
       ctx.fillStyle = "#1e293b";
-      roundRectPath(ctx, bx, py, bw - 8, penH, 3);
+      roundRectPath(ctx, lx(0, bw - 8), py, bw - 8, penH, 3);
       ctx.fill();
       ctx.strokeStyle = "#facc15";
       ctx.lineWidth = 1.6;
       ctx.stroke();
       ctx.fillStyle = "#94a3b8";
-      ctx.fillRect(bx + bw - 22, py + 6, 10, penH - 12);
+      ctx.fillRect(lx(bw - 22, 10), py + 6, 10, penH - 12);
       ctx.fillStyle = "#f8fafc";
-      ctx.fillRect(bx - 3, py + 13, 5, 18);
+      ctx.fillRect(lx(-3, 5), py + 13, 5, 18);
       ctx.save();
-      ctx.translate(bx + 15, py + penH * 0.5);
+      ctx.translate(lx(15, 0), py + penH * 0.5);
       ctx.rotate(Math.PI * 0.5);
       ctx.fillStyle = "#fde047";
       ctx.font = "bold 7.5px sans-serif";
@@ -734,35 +738,35 @@ function drawTeamBenchesAndScorer(ctx, sim, opts = {}) {
     const sy = sim.centerY - scorerH * 0.5 + 14;
     const sh = scorerH - 28;
     ctx.fillStyle = redTheme ? "#450a0a" : "#0f172a";
-    roundRectPath(ctx, bx, sy, bw + 6, sh, 4);
+    roundRectPath(ctx, lx(0, bw + 6), sy, bw + 6, sh, 4);
     ctx.fill();
     ctx.strokeStyle = "#38bdf8";
     ctx.lineWidth = 2;
     ctx.stroke();
 
     ctx.fillStyle = "#475569";
-    ctx.fillRect(bx + 5, sy + 6, 15, sh - 12);
+    ctx.fillRect(lx(5, 15), sy + 6, 15, sh - 12);
     ctx.fillStyle = "#020617";
-    ctx.fillRect(bx + 7, sy + 11, 11, sh - 22);
+    ctx.fillRect(lx(7, 11), sy + 11, 11, sh - 22);
     ctx.fillStyle = "#ef4444";
-    ctx.fillRect(bx + 9, sy + 14, 3, 9);
+    ctx.fillRect(lx(9, 3), sy + 14, 3, 9);
     ctx.fillStyle = "#facc15";
-    ctx.fillRect(bx + 13, sy + 14, 3, 9);
+    ctx.fillRect(lx(13, 3), sy + 14, 3, 9);
     ctx.fillStyle = "#22c55e";
-    ctx.fillRect(bx + 9, sy + 27, 7, 4);
+    ctx.fillRect(lx(9, 7), sy + 27, 7, 4);
 
     const tkRng = mulberry32(888);
-    drawSpectator(ctx, bx + 35, sy + sh * 0.5, "left", tkRng, { hogBias: 0, palette: ["#334155"] });
+    drawSpectator(ctx, lx(35, 0), sy + sh * 0.5, leftSide ? "right" : "left", tkRng, { hogBias: 0, palette: ["#334155"] });
 
     ctx.strokeStyle = "rgba(186, 230, 253, 0.78)";
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(bx + 1, sy + 4);
-    ctx.lineTo(bx + 1, sy + sh - 4);
+    ctx.moveTo(lx(1, 0), sy + 4);
+    ctx.lineTo(lx(1, 0), sy + sh - 4);
     ctx.stroke();
 
     ctx.save();
-    ctx.translate(bx + bw + 15, sy + sh * 0.5);
+    ctx.translate(leftSide ? bx - 15 : bx + bw + 15, sy + sh * 0.5);
     ctx.rotate(Math.PI * 0.5);
     ctx.fillStyle = "#bae6fd";
     ctx.font = "900 8px sans-serif";
@@ -802,21 +806,29 @@ function renderStaticArenaExterior(ctx, sim) {
   drawRubberMatting(ctx, sim.centerX - 46, sim.rinkBottom + 10, 92, 62, seedBase + 99);
 
   if (r.id === "sportsplex") {
-    // ORANGE COUNTY SPORTSPLEX (Hillsborough Hogs & Carolina Thunder)
-    drawRubberMatting(ctx, sim.rinkLeft - 122, sim.rinkTop + 10, 108, sim.iceH - 20, seedBase + 11);
+    // ORANGE COUNTY SPORTSPLEX (Hillsborough Hogs home)
+    // Real layout: spectator stands on the RIGHT with the gym overlook deck above/behind them;
+    // team benches, penalty boxes & scorer's booth on the LEFT (west) side.
+
+    // --- RIGHT side: metal bleachers facing the ice (left) ---
+    drawRubberMatting(ctx, sim.rinkRight + 12, sim.rinkTop + 10, 78, sim.iceH - 20, seedBase + 11);
     drawDetailedBleachers(
       ctx,
-      sim.rinkLeft - 114,
+      sim.rinkRight + 16,
       sim.rinkTop + 36,
-      92,
+      70,
       sim.iceH - 72,
       "vertical",
       "metal",
       seedBase + 22,
-      { facing: "right", hogBias: 0.55, density: 0.72 }
+      { facing: "left", hogBias: 0.55, density: 0.72 }
     );
 
-    drawTeamBenchesAndScorer(ctx, sim);
+    // --- RIGHT side, behind/above the stands: upper glass Gym Overlook deck (vertical run) ---
+    drawSportsplexGymOverlook(ctx, sim, sim.rinkRight + 92, sim.rinkTop + 8, 58, sim.iceH - 16);
+
+    // --- LEFT side (west): Hogs & opponent benches, penalty boxes, scorer's booth ---
+    drawTeamBenchesAndScorer(ctx, sim, { side: "left" });
 
     // 3 detailed wooden parent benches at SOUTH (bottom) end with seated parents watching!
     drawRubberMatting(ctx, sim.rinkLeft + 24, sim.rinkBottom + 14, sim.iceW - 48, 84, seedBase + 33);
@@ -844,53 +856,8 @@ function renderStaticArenaExterior(ctx, sim) {
       }
     });
 
-    // Overlooking glass gym gallery at NORTH end (warm backlit windows, mullions & fitness silhouettes!)
-    const gx = sim.rinkLeft + 28;
-    const gy = sim.rinkTop - 116;
-    const gw = sim.iceW - 56;
-    const gh = 86;
-    const gymGrad = ctx.createLinearGradient(gx, gy, gx, gy + gh);
-    gymGrad.addColorStop(0, "#1e3a5f");
-    gymGrad.addColorStop(0.6, "#3b82f6");
-    gymGrad.addColorStop(1, "#bae6fd");
-    ctx.fillStyle = gymGrad;
-    roundRectPath(ctx, gx, gy, gw, gh, 6);
-    ctx.fill();
-    ctx.strokeStyle = "#1b5eb8";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    ctx.fillStyle = "rgba(15, 23, 42, 0.42)";
-    for (let tx = gx + 36; tx < gx + gw - 36; tx += 58) {
-      ctx.fillRect(tx, gy + 44, 30, 14);
-      ctx.fillRect(tx + 22, gy + 24, 6, 22);
-      ctx.fillRect(tx + 17, gy + 21, 14, 5);
-    }
-
-    ctx.strokeStyle = "#e2e8f0";
-    ctx.lineWidth = 3;
-    for (let mx = gx + 76; mx < gx + gw - 20; mx += 76) {
-      ctx.beginPath();
-      ctx.moveTo(mx, gy + 2);
-      ctx.lineTo(mx, gy + gh - 2);
-      ctx.stroke();
-    }
-    ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
-    ctx.beginPath();
-    ctx.moveTo(gx + 14, gy + gh - 4);
-    ctx.lineTo(gx + 54, gy + 4);
-    ctx.lineTo(gx + 82, gy + 4);
-    ctx.lineTo(gx + 42, gy + gh - 4);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = "#0f172a";
-    roundRectPath(ctx, sim.centerX - 110, gy + gh - 22, 220, 18, 4);
-    ctx.fill();
-    ctx.fillStyle = "#f8fafc";
-    ctx.font = "900 10px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("ORANGE COUNTY SPORTSPLEX — GYM OVERLOOK", sim.centerX, gy + gh - 9);
+    // --- NORTH end: clean arena wall + exposed steel rafters / trusses (banners hang here) ---
+    drawSportsplexNorthRafters(ctx, sim);
   } else if (r.id === "invisalign") {
     // LANE ARENA / formerly INVISALIGN ARENA (Carolina Junior Hurricanes — Red Rink!)
     drawDetailedBleachers(
@@ -1330,7 +1297,10 @@ function drawGoalCheerOverlay(ctx, sim) {
     ctx.fillStyle = colors[i % colors.length];
     ctx.globalAlpha = 0.72 + pulse * 0.2;
     ctx.beginPath();
-    ctx.arc(sim.rinkLeft - 46 - (i % 3) * 20, cy - bounce, 3.2, 0, Math.PI * 2);
+    const cheerX = sim.rink && sim.rink.id === "sportsplex"
+      ? sim.rinkRight + 40 + (i % 3) * 16
+      : sim.rinkLeft - 46 - (i % 3) * 20;
+    ctx.arc(cheerX, cy - bounce, 3.2, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
@@ -1645,22 +1615,38 @@ function drawChampionshipBanners(ctx, sim) {
   const banners = sim.banners || [];
   if (banners.length === 0) return;
 
-  const availW = Math.max(260, sim.iceW - 72);
-  const maxPerRow = banners.length <= 8 ? banners.length : Math.min(10, Math.ceil(banners.length / 2));
-  const gap = banners.length > 8 ? 6 : 10;
-  const bw = Math.max(40, Math.min(64, Math.floor((availW - gap * (maxPerRow - 1)) / maxPerRow)));
-  const bh = banners.length > 8 ? 42 : 48;
+  // Split banners into a LEFT group and a RIGHT group flanking center, leaving a clear gap
+  // under the top-center HUD pill (P1 1:30 · #47) so every banner stays fully readable.
+  const gap = banners.length > 12 ? 6 : 10;
+  const centerGapHalf = 112; // world px each side of centerX kept clear of banners
+  const sideAvail = sim.iceW * 0.5 - centerGapHalf - 14;
+  const leftCount = Math.ceil(banners.length / 2);
+  const rightCount = banners.length - leftCount;
+  const maxSide = Math.max(1, leftCount);
+  const rowsPerSide = maxSide <= 4 ? 1 : 2;
+  const perRow = Math.ceil(maxSide / rowsPerSide);
+  const bw = Math.max(34, Math.min(60, Math.floor((sideAvail - gap * (perRow - 1)) / perRow)));
+  const bh = banners.length > 12 ? 40 : 48;
   const pointH = 9;
-  const rows = [];
-  for (let i = 0; i < banners.length; i += maxPerRow) {
-    rows.push(banners.slice(i, i + maxPerRow));
-  }
 
-  const baseTopY = rows.length > 1 ? sim.rinkTop - 134 : sim.rinkTop - 110;
+  const sideRows = (list) => {
+    const out = [];
+    for (let i = 0; i < list.length; i += perRow) out.push(list.slice(i, i + perRow));
+    return out;
+  };
+  const groups = [
+    { side: "left", rows: sideRows(banners.slice(0, leftCount)) },
+    { side: "right", rows: sideRows(banners.slice(leftCount)) },
+  ];
+
+  const baseTopY = sim.rinkTop - 136;
   ctx.save();
-  rows.forEach((row, rIdx) => {
+  for (const g of groups) {
+  g.rows.forEach((row, rIdx) => {
     const rowW = row.length * bw + (row.length - 1) * gap;
-    const startX = sim.centerX - rowW * 0.5;
+    const startX = g.side === "left"
+      ? sim.centerX - centerGapHalf - rowW
+      : sim.centerX + centerGapHalf;
     const ry = baseTopY + rIdx * (bh + pointH + 8);
 
     // Steel rafters cable / mounting beam
@@ -1673,7 +1659,7 @@ function drawChampionshipBanners(ctx, sim) {
 
     row.forEach((b, cIdx) => {
       const bx = startX + cIdx * (bw + gap);
-      const seasonNum = b.season ?? b.seasonNumber ?? (rIdx * maxPerRow + cIdx + 1);
+      const seasonNum = b.season ?? b.seasonNumber ?? (rIdx * perRow + cIdx + 1);
 
       // Hanging grommets
       ctx.fillStyle = "#cbd5e1";
@@ -1725,6 +1711,193 @@ function drawChampionshipBanners(ctx, sim) {
       ctx.fillText("CHAMPS", bx + bw * 0.5, ry + 39);
     });
   });
+  }
+  ctx.restore();
+}
+
+
+// Orange County Sportsplex: upper glass Gym Overlook deck running vertically behind the right-side stands
+function drawSportsplexGymOverlook(ctx, sim, gx, gy, gw, gh) {
+  ctx.save();
+  // Deck shadow on the concourse
+  ctx.fillStyle = "rgba(15, 23, 42, 0.30)";
+  roundRectPath(ctx, gx + 4, gy + 4, gw, gh, 6);
+  ctx.fill();
+
+  // Glass wall (blue-tinted, backlit from the gym)
+  const gymGrad = ctx.createLinearGradient(gx, gy, gx + gw, gy);
+  gymGrad.addColorStop(0, "#bae6fd");
+  gymGrad.addColorStop(0.45, "#3b82f6");
+  gymGrad.addColorStop(1, "#1e3a5f");
+  ctx.fillStyle = gymGrad;
+  roundRectPath(ctx, gx, gy, gw, gh, 6);
+  ctx.fill();
+  ctx.strokeStyle = "#1b5eb8";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Inner deck floor strip along the outer edge
+  ctx.fillStyle = "rgba(15, 23, 42, 0.22)";
+  ctx.fillRect(gx + gw - 12, gy + 4, 8, gh - 8);
+
+  // Gym equipment silhouettes seen through the glass: treadmills, weight racks, dumbbells, bikes
+  ctx.save();
+  roundRectPath(ctx, gx, gy, gw, gh, 6);
+  ctx.clip();
+  const midX = gx + 27;
+  let k = 0;
+  for (let ty = gy + 40; ty < gy + gh - 40; ty += 74, k++) {
+    ctx.fillStyle = "rgba(15, 23, 42, 0.46)";
+    const kind = k % 4;
+    if (kind === 0) {
+      // Treadmill: deck + upright console + runner silhouette
+      ctx.fillRect(midX - 11, ty, 22, 40);
+      ctx.fillRect(midX - 13, ty - 6, 26, 5);
+      ctx.beginPath(); ctx.arc(midX, ty + 10, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(midX - 3.5, ty + 14, 7, 16);
+    } else if (kind === 1) {
+      // Squat / weight rack with barbell plates
+      ctx.fillRect(midX - 15, ty, 4, 40);
+      ctx.fillRect(midX + 11, ty, 4, 40);
+      ctx.fillRect(midX - 18, ty + 9, 36, 3);
+      ctx.fillRect(midX - 18, ty + 5, 4, 11);
+      ctx.fillRect(midX + 14, ty + 5, 4, 11);
+    } else if (kind === 2) {
+      // Dumbbell rack (rows of dumbbells)
+      ctx.fillRect(midX - 14, ty, 28, 38);
+      ctx.fillStyle = "rgba(186, 230, 253, 0.55)";
+      for (let d = 0; d < 4; d++) ctx.fillRect(midX - 11, ty + 4 + d * 9, 22, 4);
+    } else {
+      // Stationary bike + rider
+      ctx.beginPath(); ctx.arc(midX - 7, ty + 30, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(midX + 8, ty + 30, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(midX - 2, ty + 10, 4, 18);
+      ctx.beginPath(); ctx.arc(midX + 1, ty + 6, 4.5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // Glass reflections
+  ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+  for (let ry = gy + 20; ry < gy + gh - 60; ry += 180) {
+    ctx.beginPath();
+    ctx.moveTo(gx + 3, ry + 50);
+    ctx.lineTo(gx + gw - 16, ry);
+    ctx.lineTo(gx + gw - 16, ry + 22);
+    ctx.lineTo(gx + 3, ry + 72);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Window mullions across the glass
+  ctx.strokeStyle = "#e2e8f0";
+  ctx.lineWidth = 3;
+  for (let my = gy + 76; my < gy + gh - 20; my += 76) {
+    ctx.beginPath();
+    ctx.moveTo(gx + 2, my);
+    ctx.lineTo(gx + gw - 2, my);
+    ctx.stroke();
+  }
+
+  // Glass railing line on the stands side (overlook edge facing the ice)
+  ctx.strokeStyle = "rgba(224, 242, 254, 0.9)";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(gx + 4, gy + 6);
+  ctx.lineTo(gx + 4, gy + gh - 6);
+  ctx.stroke();
+
+  // Clear vertical label
+  ctx.save();
+  ctx.translate(gx + gw * 0.5, gy + 250);
+  ctx.rotate(-Math.PI * 0.5);
+  ctx.font = "900 9px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const label = "ORANGE COUNTY SPORTSPLEX — GYM OVERLOOK";
+  const lw = ctx.measureText(label).width + 18;
+  ctx.fillStyle = "#0f172a";
+  roundRectPath(ctx, -lw * 0.5, -8, lw, 16, 4);
+  ctx.fill();
+  ctx.strokeStyle = "#1b5eb8";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillText(label, 0, 0.5);
+  ctx.restore();
+  ctx.restore();
+}
+
+// Orange County Sportsplex north end: arena wall with exposed steel rafters / truss framing
+function drawSportsplexNorthRafters(ctx, sim) {
+  const x0 = sim.rinkLeft - ARENA_PAD;
+  const x1 = sim.rinkRight + ARENA_PAD;
+  const wallTop = sim.rinkTop - ARENA_PAD;
+  const wallBot = sim.rinkTop - 14;
+  ctx.save();
+
+  // North arena wall (cool grey-blue paneling)
+  const wallGrad = ctx.createLinearGradient(0, wallTop, 0, wallBot);
+  wallGrad.addColorStop(0, "#1f2937");
+  wallGrad.addColorStop(1, "#475569");
+  ctx.fillStyle = wallGrad;
+  ctx.fillRect(x0, wallTop, x1 - x0, wallBot - wallTop);
+
+  // Wall panel seams
+  ctx.strokeStyle = "rgba(15, 23, 42, 0.45)";
+  ctx.lineWidth = 1.5;
+  for (let px = x0 + 48; px < x1; px += 48) {
+    ctx.beginPath();
+    ctx.moveTo(px, wallTop);
+    ctx.lineTo(px, wallBot);
+    ctx.stroke();
+  }
+
+  // Steel rafter trusses: top & bottom chords with diagonal webbing
+  const chordTop = sim.rinkTop - 172;
+  const chordBot = sim.rinkTop - 150;
+  ctx.strokeStyle = "#94a3b8";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(x0, chordTop); ctx.lineTo(x1, chordTop);
+  ctx.moveTo(x0, chordBot); ctx.lineTo(x1, chordBot);
+  ctx.stroke();
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  let up = true;
+  for (let tx = x0; tx < x1; tx += 26) {
+    ctx.moveTo(tx, up ? chordBot : chordTop);
+    ctx.lineTo(tx + 26, up ? chordTop : chordBot);
+    up = !up;
+  }
+  ctx.stroke();
+
+  // Lower rafter beam where the championship banners are mounted
+  const beamY = sim.rinkTop - 144;
+  ctx.strokeStyle = "#64748b";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(x0, beamY);
+  ctx.lineTo(x1, beamY);
+  ctx.stroke();
+
+  // Wall base / dasher shadow line
+  ctx.fillStyle = "rgba(15, 23, 42, 0.35)";
+  ctx.fillRect(x0, wallBot - 6, x1 - x0, 6);
+
+  // Small venue name plate on the north wall, below the HUD zone, centered between banner groups
+  ctx.fillStyle = "#0f172a";
+  roundRectPath(ctx, sim.centerX - 92, sim.rinkTop - 62, 184, 20, 4);
+  ctx.fill();
+  ctx.strokeStyle = "#1b5eb8";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = "#e2e8f0";
+  ctx.font = "900 10px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("ORANGE COUNTY SPORTSPLEX", sim.centerX, sim.rinkTop - 52);
   ctx.restore();
 }
 

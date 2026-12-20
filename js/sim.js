@@ -651,7 +651,8 @@ export class HogsSim {
   spawnBenchYell(text) {
     const baseY = Number.isFinite(this.cam.y) ? this.cam.y : this.centerY;
     const y = clamp(baseY + (Math.random() - 0.5) * 180, this.rinkTop + 120, this.rinkBottom - 120);
-    const x = this.rinkRight - 52;
+    // Sportsplex benches are on the LEFT (west) side; other venues keep benches on the right
+    const x = this.rink.id === "sportsplex" ? this.rinkLeft + 52 : this.rinkRight - 52;
     this.benchYells.push({ text, x, y, ttl: 2.1 });
     if (this.benchYells.length > 2) this.benchYells.shift();
   }
