@@ -1056,6 +1056,23 @@ export class HogsSim {
 
     g.vx = (targetX - g.x) * 7.2 * react;
     g.vy = (targetY - g.y) * 6.5 * react;
+
+    // NHL 2002 GBA-style lateral tracking floor: when a live shot/pass is loose,
+    // the goalie keeps shuffling at a minimum lateral speed instead of easing to a
+    // crawl as the gap closes (stops cheap cross-crease / wrap goals). Scaled by
+    // reaction rating so House (0.025 baseScale) stays weak, and eased vs one-timers.
+    const pk = this.puck;
+    const livePuck = !pk.ownerId && hypot(pk.vx, pk.vy) > 300;
+    const dxTrack = targetX - g.x;
+    if (livePuck && Math.abs(dxTrack) > 1.5) {
+      const floor = 170 * clamp(react / 0.84, 0.5, 1.1) * (pk.isOneTimer ? 0.8 : 1.0);
+      if (Math.abs(g.vx) < floor) {
+        const dir = Math.sign(dxTrack);
+        // never overshoot the target within this step
+        const cap = Math.abs(dxTrack) / Math.max(dt, 1e-3);
+        g.vx = dir * Math.min(floor, Math.max(Math.abs(g.vx), Math.min(floor, cap)));
+      }
+    }
     g.dirX = 0;
     g.dirY = isHogs ? -1 : 1;
   }
@@ -1186,7 +1203,8 @@ export class HogsSim {
       ay = dy / d;
       best.oneTimerWindow = 0.85; // Enables crisp one-timer if user hits Shoot!
     }
-    const speed = 420 + charge * 230;
+    // NHL 2002 GBA pass curve: tap ~1.85x skater speed (238 px/s), full charge capped ~2.25x
+    const speed = 440 + charge * 96;
     this.puck.ownerId = null;
     this.puck.pickupLock = 0.14;
     this.puck.lastTeam = passer.team;
@@ -1222,8 +1240,10 @@ export class HogsSim {
     const angle = Math.atan2(ay, ax) + (Math.random() - 0.5) * maxSpread;
 
     const isHadouken = !!(shooter.blueSparkActive && charge >= 0.45);
-    const baseSpd = 540 + charge * 330;
-    const speed = baseSpd * (shooter.traits.shotPower || 1.0) * (isOneTimer ? 1.15 : 1.0) * (isHadouken ? 1.28 : 1.0);
+    // NHL 2002 GBA shot curve: wrist ~2.35x, slapshot ~3.4x skater speed (238 px/s)
+    const baseSpd = 560 + charge * 250;
+    // One-timers ~3.45x (full charge ~3.55x); goalies instead get reduced reach vs one-timers
+    const speed = baseSpd * (shooter.traits.shotPower || 1.0) * (isOneTimer ? 1.04 : 1.0) * (isHadouken ? 1.28 : 1.0);
 
     this.puck.ownerId = null;
     this.puck.pickupLock = 0.16;
@@ -1273,9 +1293,12 @@ export class HogsSim {
     }
 
     // Free puck movement (substepped at high speeds so fast shots never tunnel past netDepth or clip posts)
-    const friction = Math.pow(p.hadouken ? 0.72 : 0.42, dt);
+    // NHL 2002 GBA / NHL '94 ice glide: puck keeps ~87% of its speed per second (was 42%)
+    const friction = Math.pow(p.hadouken ? 0.93 : 0.87, dt);
     p.vx *= friction;
     p.vy *= friction;
+    // Loose pucks settle cleanly instead of drifting forever
+    if (hypot(p.vx, p.vy) < 10) { p.vx = 0; p.vy = 0; }
 
     const spd = hypot(p.vx, p.vy);
     const steps = Math.min(4, Math.max(1, Math.ceil((spd * dt) / 10)));
@@ -1292,7 +1315,8 @@ export class HogsSim {
       if (this.checkFrontGoalAndNetBounce()) return;
 
       // 2. Board collisions
-      if (this.constrainToRink(p, p.r, 0.78)) {
+      // Boards: ~0.45 normal rebound, ~0.95 tangential rim-around glide
+      if (this.constrainToRink(p, p.r, 0.45, 0.95)) {
         hitBoards = true;
         p.isOneTimer = false;
         p.hadouken = false;
@@ -1318,7 +1342,9 @@ export class HogsSim {
 
         const d = hypot(p.x - s.x, p.y - s.y);
         if (s.role === "goalie") {
-          if (d < s.radius + p.r + 7) {
+          // One-timers beat goalies with reduced reach (NHL '94 lineage), not raw speed
+          const goaliePad = p.isOneTimer ? 2 : 7;
+          if (d < s.radius + p.r + goaliePad) {
             // Goalie save / catch! Pick expressive cel-shaded save pose!
             const dxSave = p.x - s.x;
             s.goalieAnim = dxSave < -10 ? "glove" : Math.abs(dxSave) > 10 ? "padkick" : "butterfly";
@@ -1333,6 +1359,24 @@ export class HogsSim {
               p.vx = (Math.random() - 0.5) * 140;
               p.vy = (s.team === "hogs" ? -1 : 1) * 160;
               this.finishShootoutAttempt(false, "SAVE!");
+              return;
+            }
+            // ~40% of 5v5 saves kick out a pad rebound angled into the slot/corner
+            if (Math.random() < 0.40) {
+              const side = dxSave === 0 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(dxSave);
+              const outSign = s.team === "hogs" ? -1 : 1; // away from the goalie's own net
+              const reb = clamp(Math.max(spd * 0.45, 240), 240, 480);
+              // widen the angle toward the corner when the save was made out on the pads
+              const wide = Math.abs(dxSave) > 10 ? 0.86 : 0.66;
+              p.vx = side * reb * wide;
+              p.vy = outSign * reb * Math.sqrt(Math.max(0.05, 1 - wide * wide));
+              p.x = s.x + side * (s.radius + p.r + 3);
+              p.y = s.y + outSign * (s.radius + p.r + 3);
+              p.ownerId = null;
+              p.lastTeam = s.team;
+              p.pickupLock = 0.22;
+              p.trail = [];
+              this.spawnSparks(p.x, p.y, "#e2e8f0", 4);
               return;
             }
             // Catch and pass out
@@ -1991,17 +2035,17 @@ export class HogsSim {
     this.controlledId = bestId;
   }
 
-  constrainToRink(obj, r, bounce = 0.5) {
+  constrainToRink(obj, r, bounce = 0.5, tangential = null) {
     let hit = false;
     const l = this.rinkLeft + r;
     const ri = this.rinkRight - r;
     const t = this.rinkTop + r;
     const b = this.rinkBottom - r;
 
-    if (obj.x < l) { obj.x = l; obj.vx = Math.abs(obj.vx) * bounce; hit = true; }
-    if (obj.x > ri) { obj.x = ri; obj.vx = -Math.abs(obj.vx) * bounce; hit = true; }
-    if (obj.y < t) { obj.y = t; obj.vy = Math.abs(obj.vy) * bounce; hit = true; }
-    if (obj.y > b) { obj.y = b; obj.vy = -Math.abs(obj.vy) * bounce; hit = true; }
+    if (obj.x < l) { obj.x = l; obj.vx = Math.abs(obj.vx) * bounce; if (tangential !== null) obj.vy *= tangential; hit = true; }
+    if (obj.x > ri) { obj.x = ri; obj.vx = -Math.abs(obj.vx) * bounce; if (tangential !== null) obj.vy *= tangential; hit = true; }
+    if (obj.y < t) { obj.y = t; obj.vy = Math.abs(obj.vy) * bounce; if (tangential !== null) obj.vx *= tangential; hit = true; }
+    if (obj.y > b) { obj.y = b; obj.vy = -Math.abs(obj.vy) * bounce; if (tangential !== null) obj.vx *= tangential; hit = true; }
 
     // Rounded corners
     const cr = this.rink.cornerRadius - r;
@@ -2023,8 +2067,16 @@ export class HogsSim {
         obj.y = c.cy + ny * cr;
         const dot = obj.vx * nx + obj.vy * ny;
         if (dot > 0) {
-          obj.vx -= (1 + bounce) * dot * nx;
-          obj.vy -= (1 + bounce) * dot * ny;
+          if (tangential !== null) {
+            // Split corner response: normal rebound "bounce", tangential rim glide "tangential"
+            const tgx = (obj.vx - dot * nx) * tangential;
+            const tgy = (obj.vy - dot * ny) * tangential;
+            obj.vx = tgx - bounce * dot * nx;
+            obj.vy = tgy - bounce * dot * ny;
+          } else {
+            obj.vx -= (1 + bounce) * dot * nx;
+            obj.vy -= (1 + bounce) * dot * ny;
+          }
         }
         hit = true;
       }
