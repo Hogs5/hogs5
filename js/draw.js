@@ -290,12 +290,17 @@ export function drawGame(ctx, canvas, sim) {
   const viewW = cw / dpr;
   const viewH = ch / dpr;
 
-  // Authentic GBA internal pixel scale:
-  // Desktop renders into a crisp 1/2-res GBA pixel buffer (e.g. 640x400) upscaled 2x nearest-neighbor!
-  // Mobile renders into a crisp 1/1.5-res GBA pixel buffer upscaled nearest-neighbor!
-  const pixelScale = viewW < 640 ? 1.5 : 2.0;
-  const bufW = Math.max(200, Math.round(viewW / pixelScale));
-  const bufH = Math.max(200, Math.round(viewH / pixelScale));
+  // HD-14 clarity pass: render the world at the display's NATIVE device resolution.
+  // The old 1/2 (desktop) / 1/1.5 (mobile) GBA downsample crushed the 64x64 #8-styled sprites
+  // and made jersey numbers + bench/overlook labels muddy. Now the pixel-art sprites, crowd,
+  // nets and rink still draw with imageSmoothingEnabled = false (crisp 16-bit pixel edges)
+  // while every number and label stays razor-sharp.
+  const bufW = Math.max(200, Math.round(cw));
+  const bufH = Math.max(200, Math.round(ch));
+  // Faceoff square layout units = the old buffer units, scaled up crisply below.
+  const layoutScale = viewW < 640 ? 1.5 : 2.0;
+  const layoutW = Math.max(200, Math.round(viewW / layoutScale));
+  const layoutH = Math.max(200, Math.round(viewH / layoutScale));
   const { canvas: gbaCanvas, ctx: g } = getGbaBuffer(bufW, bufH);
 
   g.save();
@@ -318,7 +323,7 @@ export function drawGame(ctx, canvas, sim) {
   }
 
   const cam = sim.getClampedCamera ? sim.getClampedCamera(viewW, viewH, zoom) : sim.cam;
-  const bufZoom = zoom / pixelScale;
+  const bufZoom = zoom * (cw / Math.max(1, viewW));
 
   g.translate(Math.round(bufW * 0.5), Math.round(bufH * 0.5));
   g.scale(bufZoom, bufZoom);
@@ -386,7 +391,11 @@ export function drawGame(ctx, canvas, sim) {
   g.restore();
 
   // 9. Classic NHL 2002 (GBA) Picture-in-Picture Faceoff Square (top-left inset during faceoffs!)
-  drawFaceoffSquare(g, bufW, bufH, sim);
+  // Scale the faceoff layout so its sprites/text rasterize at native resolution (crisp, not muddy)
+  g.save();
+  g.scale(bufW / layoutW, bufH / layoutH);
+  drawFaceoffSquare(g, layoutW, layoutH, sim);
+  g.restore();
 
   // Blit the GBA pixel buffer up to the display canvas with crisp nearest-neighbor scaling!
   ctx.save();
@@ -1454,22 +1463,26 @@ function drawIceSheet(ctx, sim) {
   ctx.fillStyle = r.rimColor || "#1b5eb8";
   ctx.fill();
 
-  // White dasher board thickness ring
+  // Clean white dasher boards (NHL 2002 GBA)
+  roundRectPath(ctx, sim.rinkLeft - 6, sim.rinkTop - 6, sim.iceW + 12, sim.iceH + 12, cr + 5);
+  ctx.fillStyle = "#cbd5e1";
+  ctx.fill();
   roundRectPath(ctx, sim.rinkLeft - 5, sim.rinkTop - 5, sim.iceW + 10, sim.iceH + 10, cr + 4);
-  ctx.fillStyle = r.isRedRink ? "#fee2e2" : "#f8fafc";
+  ctx.fillStyle = r.isRedRink ? "#fff1f1" : "#ffffff";
   ctx.fill();
 
   // 2. Crisp clipped ice surface
   ctx.save();
   roundRectPath(ctx, sim.rinkLeft, sim.rinkTop, sim.iceW, sim.iceH, cr);
-  ctx.fillStyle = r.iceTint || "#eaf5ff";
+  // NHL 2002 GBA cool pale ice-blue sheen (blend venue tint toward clean ice blue)
+  ctx.fillStyle = r.iceTint || "#e6f1fd";
   ctx.fill();
   ctx.clip();
 
   const iceGrad = ctx.createLinearGradient(sim.rinkLeft, sim.rinkTop, sim.rinkRight, sim.rinkTop);
-  iceGrad.addColorStop(0, "rgba(255, 255, 255, 0.24)");
-  iceGrad.addColorStop(0.5, "rgba(255, 255, 255, 0.0)");
-  iceGrad.addColorStop(1, "rgba(186, 230, 253, 0.14)");
+  iceGrad.addColorStop(0, "rgba(255, 255, 255, 0.30)");
+  iceGrad.addColorStop(0.5, "rgba(219, 234, 254, 0.10)");
+  iceGrad.addColorStop(1, "rgba(147, 197, 253, 0.18)");
   ctx.fillStyle = iceGrad;
   ctx.fillRect(sim.rinkLeft, sim.rinkTop, sim.iceW, sim.iceH);
 
@@ -1557,7 +1570,7 @@ function drawIceSheet(ctx, sim) {
   }
 
   // Horizontal Goal Lines (red, north & south ends)
-  ctx.strokeStyle = "rgba(212, 32, 39, 0.74)";
+  ctx.strokeStyle = "#e0242b";
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(sim.rinkLeft, sim.topGoalY);
@@ -1567,7 +1580,7 @@ function drawIceSheet(ctx, sim) {
   ctx.stroke();
 
   // Horizontal Blue Lines
-  ctx.strokeStyle = "rgba(27, 94, 184, 0.80)";
+  ctx.strokeStyle = "#1f5fd1";
   ctx.lineWidth = 8;
   ctx.beginPath();
   ctx.moveTo(sim.rinkLeft, sim.blueTopY);
@@ -1577,7 +1590,7 @@ function drawIceSheet(ctx, sim) {
   ctx.stroke();
 
   // Horizontal Center Red Line
-  ctx.strokeStyle = "rgba(212, 32, 39, 0.82)";
+  ctx.strokeStyle = "#e0242b";
   ctx.lineWidth = 7;
   ctx.beginPath();
   ctx.moveTo(sim.rinkLeft, sim.centerY);
@@ -1634,8 +1647,8 @@ function drawIceSheet(ctx, sim) {
     [sim.centerX + dotOffX, sim.botGoalY - 125],
   ];
   for (const [dx, dy] of dots) {
-    ctx.strokeStyle = "rgba(212, 32, 39, 0.46)";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#e5484d";
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.arc(dx, dy, 54, 0, Math.PI * 2);
     ctx.stroke();
@@ -1646,7 +1659,7 @@ function drawIceSheet(ctx, sim) {
   }
 
   // Vertical Goal Creases
-  ctx.fillStyle = "rgba(56, 189, 248, 0.32)";
+  ctx.fillStyle = "rgba(125, 211, 252, 0.55)";
   ctx.strokeStyle = "rgba(212, 32, 39, 0.74)";
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -1681,9 +1694,10 @@ function drawIceSheet(ctx, sim) {
     ctx.lineTo(sim.rinkRight + 11, py);
     ctx.stroke();
 
-    ctx.fillStyle = "#e2e8f0";
-    ctx.fillRect(sim.rinkLeft - 13, py - 2, 4, 4);
-    ctx.fillRect(sim.rinkRight + 9, py - 2, 4, 4);
+    // Evenly spaced dark vertical glass stanchion posts
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(sim.rinkLeft - 12, py - 2, 3, 5);
+    ctx.fillRect(sim.rinkRight + 9, py - 2, 3, 5);
   }
   for (let px = sim.rinkLeft + cr + 16; px < sim.rinkRight - cr - 12; px += 68) {
     ctx.beginPath();
@@ -1693,10 +1707,16 @@ function drawIceSheet(ctx, sim) {
     ctx.lineTo(px, sim.rinkBottom + 11);
     ctx.stroke();
 
-    ctx.fillStyle = "#e2e8f0";
-    ctx.fillRect(px - 2, sim.rinkTop - 13, 4, 4);
-    ctx.fillRect(px - 2, sim.rinkBottom + 9, 4, 4);
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(px - 2, sim.rinkTop - 12, 5, 3);
+    ctx.fillRect(px - 2, sim.rinkBottom + 9, 5, 3);
   }
+
+  // Subtle translucent glass panels outside the boards
+  roundRectPath(ctx, sim.rinkLeft - 17, sim.rinkTop - 17, sim.iceW + 34, sim.iceH + 34, cr + 15);
+  ctx.strokeStyle = "rgba(191, 219, 254, 0.30)";
+  ctx.lineWidth = 5;
+  ctx.stroke();
 
   // Subtle plexiglass sheen along top & side rims
   roundRectPath(ctx, sim.rinkLeft - 10, sim.rinkTop - 10, sim.iceW + 20, sim.iceH + 20, cr + 8);
@@ -2131,10 +2151,11 @@ export function drawSkater(ctx, sim, s) {
 
   // Classic NHL 2002 (GBA) Blue 5-Point Pixel Star under user-controlled skater!
   if (isControlled && sim.mode !== "skills_zamboni") {
-    const starCol = s.blueSparkActive ? "#38bdf8" : "#2563eb";
-    const starRim = s.blueSparkActive ? "#ffffff" : "#93c5fd";
-    drawGbaStar(ctx, 0, footY - 1, r + 9, (r + 9) * 0.48, starCol, "#0e1118");
-    drawGbaStar(ctx, 0, footY - 1, r + 5, (r + 5) * 0.48, starRim, starCol);
+    const starCol = s.blueSparkActive ? "#38bdf8" : "#1d4ed8";
+    drawGbaStar(ctx, 0, footY - 1, r + 11, (r + 11) * 0.46, "#0b1220", "#0b1220");
+    drawGbaStar(ctx, 0, footY - 1, r + 9, (r + 9) * 0.46, starCol, "#1e3a8a");
+    // White center highlight like NHL 2002 GBA's star
+    drawGbaStar(ctx, 0, footY - 1, r + 3.5, (r + 3.5) * 0.46, "#ffffff", "#bfdbfe");
 
     // Chunky 16-bit under-player stamina bar with crisp dark pixel border
     const bw = 34;
@@ -2265,39 +2286,101 @@ export function drawSkater(ctx, sim, s) {
 
   // Crisp 16-bit GBA jersey number tag above player (high-contrast pixel outline)
   ctx.save();
-  const numFontSize = Math.round(12 * Math.max(0.92, build));
-  ctx.font = `900 ${numFontSize}px "Courier New", monospace`;
+  const numFontSize = Math.round(15 * Math.max(0.92, build));
+  ctx.font = `bold ${numFontSize}px "Silkscreen", "Courier New", monospace`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const numX = Math.round(s.x);
-  const numY = Math.round(s.y + footY - drawSize * 0.99);
-  ctx.fillStyle = "#070a12";
-  ctx.fillText(String(s.number), numX - 1, numY);
-  ctx.fillText(String(s.number), numX + 1, numY);
-  ctx.fillText(String(s.number), numX, numY - 1);
-  ctx.fillText(String(s.number), numX, numY + 1);
-  ctx.fillText(String(s.number), numX + 1, numY + 1);
-  ctx.fillStyle = isHogs ? "#ffffff" : "#fef08a";
-  ctx.fillText(String(s.number), numX, numY);
+  const numY = Math.round(s.y + footY - drawSize * 0.99) - 2;
+  const numStr = String(s.number);
+  // Clean dark 2px outline
+  ctx.lineJoin = "round";
+  ctx.miterLimit = 2;
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#070a12";
+  ctx.strokeText(numStr, numX, numY);
+  ctx.fillStyle = isHogs ? "#ffffff" : "#fde047";
+  ctx.fillText(numStr, numX, numY);
   ctx.restore();
 }
 
 function drawPuckTrail(ctx, puck) {
-  for (const t of puck.trail) {
-    const alpha = Math.max(0, t.ttl / 0.24);
-    if (t.hadouken) {
-      // 16-bit Street Fighter II-style pixel Hadouken energy trail!
-      const sz = Math.max(4, Math.round(14 * alpha + 4));
-      ctx.fillStyle = `rgba(2, 132, 199, ${alpha * 0.78})`;
-      ctx.fillRect(Math.round(t.x - sz * 0.5), Math.round(t.y - sz * 0.5), sz, sz);
-      ctx.fillStyle = `rgba(186, 230, 253, ${alpha * 0.85})`;
-      ctx.fillRect(Math.round(t.x - sz * 0.25), Math.round(t.y - sz * 0.25), Math.max(2, Math.round(sz * 0.5)), Math.max(2, Math.round(sz * 0.5)));
-    } else {
-      const sz = Math.max(3, Math.round(5 * alpha + 2));
-      ctx.fillStyle = `rgba(30, 41, 59, ${alpha * 0.34})`;
-      ctx.fillRect(Math.round(t.x - sz * 0.5), Math.round(t.y - sz * 0.5), sz, sz);
+  if (puck.ownerId) return; // carried puck: no laser
+  const trail = puck.trail || [];
+  if (trail.length === 0) return;
+
+  // Build the path tail -> puck, breaking on teleports (faceoffs / resets)
+  const pts = [];
+  for (const t of trail) {
+    if (!Number.isFinite(t.x) || !Number.isFinite(t.y)) continue;
+    pts.push({ x: t.x, y: t.y, a: Math.max(0, Math.min(1, t.ttl / 0.3)), h: !!t.hadouken });
+  }
+  pts.push({ x: puck.x, y: puck.y, a: 1, h: !!puck.hadouken });
+  // keep only the latest contiguous segment
+  let start = 0;
+  for (let i = 1; i < pts.length; i++) {
+    if (Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y) > 140) start = i;
+  }
+  const path = pts.slice(start);
+  if (path.length < 2) return;
+
+  const spd = Math.hypot(puck.vx || 0, puck.vy || 0);
+  const hadouken = !!puck.hadouken || path.some((q) => q.h);
+  const hard = !hadouken && (spd > 640 || !!puck.isOneTimer);
+
+  const style = hadouken
+    ? { glow: [37, 99, 235], mid: [56, 189, 248], core: [255, 255, 255], w: 22 }
+    : hard
+      ? { glow: [220, 38, 38], mid: [245, 158, 11], core: [34, 211, 238], w: 15 }
+      : { glow: [34, 211, 238], mid: [125, 211, 252], core: [255, 255, 255], w: 8 };
+
+  const n = path.length;
+  // cumulative progress 0..1 along the path
+  const prog = path.map((_, i) => i / (n - 1));
+
+  const ribbon = (widthMul, rgb, alphaMul) => {
+    for (let i = 1; i < n; i++) {
+      const p0 = path[i - 1];
+      const p1 = path[i];
+      const dx = p1.x - p0.x;
+      const dy = p1.y - p0.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 0.01) continue;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const f0 = prog[i - 1];
+      const f1 = prog[i];
+      const w0 = style.w * widthMul * (0.12 + 0.88 * f0) * 0.5;
+      const w1 = style.w * widthMul * (0.12 + 0.88 * f1) * 0.5;
+      const alpha = alphaMul * (0.15 + 0.85 * f1) * Math.min(p0.a + 0.25, 1) ;
+      ctx.fillStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(1, alpha).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(p0.x + nx * w0, p0.y + ny * w0);
+      ctx.lineTo(p1.x + nx * w1, p1.y + ny * w1);
+      ctx.lineTo(p1.x - nx * w1, p1.y - ny * w1);
+      ctx.lineTo(p0.x - nx * w0, p0.y - ny * w0);
+      ctx.closePath();
+      ctx.fill();
+    }
+  };
+
+  ctx.save();
+  ribbon(1.0, style.glow, hadouken ? 0.42 : hard ? 0.5 : 0.32);
+  ribbon(0.58, style.mid, hadouken ? 0.75 : 0.62);
+  ribbon(hard ? 0.36 : 0.26, style.core, 0.95);
+
+  if (hadouken) {
+    // Crisp pixel spark flashes along the beam
+    for (let i = 0; i < n; i += 2) {
+      const q = path[i];
+      const side = i % 4 === 0 ? 1 : -1;
+      const off = 8 + (i % 3) * 3;
+      ctx.fillStyle = i % 4 === 0 ? "#e0f2fe" : "#38bdf8";
+      const sz = 3 + Math.round(3 * prog[i]);
+      ctx.fillRect(Math.round(q.x + side * off - sz * 0.5), Math.round(q.y - side * off * 0.6 - sz * 0.5), sz, sz);
     }
   }
+  ctx.restore();
 }
 
 function drawPuck(ctx, puck) {

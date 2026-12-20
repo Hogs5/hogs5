@@ -1268,6 +1268,7 @@ export class HogsSim {
       p.vx = owner.vx;
       p.vy = owner.vy;
       p.hadouken = false;
+      if (p.trail.length) p.trail = [];
       return;
     }
 
@@ -1300,9 +1301,9 @@ export class HogsSim {
     if (hitBoards && spd > 150) sound.board();
 
     if (spd < 240) p.hadouken = false;
-    if (spd > 280 || p.hadouken) {
-      p.trail.push({ x: p.x, y: p.y, hadouken: p.hadouken, ttl: 0.24 });
-      if (p.trail.length > 16) p.trail.shift();
+    if (spd > 70 || p.hadouken) {
+      p.trail.push({ x: p.x, y: p.y, hadouken: p.hadouken, ttl: 0.3 });
+      if (p.trail.length > 26) p.trail.shift();
     }
     for (let i = p.trail.length - 1; i >= 0; i--) {
       p.trail[i].ttl -= dt;
@@ -1365,6 +1366,7 @@ export class HogsSim {
           p.ownerId = s.id;
           p.lastTeam = s.team;
           p.hadouken = false;
+          p.trail = [];
           if (s.team === "hogs" && this.phase === "play") {
             this.controlledId = s.id;
           }
@@ -1521,6 +1523,7 @@ export class HogsSim {
     this.puck.vy *= 0.12;
     this.puck.isOneTimer = false;
     this.puck.hadouken = false;
+    this.puck.trail = [];
     this.phase = "goal";
     this.phaseTimer = 2.1;
   }
