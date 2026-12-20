@@ -19,8 +19,8 @@
           </div>
         </div>
         <h1 class="splash-title">HOGS FIVE</h1>
-        <p class="splash-sub">14U HILLSBOROUGH HOGS BLACK • TRIANGLE YOUTH HOCKEY</p>
-        <p class="splash-tagline">Arcade 5-on-5 Hockey • Six Triangle Rinks • Season, Playoffs &amp; Skills</p>
+        <p class="splash-sub">14U HILLSBOROUGH HOGS BLACK • NORTH CAROLINA HOCKEY LEAGUE (NCHL)</p>
+        <p class="splash-tagline">Arcade 5-on-5 Hockey • 10 NCHL Rinks • Unlimited Seasons, Playoffs &amp; Skills</p>
         <button id="btn-start-game" class="btn btn-primary btn-xl">Start Game</button>
       </div>
     </section>
@@ -43,11 +43,11 @@
         <div class="menu-grid">
           <button id="nav-quick" class="menu-tile tile-red">
             <span class="tile-title">Quick Game</span>
-            <span class="tile-desc">Pick a Triangle rink &amp; drop the puck (5v5 + 60s OT + Shootout)</span>
+            <span class="tile-desc">Pick an NCHL rink &amp; drop the puck (5v5 + 60s OT + Shootout)</span>
           </button>
           <button id="nav-season" class="menu-tile">
-            <span class="tile-title">Season &amp; Playoffs</span>
-            <span class="tile-desc">6-game Triangle slate, Top-4 round-robin playoffs &amp; championship banners</span>
+            <span class="tile-title">NCHL Season &amp; Playoffs</span>
+            <span class="tile-desc">9-game NCHL slate, Top-4 Semifinals → Final bracket, unlimited seasons &amp; rafters banners</span>
           </button>
           <button id="nav-lineup" class="menu-tile">
             <span class="tile-title">Lineup / Locker</span>
@@ -87,10 +87,15 @@
     <section id="screen-season" class="screen">
       <header class="top-bar">
         <button class="btn btn-ghost btn-sm" data-back="menu">← Menu</button>
-        <h3 id="season-title">Season 1</h3>
-        <button id="btn-new-season" class="btn btn-danger btn-sm">New Season</button>
+        <h3 id="season-title">NCHL Season 1</h3>
+        <button id="btn-reset-slot" class="btn btn-danger btn-sm">Reset Slot</button>
       </header>
       <div class="scroll-body">
+        <div class="panel">
+          <h4>NCHL Career Save Slots</h4>
+          <div id="season-slots" class="slots-grid"></div>
+          <div id="season-career-bar" class="career-bar"></div>
+        </div>
         <div class="panel">
           <h4>Difficulty</h4>
           <div id="season-diff-row" class="pill-row"></div>

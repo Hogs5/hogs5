@@ -17,122 +17,133 @@ const HELMET = {
   royal: "#163a8a",
 };
 
+// 7-color hair / ponytail palette
+export const HAIR_PALETTE = {
+  "red":            { base: "#b43c1e", highlight: "#e06838", shadow: "#6e1f0e" },
+  "reddish-brown":  { base: "#7c3521", highlight: "#a85236", shadow: "#481c10" },
+  "blonde":         { base: "#e2be64", highlight: "#f6df96", shadow: "#a47f30" },
+  "dirty blonde":   { base: "#b89652", highlight: "#d7ba7a", shadow: "#7c602b" },
+  "brown":          { base: "#5a3822", highlight: "#87593a", shadow: "#331d10" },
+  "brownish-black": { base: "#2b201b", highlight: "#4a3830", shadow: "#140e0c" },
+  "black":          { base: "#18191f", highlight: "#3b404e", shadow: "#0b0c10" },
+};
+
 // Full 14U Hillsborough Hogs Black roster (21 players from official roster)
 export const HOGS_ROSTER = [
   // --- BIG (build 1.16) ---
   {
     id: "connor18", number: 18, name: "Connor Donohue", shortName: "Connor", role: "skater", defaultPos: "D",
-    tier: "big", build: 1.16, helmet: HELMET.black, pants: "black", ponytail: null,
+    tier: "big", build: 1.16, helmet: HELMET.black, pants: "black", ponytail: null, hair: "brown",
     traits: { skate: 1.02, shotPower: 1.24, aim: 0.24, grit: 1.25, hitsToStrip: 2, stripInOne: true, heroDefense: true, intercept: 1.0 }
   },
   {
     id: "wyatt97", number: 97, name: "Wyatt Guffey", shortName: "Wyatt", role: "skater", defaultPos: "F",
-    tier: "big", build: 1.16, helmet: HELMET.red, pants: "black", ponytail: null,
+    tier: "big", build: 1.16, helmet: HELMET.red, pants: "black", ponytail: null, hair: "dirty blonde",
     traits: { skate: 1.08, shotPower: 1.14, aim: 0.50, grit: 1.15, agility: 1.20, hitsToStrip: 2, intercept: 1.05 }
   },
   {
     id: "carter42", number: 42, name: "Carter Thomas", shortName: "Carter", role: "skater", defaultPos: "D",
-    tier: "big", build: 1.16, helmet: HELMET.black, pants: "black", ponytail: null, shield: "fishbowl",
+    tier: "big", build: 1.16, helmet: HELMET.black, pants: "black", ponytail: null, shield: "fishbowl", hair: "brown",
     traits: { skate: 0.98, shotPower: 1.12, aim: 0.36, grit: 1.45, hitsToStrip: 3, intercept: 1.05 }
   },
 
   // --- LARGE (build 0.93) ---
   {
     id: "ezra82", number: 82, name: "Ezra Lerner", shortName: "Ezra", role: "skater", defaultPos: "D",
-    tier: "large", build: 0.93, helmet: HELMET.black, pants: "black", ponytail: null,
+    tier: "large", build: 0.93, helmet: HELMET.black, pants: "black", ponytail: null, hair: "brownish-black",
     traits: { skate: 1.14, shotPower: 1.16, aim: 0.46, grit: 1.42, aggression: 1.45, hitsToStrip: 2, heroDefense: true, intercept: 1.1 }
   },
   {
     id: "jack83", number: 83, name: "Jack Jenkins", shortName: "Jack", nickname: "Big Jack", role: "skater", defaultPos: "F",
-    tier: "large", build: 0.93, helmet: HELMET.black, pants: "black", ponytail: null,
+    tier: "large", build: 0.93, helmet: HELMET.black, pants: "black", ponytail: null, hair: "brown",
     traits: { skate: 1.05, shotPower: 1.12, aim: 0.42, grit: 1.35, hitsToStrip: 2, intercept: 1.85 }
   },
   {
     id: "brody7", number: 7, name: "Brody Grabe", shortName: "Brody", role: "skater", defaultPos: "F",
-    tier: "large", build: 0.93, helmet: HELMET.white, pants: "black", ponytail: null, shield: "fishbowl",
+    tier: "large", build: 0.93, helmet: HELMET.white, pants: "black", ponytail: null, shield: "fishbowl", hair: "dirty blonde",
     traits: { skate: 1.05, shotPower: 1.06, aim: 0.40, grit: 1.12, hitsToStrip: 2, intercept: 1.05 }
   },
   {
     id: "thomas28", number: 28, name: "Thomas Pelliccio", shortName: "Thomas", role: "skater", defaultPos: "F",
-    tier: "large", build: 0.93, helmet: HELMET.black, pants: "black", ponytail: "long", shield: "fishbowl",
+    tier: "large", build: 0.93, helmet: HELMET.black, pants: "black", ponytail: "long", shield: "fishbowl", hair: "brown",
     traits: { skate: 1.06, shotPower: 1.05, aim: 0.41, grit: 1.14, hitsToStrip: 2, intercept: 1.08 }
   },
 
   // --- AVERAGE (build 1.0) ---
   {
     id: "zane9", number: 9, name: "Zane Greiner", shortName: "Zane", role: "skater", defaultPos: "F",
-    tier: "average", build: 1.00, helmet: HELMET.black, pants: "black", ponytail: null,
+    tier: "average", build: 1.00, helmet: HELMET.black, pants: "black", ponytail: null, hair: "reddish-brown",
     traits: { skate: 1.10, shotPower: 1.04, aim: 0.42, grit: 1.85, agility: 1.28, hitsToStrip: 2, intercept: 1.15 }
   },
   {
     id: "benjamin47", number: 47, name: "Benjamin Brenner", shortName: "Benjamin", nickname: "Benny", role: "skater", defaultPos: "D",
-    tier: "average", build: 1.00, helmet: HELMET.black, pants: "black", ponytail: null,
+    tier: "average", build: 1.00, helmet: HELMET.black, pants: "black", ponytail: null, hair: "brownish-black",
     traits: { skate: 1.07, shotPower: 1.08, aim: 0.45, grit: 1.12, hitsToStrip: 2, blueLineHadouken: true, intercept: 1.05 }
   },
   {
     id: "karen74", number: 74, name: "Karen Zhang", shortName: "Karen", role: "skater", defaultPos: "D",
-    tier: "average", build: 1.00, helmet: HELMET.black, pants: "black", ponytail: "short",
+    tier: "average", build: 1.00, helmet: HELMET.black, pants: "black", ponytail: "short", hair: "black",
     traits: { skate: 1.16, shotPower: 1.08, aim: 0.43, grit: 1.40, hitsToStrip: 2, bigHitQueen: true, intercept: 1.12 }
   },
   {
     id: "hawkins26", number: 26, name: "Hawkins Ackereizen", shortName: "Hawkins", role: "skater", defaultPos: "F",
-    tier: "average", build: 1.00, helmet: HELMET.red, pants: "red", ponytail: null,
+    tier: "average", build: 1.00, helmet: HELMET.red, pants: "red", ponytail: null, hair: "brown",
     traits: { skate: 1.11, shotPower: 1.10, aim: 0.46, grit: 1.22, agility: 1.12, hitsToStrip: 2, intercept: 1.14 }
   },
   {
     id: "alexander5", number: 5, name: "Alexander Davis", shortName: "Alexander", role: "skater", defaultPos: "F",
-    tier: "average", build: 1.00, helmet: HELMET.black, pants: "black", ponytail: null,
+    tier: "average", build: 1.00, helmet: HELMET.black, pants: "black", ponytail: null, hair: "brown",
     traits: { skate: 1.15, shotPower: 1.12, aim: 0.46, grit: 1.10, hitsToStrip: 2, intercept: 1.05 }
   },
   {
     id: "isaac8", number: 8, name: "Isaac Benham", shortName: "Isaac", role: "skater", defaultPos: "F",
-    tier: "average", build: 1.00, helmet: HELMET.black, pants: "black", ponytail: null,
+    tier: "average", build: 1.00, helmet: HELMET.black, pants: "black", ponytail: null, hair: "dirty blonde",
     traits: { skate: 1.05, shotPower: 1.14, aim: 0.44, grit: 1.32, hitsToStrip: 2, intercept: 1.06 }
   },
   {
     id: "pierce13", number: 13, name: "Pierce Schreiber", shortName: "Pierce", role: "skater", defaultPos: "F",
-    tier: "average", build: 1.00, helmet: HELMET.black, pants: "black", ponytail: null, shield: "fishbowl",
+    tier: "average", build: 1.00, helmet: HELMET.black, pants: "black", ponytail: null, shield: "fishbowl", hair: "brown",
     traits: { skate: 1.07, shotPower: 1.06, aim: 0.42, grit: 1.14, hitsToStrip: 2, intercept: 1.08 }
   },
   {
     id: "sofia24", number: 24, name: "Sofia Small", shortName: "Sofia", role: "skater", defaultPos: "F",
-    tier: "average", build: 1.00, helmet: HELMET.black, pants: "black", ponytail: "long",
+    tier: "average", build: 1.00, helmet: HELMET.black, pants: "black", ponytail: "long", hair: "brown",
     traits: { skate: 1.08, shotPower: 1.04, aim: 0.42, grit: 1.12, hitsToStrip: 2, intercept: 1.06 }
   },
 
   // --- IN-BETWEEN (build 0.90) ---
   {
     id: "nico96", number: 96, name: "Nicolas Boytor", shortName: "Nico", role: "skater", defaultPos: "F",
-    tier: "inbetween", build: 0.90, helmet: HELMET.white, pants: "black", ponytail: null,
+    tier: "inbetween", build: 0.90, helmet: HELMET.white, pants: "black", ponytail: null, hair: "black",
     traits: { skate: 1.21, shotPower: 1.06, aim: 0.53, grit: 1.08, agility: 1.18, hitsToStrip: 2, intercept: 1.12 }
   },
 
   // --- SMALL (build 0.82) ---
   {
     id: "oliver99", number: 99, name: "Oliver Dwyer", shortName: "Oliver", role: "skater", defaultPos: "D",
-    tier: "small", build: 0.82, helmet: HELMET.black, pants: "black", ponytail: null,
+    tier: "small", build: 0.82, helmet: HELMET.black, pants: "black", ponytail: null, hair: "blonde",
     traits: { skate: 1.17, shotPower: 1.02, aim: 0.55, grit: 1.02, agility: 1.20, hitsToStrip: 2, intercept: 1.10 }
   },
   {
     id: "amelia38", number: 38, name: "Amelia Davis", shortName: "Amelia", role: "skater", defaultPos: "F",
-    tier: "small", build: 0.82, helmet: HELMET.black, pants: "black", ponytail: "long",
+    tier: "small", build: 0.82, helmet: HELMET.black, pants: "black", ponytail: "long", hair: "dirty blonde",
     traits: { skate: 1.16, shotPower: 1.00, aim: 0.45, grit: 1.18, agility: 1.22, hitsToStrip: 2, stripInOne: true, intercept: 1.18 }
   },
   {
     id: "lionel14", number: 14, name: "Lionel Garcia", shortName: "Lionel", role: "skater", defaultPos: "D",
-    tier: "small", build: 0.82, helmet: HELMET.white, pants: "black", ponytail: null, shield: "fishbowl",
+    tier: "small", build: 0.82, helmet: HELMET.white, pants: "black", ponytail: null, shield: "fishbowl", hair: "brownish-black",
     traits: { skate: 1.18, shotPower: 1.00, aim: 0.44, grit: 1.18, agility: 1.20, hitsToStrip: 2, stripInOne: true, intercept: 1.18 }
   },
   {
     id: "lucas17", number: 17, name: "Lucas Solander", shortName: "Lucas", role: "skater", defaultPos: "F",
-    tier: "small", build: 0.82, helmet: HELMET.royal, pants: "black", ponytail: null,
+    tier: "small", build: 0.82, helmet: HELMET.royal, pants: "black", ponytail: null, hair: "blonde",
     traits: { skate: 1.28, shotPower: 1.00, aim: 0.45, grit: 1.06, agility: 1.26, hitsToStrip: 2, intercept: 1.14 }
   },
 
   // --- GOALIE (simple mask style, NOT full traditional cage) ---
   {
     id: "logan75", number: 75, name: "Logan Emrich", shortName: "Logan", role: "goalie", defaultPos: "G",
-    tier: "average", build: 1.02, helmet: HELMET.black, pants: "black", ponytail: null,
+    tier: "average", build: 1.02, helmet: HELMET.black, pants: "black", ponytail: null, hair: "brown", customMask: "hogs_logan",
     traits: { skate: 0.96, shotPower: 0.95, aim: 0.40, grit: 1.20, hitsToStrip: 3, intercept: 1.30 }
   },
 ];
@@ -213,6 +224,14 @@ export const RINKS = [
         sockBand: "#00aed9",
       },
       rosterNames: ["Cole", "Mason", "Eli", "Hunter", "Owen", "Gabe"],
+      roster: [
+        { number: 12, name: "Cole Pritchard", shortName: "Cole", slot: "F", tier: "average", hair: "brown" },
+        { number: 19, name: "Mason Gallagher", shortName: "Mason", slot: "F", tier: "large", hair: "dirty blonde" },
+        { number: 9,  name: "Eli Henderson", shortName: "Eli", slot: "F", tier: "small", hair: "blonde" },
+        { number: 44, name: "Hunter McAllister", shortName: "Hunter", slot: "D", tier: "big", hair: "brownish-black" },
+        { number: 7,  name: "Owen Kowalski", shortName: "Owen", slot: "D", tier: "average", hair: "reddish-brown" },
+        { number: 31, name: "Gabe Morales", shortName: "Gabe", slot: "G", tier: "average", hair: "black" },
+      ],
     },
   },
   {
@@ -256,6 +275,14 @@ export const RINKS = [
         sockBand: "#14161b",
       },
       rosterNames: ["Aiden", "Landon", "Vance", "Kaleb", "Jude", "Trey"],
+      roster: [
+        { number: 88, name: "Aiden Callahan", shortName: "Aiden", slot: "F", tier: "large", hair: "brown" },
+        { number: 21, name: "Landon Mercer", shortName: "Landon", slot: "F", tier: "average", hair: "blonde" },
+        { number: 16, name: "Vance Delgado", shortName: "Vance", slot: "F", tier: "inbetween", hair: "black" },
+        { number: 55, name: "Kaleb Thornton", shortName: "Kaleb", slot: "D", tier: "big", hair: "brownish-black" },
+        { number: 4,  name: "Jude Novak", shortName: "Jude", slot: "D", tier: "average", hair: "dirty blonde" },
+        { number: 30, name: "Trey Whitaker", shortName: "Trey", slot: "G", tier: "average", hair: "brown" },
+      ],
     },
   },
   {
@@ -297,6 +324,14 @@ export const RINKS = [
         sockBand: "#f1c531",
       },
       rosterNames: ["Grant", "Miles", "Logan", "Tanner", "Chase", "Brett"],
+      roster: [
+        { number: 14, name: "Asher Carrillo", shortName: "Asher", slot: "F", tier: "small", hair: "black" },
+        { number: 23, name: "Grant Holloway", shortName: "Grant", slot: "F", tier: "large", hair: "brown" },
+        { number: 11, name: "Miles Donovan", shortName: "Miles", slot: "F", tier: "average", hair: "dirty blonde" },
+        { number: 77, name: "Tanner Westbrook", shortName: "Tanner", slot: "D", tier: "big", hair: "reddish-brown" },
+        { number: 5,  name: "Chase Lindholm", shortName: "Chase", slot: "D", tier: "average", hair: "blonde" },
+        { number: 33, name: "Brett Caldwell", shortName: "Brett", slot: "G", tier: "average", hair: "brown" },
+      ],
     },
   },
   {
@@ -338,6 +373,14 @@ export const RINKS = [
         sockBand: "#7abdea",
       },
       rosterNames: ["Drew", "Caden", "Colton", "Reid", "Bryce", "Sam"],
+      roster: [
+        { number: 46, name: "Daniel Radford", shortName: "Daniel", slot: "F", tier: "small", hair: "blonde" },
+        { number: 17, name: "Drew Strickland", shortName: "Drew", slot: "F", tier: "average", hair: "brown" },
+        { number: 27, name: "Caden Halvorsen", shortName: "Caden", slot: "F", tier: "large", hair: "dirty blonde" },
+        { number: 62, name: "Colton Dempsey", shortName: "Colton", slot: "D", tier: "big", hair: "brownish-black" },
+        { number: 8,  name: "Reid Carmichael", shortName: "Reid", slot: "D", tier: "average", hair: "red" },
+        { number: 35, name: "Samir Patel", shortName: "Samir", slot: "G", tier: "average", hair: "black" },
+      ],
     },
   },
   {
@@ -378,6 +421,14 @@ export const RINKS = [
         sockBand: "#f8c72d",
       },
       rosterNames: ["Ryder", "Jaxon", "Blake", "Caleb", "Nolan", "Toby"],
+      roster: [
+        { number: 15, name: "Ryder MacLeod", shortName: "Ryder", slot: "F", tier: "average", hair: "reddish-brown" },
+        { number: 29, name: "Jaxon Alvarez", shortName: "Jaxon", slot: "F", tier: "inbetween", hair: "black" },
+        { number: 10, name: "Blake Zimmerman", shortName: "Blake", slot: "F", tier: "small", hair: "blonde" },
+        { number: 52, name: "Caleb O'Donnell", shortName: "Caleb", slot: "D", tier: "big", hair: "brown" },
+        { number: 6,  name: "Nolan Takahashi", shortName: "Nolan", slot: "D", tier: "large", hair: "black" },
+        { number: 1,  name: "Toby Garrison", shortName: "Toby", slot: "G", tier: "average", hair: "dirty blonde" },
+      ],
     },
   },
   {
@@ -418,6 +469,14 @@ export const RINKS = [
         sockBand: "#f2c12e",
       },
       rosterNames: ["Finn", "Dante", "Theo", "Milo", "Kieran", "Seth"],
+      roster: [
+        { number: 18, name: "Finn O'Sullivan", shortName: "Finn", slot: "F", tier: "small", hair: "red" },
+        { number: 24, name: "Dante Romano", shortName: "Dante", slot: "F", tier: "average", hair: "brownish-black" },
+        { number: 13, name: "Theo Bergstrom", shortName: "Theo", slot: "F", tier: "large", hair: "blonde" },
+        { number: 41, name: "Milo Krawczyk", shortName: "Milo", slot: "D", tier: "big", hair: "brown" },
+        { number: 2,  name: "Kieran Walsh", shortName: "Kieran", slot: "D", tier: "average", hair: "reddish-brown" },
+        { number: 32, name: "Seth Halstead", shortName: "Seth", slot: "G", tier: "average", hair: "brown" },
+      ],
     },
   },
   {
@@ -459,6 +518,14 @@ export const RINKS = [
         sockBand: "#ffc940",
       },
       rosterNames: ["Knox", "Zeke", "Brogan", "Maddox", "Trent", "Nash"],
+      roster: [
+        { number: 26, name: "Hawkins Ackereizen", shortName: "Hawkins", slot: "F", tier: "average", hair: "brown", helmet: "#d42027", pants: "#d42027" },
+        { number: 91, name: "Knox Abernathy", shortName: "Knox", slot: "F", tier: "large", hair: "brownish-black" },
+        { number: 19, name: "Zeke Castellano", shortName: "Zeke", slot: "F", tier: "small", hair: "black" },
+        { number: 74, name: "Brogan McIntyre", shortName: "Brogan", slot: "D", tier: "big", hair: "reddish-brown" },
+        { number: 3,  name: "Maddox Fleming", shortName: "Maddox", slot: "D", tier: "average", hair: "dirty blonde" },
+        { number: 39, name: "Nash Underwood", shortName: "Nash", slot: "G", tier: "average", hair: "brown" },
+      ],
     },
   },
   {
@@ -500,6 +567,14 @@ export const RINKS = [
         sockBand: "#f5b73e",
       },
       rosterNames: ["Beckett", "Jace", "Sawyer", "Ronan", "Declan", "Bodie"],
+      roster: [
+        { number: 22, name: "Beckett Hargrove", shortName: "Beckett", slot: "F", tier: "average", hair: "dirty blonde" },
+        { number: 11, name: "Jace Villanueva", shortName: "Jace", slot: "F", tier: "inbetween", hair: "black" },
+        { number: 9,  name: "Sawyer Lindqvist", shortName: "Sawyer", slot: "F", tier: "small", hair: "blonde" },
+        { number: 58, name: "Ronan Gallagher", shortName: "Ronan", slot: "D", tier: "big", hair: "red" },
+        { number: 16, name: "Declan Murphy", shortName: "Declan", slot: "D", tier: "large", hair: "brown" },
+        { number: 29, name: "Bodie Prescott", shortName: "Bodie", slot: "G", tier: "average", hair: "brownish-black" },
+      ],
     },
   },
   {
@@ -541,6 +616,14 @@ export const RINKS = [
         sockBand: "#e5b73b",
       },
       rosterNames: ["Camden", "Grayson", "Weston", "Preston", "Easton", "Hayes"],
+      roster: [
+        { number: 99, name: "Preston Sterling", shortName: "Preston", slot: "F", tier: "large", hair: "blonde" },
+        { number: 20, name: "Camden Brooks", shortName: "Camden", slot: "F", tier: "average", hair: "brown" },
+        { number: 17, name: "Rory Castellanos", shortName: "Rory", slot: "F", tier: "small", hair: "black" },
+        { number: 48, name: "Gavin Beaumont", shortName: "Gavin", slot: "D", tier: "big", hair: "brownish-black" },
+        { number: 12, name: "Wesley Vance", shortName: "Wesley", slot: "D", tier: "average", hair: "dirty blonde" },
+        { number: 34, name: "Julian Mercer", shortName: "Julian", slot: "G", tier: "average", hair: "brown" },
+      ],
     },
   },
 ];

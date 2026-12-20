@@ -124,7 +124,14 @@ html, body, #app {
 .rink-name { font-weight: 900; font-size: 15px; margin-bottom: 3px; }
 .rink-opp { font-size: 12px; font-weight: 800; color: #facc15; margin-bottom: 5px; }
 .rink-desc { font-size: 12px; color: #94a3b8; line-height: 1.3; }
-.action-bar { margin-top: 8px; }
+.action-bar {
+  margin-top: 8px;
+  position: sticky;
+  bottom: 0;
+  padding: 10px 0 calc(6px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, rgba(16, 20, 28, 0.96) 72%, rgba(16, 20, 28, 0));
+  z-index: 4;
+}
 
 /* Season Tables */
 .standings-table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -210,7 +217,7 @@ html, body, #app {
   background: rgba(255,255,255,0.10); color: #fff; font-size: 15px; cursor: pointer;
 }
 .hud-stamina-wrap { display: inline-block; width: 64px; height: 6px; background: #1e293b; border-radius: 99px; overflow: hidden; vertical-align: middle; margin-left: 6px; }
-.hud-stamina-fill { height: 100%; background: #22c55e; width: 100%; transition: width 0.08s linear; }
+.hud-stamina-fill { display: block; height: 100%; background: #22c55e; width: 100%; transition: width 0.08s linear; }
 
 /* Banner */
 .game-banner {
@@ -400,4 +407,94 @@ html, body, #app {
   border-radius: 8px;
   color: #cbd5e1;
   font-size: 12.5px;
+}
+
+/* NCHL Save Slots & Unlimited Seasons */
+.slots-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+@media (max-width: 520px) {
+  .slots-grid { grid-template-columns: 1fr; }
+}
+.slot-card {
+  text-align: left;
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1.5px solid rgba(148, 163, 184, 0.22);
+  color: #e2e8f0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.slot-card:hover { border-color: rgba(250, 204, 21, 0.5); }
+.slot-card.active {
+  border-color: #d42027;
+  background: linear-gradient(135deg, rgba(212, 32, 39, 0.22), rgba(15, 23, 42, 0.92));
+  box-shadow: 0 0 0 1px rgba(212, 32, 39, 0.45);
+}
+.slot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.slot-name { font-size: 13px; font-weight: 900; color: #fff; }
+.slot-badge {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+}
+.slot-card.active .slot-badge { background: #d42027; color: #fff; }
+.slot-meta { font-size: 11.5px; color: #cbd5e1; font-weight: 700; }
+.slot-titles { font-size: 11px; color: #facc15; font-weight: 800; }
+.career-bar {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.banner-list-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.banner-chip {
+  background: rgba(15, 23, 42, 0.92);
+  border: 1.5px solid #d42027;
+  color: #facc15;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+}
+.champ-photo-frame img {
+  max-height: 240px;
+  object-fit: cover;
+}
+
+/* Compact mobile touch controls so SWITCH & HIT/POKE stay clear of the bottom net & Hogs goalie */
+@media (max-width: 640px) {
+  .stick-zone { left: 8px; bottom: 10px; width: 116px; height: 116px; }
+  .stick-base { width: 100px; height: 100px; }
+  .stick-knob { width: 42px; height: 42px; }
+  .buttons-zone { right: 8px; bottom: 10px; width: 148px; height: 138px; }
+  .ctrl-shoot { width: 70px; height: 70px; right: 2px; bottom: 2px; font-size: 12px; }
+  .ctrl-pass { width: 50px; height: 50px; left: 10px; bottom: 10px; font-size: 10px; }
+  .ctrl-hit { width: 50px; height: 50px; right: 12px; top: 2px; font-size: 9px; }
+  .ctrl-switch { width: 46px; height: 46px; left: 16px; top: 10px; font-size: 9px; }
 }

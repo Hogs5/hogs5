@@ -1,5 +1,38 @@
 import { getSkaterSheet, getGoalieFrames } from "./sprites.js";
 
+// Optional transparent center-ice crests (assets/logos/<teamId>.png)
+// Loaded via assets/logos/manifest.json so missing crests never trigger 404 network errors.
+const LOGO_FILE_ALIAS = { bears: "goldenbears" };
+const centerLogoCache = new Map();
+let centerLogoManifestLoaded = false;
+
+export function registerCenterLogo(teamId, url) {
+  const key = LOGO_FILE_ALIAS[teamId] || teamId;
+  const img = new Image();
+  img.onload = () => centerLogoCache.set(key, img);
+  img.src = url;
+}
+
+function preloadCenterLogos() {
+  if (centerLogoManifestLoaded || typeof fetch !== "function") return;
+  centerLogoManifestLoaded = true;
+  fetch("assets/logos/manifest.json")
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data) => {
+      if (!data || !Array.isArray(data.available)) return;
+      for (const teamId of data.available) {
+        if (typeof teamId !== "string" || !teamId) continue;
+        const key = LOGO_FILE_ALIAS[teamId] || teamId;
+        registerCenterLogo(key, `assets/logos/${key}.png`);
+      }
+    })
+    .catch(() => {
+      // Fallback stylized center-ice emblem stays active
+    });
+}
+preloadCenterLogos();
+
+
 // Hogs Five — Vertical (North-South) NHL '95 Zoomed Canvas 2D Renderer
 // Hogs defend the BOTTOM (south) net and attack UP toward the TOP (north) net!
 
@@ -42,6 +75,7 @@ const ARENA_PAD = 196;
 function getArenaBackdrop(sim) {
   const r = sim.rink;
   const bannerCount = sim.banners ? sim.banners.length : 0;
+  const bannerKey = sim.banners ? sim.banners.map((b) => b.season ?? b.seasonNumber ?? "").join(",") : "";
   const key = [
     r.id,
     sim.iceW,
@@ -49,6 +83,7 @@ function getArenaBackdrop(sim) {
     sim.hogsKit.jersey,
     sim.oppKit.jersey,
     bannerCount,
+    bannerKey,
   ].join("|");
 
   if (arenaBackdropCache.has(key)) {
@@ -1456,10 +1491,27 @@ function drawIceSheet(ctx, sim) {
   ctx.lineWidth = 3;
   ctx.stroke();
 
-  ctx.fillStyle = r.isRedRink ? "rgba(185, 28, 28, 0.42)" : "rgba(20, 22, 27, 0.36)";
-  ctx.font = "900 18px sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(sim.rink.isHogsHome ? "HOGS" : sim.rink.opponent.shortName, sim.centerX, sim.centerY + 6);
+  const centerTeamId = sim.rink.isHogsHome ? "hogs" : sim.rink.opponent.id;
+  const centerLogoKey = LOGO_FILE_ALIAS[centerTeamId] || centerTeamId;
+  const centerLogoImg = centerLogoCache.get(centerLogoKey);
+  if (centerLogoImg && centerLogoImg.complete && centerLogoImg.naturalWidth > 0) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(sim.centerX, sim.centerY, 63, 0, Math.PI * 2);
+    ctx.clip();
+    const maxDim = 108;
+    const aspect = centerLogoImg.naturalWidth / centerLogoImg.naturalHeight;
+    const dw = aspect >= 1 ? maxDim : maxDim * aspect;
+    const dh = aspect >= 1 ? maxDim / aspect : maxDim;
+    ctx.globalAlpha = 0.36;
+    ctx.drawImage(centerLogoImg, sim.centerX - dw * 0.5, sim.centerY - dh * 0.5, dw, dh);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = r.isRedRink ? "rgba(185, 28, 28, 0.42)" : "rgba(20, 22, 27, 0.36)";
+    ctx.font = "900 18px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(sim.rink.isHogsHome ? "HOGS" : sim.rink.opponent.shortName, sim.centerX, sim.centerY + 6);
+  }
 
   if (r.isOlympic) {
     ctx.fillStyle = "rgba(109, 42, 142, 0.32)";
@@ -1590,23 +1642,90 @@ function drawIceSheet(ctx, sim) {
 }
 
 function drawChampionshipBanners(ctx, sim) {
-  const startX = sim.rinkLeft + 36;
-  const y = sim.rinkTop - 98;
-  sim.banners.slice(-4).forEach((b, i) => {
-    const bx = startX + i * 82;
-    ctx.fillStyle = "#14161b";
-    ctx.fillRect(bx, y, 70, 44);
-    ctx.strokeStyle = "#d42027";
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(bx, y, 70, 44);
-    ctx.fillStyle = "#facc15";
-    ctx.font = "bold 9px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("CHAMPS", bx + 35, y + 17);
-    ctx.fillStyle = "#f8fafc";
-    ctx.font = "bold 8px sans-serif";
-    ctx.fillText("S" + b.seasonNumber + " " + (b.year || ""), bx + 35, y + 32);
+  const banners = sim.banners || [];
+  if (banners.length === 0) return;
+
+  const availW = Math.max(260, sim.iceW - 72);
+  const maxPerRow = banners.length <= 8 ? banners.length : Math.min(10, Math.ceil(banners.length / 2));
+  const gap = banners.length > 8 ? 6 : 10;
+  const bw = Math.max(40, Math.min(64, Math.floor((availW - gap * (maxPerRow - 1)) / maxPerRow)));
+  const bh = banners.length > 8 ? 42 : 48;
+  const pointH = 9;
+  const rows = [];
+  for (let i = 0; i < banners.length; i += maxPerRow) {
+    rows.push(banners.slice(i, i + maxPerRow));
+  }
+
+  const baseTopY = rows.length > 1 ? sim.rinkTop - 134 : sim.rinkTop - 110;
+  ctx.save();
+  rows.forEach((row, rIdx) => {
+    const rowW = row.length * bw + (row.length - 1) * gap;
+    const startX = sim.centerX - rowW * 0.5;
+    const ry = baseTopY + rIdx * (bh + pointH + 8);
+
+    // Steel rafters cable / mounting beam
+    ctx.strokeStyle = "#94a3b8";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(startX - 10, ry - 3);
+    ctx.lineTo(startX + rowW + 10, ry - 3);
+    ctx.stroke();
+
+    row.forEach((b, cIdx) => {
+      const bx = startX + cIdx * (bw + gap);
+      const seasonNum = b.season ?? b.seasonNumber ?? (rIdx * maxPerRow + cIdx + 1);
+
+      // Hanging grommets
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(bx + 5, ry - 4, 3, 5);
+      ctx.fillRect(bx + bw - 8, ry - 4, 3, 5);
+
+      // Pointed Hogs championship pennant (navy body + red top header + white/gold border)
+      ctx.beginPath();
+      ctx.moveTo(bx, ry);
+      ctx.lineTo(bx + bw, ry);
+      ctx.lineTo(bx + bw, ry + bh);
+      ctx.lineTo(bx + bw * 0.5, ry + bh + pointH);
+      ctx.lineTo(bx, ry + bh);
+      ctx.closePath();
+      ctx.fillStyle = "#0f172a";
+      ctx.fill();
+
+      // Crimson top band
+      ctx.fillStyle = "#d42027";
+      ctx.fillRect(bx + 1.5, ry + 1.5, bw - 3, 14);
+
+      // Crisp white outer pennant trim
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // Inner red/gold accent stripe
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(bx + 3, ry + 16);
+      ctx.lineTo(bx + bw - 3, ry + 16);
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const sFont = bw < 48 ? 8.5 : 10;
+      const nFont = bw < 48 ? 8 : 9.5;
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `900 ${sFont}px sans-serif`;
+      ctx.fillText(`S${seasonNum}`, bx + bw * 0.5, ry + 8.5);
+
+      ctx.fillStyle = "#facc15";
+      ctx.font = `900 ${nFont}px sans-serif`;
+      ctx.fillText("NCHL", bx + bw * 0.5, ry + 27);
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = `bold ${bw < 48 ? 6.5 : 7.5}px sans-serif`;
+      ctx.fillText("CHAMPS", bx + bw * 0.5, ry + 39);
+    });
   });
+  ctx.restore();
 }
 
 // Vertical hockey nets: "top" opens DOWN toward center ice; "bottom" opens UP toward center ice
@@ -1718,16 +1837,20 @@ export function drawSkater(ctx, sim, s) {
   ctx.ellipse(0, footY - 1, r * 1.04, r * 0.40, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  const pantsColor = isHogs ? (s.pants === "red" ? "#d42027" : "#14161b") : kit.pants;
-  const helmetColor = isHogs ? (s.helmet || "#181a20") : kit.helmet;
+  const pantsColor = isHogs
+    ? (s.pants === "red" ? "#d42027" : "#14161b")
+    : (s.pants === "red" ? "#d42027" : (s.pants || kit.pants));
+  const helmetColor = isHogs ? (s.helmet || "#181a20") : (s.helmet || kit.helmet);
   const spriteOpts = {
     jersey: kit.jersey,
     shoulder: kit.shoulder,
     trim: kit.trim,
     pants: pantsColor,
     helmet: helmetColor,
-    ponytail: isHogs ? (s.ponytail || null) : null,
-    shield: isHogs ? (s.shield || "cage") : "cage",
+    hair: s.hair || "brown",
+    ponytail: s.ponytail || null,
+    shield: s.shield || "cage",
+    customMask: s.customMask || null,
   };
 
   let frameCanvas = null;

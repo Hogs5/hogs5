@@ -1,18 +1,22 @@
 // Hogs Five — LocalStorage Persistence
-// Lineup, 10-Team Season + Semifinal/Final Playoffs Bracket, Championship Banners + Team Photo,
+// Lineup, 3 Separate NCHL Season Save Slots with Unlimited Sequential Seasons,
+// Top-4 Playoffs Bracket, Per-Slot Championship Banners + Team Photo,
 // Mid-Game Save & Resume, and Skills Records.
 
 import { DEFAULT_LINEUP, HOGS_CLUB, RINKS, RINK_BY_ID } from "./data.js";
 
 const KEYS = {
   lineup: "hogs5_lineup_v1",
-  season: "hogs5_season_v2",
-  banners: "hogs5_banners_v1",
+  seasonLegacy: "hogs5_season_v2",
+  seasonSlots: "hogs5_season_slots_v3",
+  bannersLegacy: "hogs5_banners_v1",
   skills: "hogs5_skills_v1",
   settings: "hogs5_settings_v1",
   activeGame: "hogs5_saved_game_v2",
   teamPhoto: "hogs5_team_photo_v1",
 };
+
+export const SLOT_IDS = [1, 2, 3];
 
 function readJSON(key, fallback) {
   try {
@@ -96,20 +100,16 @@ export function clearActiveGame() {
   }
 }
 
-// =========================================================================
-// CHAMPIONSHIP BANNERS & TEAM PHOTO
-// =========================================================================
-export function loadBanners() {
-  return readJSON(KEYS.banners, []);
+export function clearActiveGameForSlot(slotId) {
+  const snap = loadActiveGame();
+  if (snap && snap.mode === "season" && (snap.slotId == null || Number(snap.slotId) === Number(slotId))) {
+    clearActiveGame();
+  }
 }
 
-export function addBanner(banner) {
-  const list = loadBanners();
-  list.push(banner);
-  writeJSON(KEYS.banners, list);
-  return list;
-}
-
+// =========================================================================
+// TEAM PHOTO (CUSTOM UPLOAD OVERRIDE FOR CHAMPIONSHIP SCREEN)
+// =========================================================================
 export function loadTeamPhoto() {
   try {
     return localStorage.getItem(KEYS.teamPhoto) || null;
@@ -169,7 +169,7 @@ export function recordZamboniTime(timeMs) {
 }
 
 // =========================================================================
-// 10-TEAM SEASON & TOP-4 PLAYOFFS BRACKET (SEMIFINALS + CHAMPIONSHIP FINAL)
+// NCHL 10-TEAM UNLIMITED SEASONS + 3 SEPARATE SEASON SAVE SLOTS
 // Points: Win = 2 pts, OTL/SOL = 1 pt, Loss = 0 pts
 // =========================================================================
 function getAllLeagueClubs() {
@@ -199,7 +199,7 @@ export function createFreshSeason(seasonNumber = 1) {
       gp: 0, w: 0, l: 0, otl: 0, pts: 0, gf: 0, ga: 0,
     };
   }
-  // 9-game regular season: 1 game at each of the 9 venues against its bound opponent (all 10 teams!)
+  // 9-game NCHL regular season: 1 game at each of the 9 venues against its bound opponent (all 10 teams!)
   const schedule = RINKS.map((r, idx) => ({
     gameIndex: idx,
     rinkId: r.id,
@@ -222,32 +222,221 @@ export function createFreshSeason(seasonNumber = 1) {
   };
 }
 
-export function loadSeason() {
-  const saved = readJSON(KEYS.season, null);
+function isValidSeason(s) {
   const expectedTeams = RINKS.length + 1; // 10
-  if (
-    !saved ||
-    !saved.schedule ||
-    !saved.standings ||
-    Object.keys(saved.standings).length !== expectedTeams
-  ) {
-    const fresh = createFreshSeason(1);
-    saveSeason(fresh);
-    return fresh;
+  return !!(
+    s &&
+    Array.isArray(s.schedule) &&
+    s.schedule.length === RINKS.length &&
+    s.standings &&
+    Object.keys(s.standings).length === expectedTeams
+  );
+}
+
+function normalizeBanner(b, fallbackSeason = 1) {
+  const season = Number(b.season ?? b.seasonNumber ?? fallbackSeason) || fallbackSeason;
+  return {
+    season,
+    seasonNumber: season,
+    title: "NCHL CHAMPIONS",
+    record: b.record || "",
+    opponent: b.opponent || "",
+    year: b.year || new Date().getFullYear(),
+  };
+}
+
+function createEmptySlot(slotId) {
+  return {
+    slotId,
+    name: `Slot ${slotId}`,
+    started: false,
+    seasonNumber: 1,
+    careerWins: 0,
+    careerLosses: 0,
+    careerTies: 0,
+    titlesWon: 0,
+    championshipBanners: [],
+    season: createFreshSeason(1),
+  };
+}
+
+function normalizeSlot(raw, slotId) {
+  if (!raw || typeof raw !== "object") return createEmptySlot(slotId);
+  const season = isValidSeason(raw.season) ? raw.season : createFreshSeason(raw.seasonNumber || 1);
+  const banners = Array.isArray(raw.championshipBanners)
+    ? raw.championshipBanners.map((b, idx) => normalizeBanner(b, idx + 1))
+    : [];
+  const seasonNumber = Number(raw.seasonNumber || season.seasonNumber || 1);
+  season.seasonNumber = seasonNumber;
+  return {
+    slotId,
+    name: typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : `Slot ${slotId}`,
+    started: !!raw.started || season.schedule.some((g) => g.played) || seasonNumber > 1 || banners.length > 0,
+    seasonNumber,
+    careerWins: Number(raw.careerWins || 0),
+    careerLosses: Number(raw.careerLosses || 0),
+    careerTies: Number(raw.careerTies || 0),
+    titlesWon: Math.max(Number(raw.titlesWon || 0), banners.length),
+    championshipBanners: banners,
+    season,
+  };
+}
+
+export function loadSeasonSlots() {
+  let store = readJSON(KEYS.seasonSlots, null);
+  if (!store || typeof store !== "object" || !store.slots) {
+    // One-time migration from legacy single-season keys into Slot 1
+    const slots = {
+      1: createEmptySlot(1),
+      2: createEmptySlot(2),
+      3: createEmptySlot(3),
+    };
+    const legacySeason = readJSON(KEYS.seasonLegacy, null);
+    const legacyBanners = readJSON(KEYS.bannersLegacy, []);
+    if (isValidSeason(legacySeason) || (Array.isArray(legacyBanners) && legacyBanners.length > 0)) {
+      const s1 = slots[1];
+      if (isValidSeason(legacySeason)) {
+        s1.season = legacySeason;
+        s1.seasonNumber = Number(legacySeason.seasonNumber || 1);
+        const h = legacySeason.standings?.hogs;
+        if (h) {
+          s1.careerWins = Number(h.w || 0);
+          s1.careerLosses = Number(h.l || 0);
+          s1.careerTies = Number(h.otl || 0);
+        }
+        s1.started = legacySeason.schedule.some((g) => g.played) || s1.seasonNumber > 1;
+      }
+      if (Array.isArray(legacyBanners) && legacyBanners.length > 0) {
+        s1.championshipBanners = legacyBanners.map((b, i) => normalizeBanner(b, i + 1));
+        s1.titlesWon = s1.championshipBanners.length;
+        s1.started = true;
+      }
+    }
+    store = { activeSlotId: 1, slots };
+    writeJSON(KEYS.seasonSlots, store);
+    return store;
   }
-  return saved;
+
+  const activeSlotId = SLOT_IDS.includes(Number(store.activeSlotId)) ? Number(store.activeSlotId) : 1;
+  const normalized = {
+    activeSlotId,
+    slots: {
+      1: normalizeSlot(store.slots[1] || store.slots["1"], 1),
+      2: normalizeSlot(store.slots[2] || store.slots["2"], 2),
+      3: normalizeSlot(store.slots[3] || store.slots["3"], 3),
+    },
+  };
+  return normalized;
 }
 
-export function saveSeason(season) {
-  writeJSON(KEYS.season, season);
+function saveSeasonSlots(store) {
+  writeJSON(KEYS.seasonSlots, store);
 }
 
+export function getActiveSlotId() {
+  return loadSeasonSlots().activeSlotId;
+}
+
+export function setActiveSlotId(slotId) {
+  const id = SLOT_IDS.includes(Number(slotId)) ? Number(slotId) : 1;
+  const store = loadSeasonSlots();
+  store.activeSlotId = id;
+  saveSeasonSlots(store);
+  return store.slots[id];
+}
+
+export function loadActiveSlot() {
+  const store = loadSeasonSlots();
+  return store.slots[store.activeSlotId];
+}
+
+export function getSlotSummaries() {
+  const store = loadSeasonSlots();
+  return SLOT_IDS.map((id) => {
+    const slot = store.slots[id];
+    const h = slot.season.standings?.hogs || { w: 0, l: 0, otl: 0, gp: 0 };
+    const gamesPlayed = slot.season.schedule.filter((g) => g.played).length;
+    return {
+      slotId: id,
+      name: slot.name,
+      isActive: store.activeSlotId === id,
+      started: slot.started,
+      seasonNumber: slot.seasonNumber,
+      phase: slot.season.phase,
+      gamesPlayed,
+      totalGames: slot.season.schedule.length,
+      record: { w: h.w, l: h.l, otl: h.otl },
+      careerWins: slot.careerWins,
+      careerLosses: slot.careerLosses,
+      careerTies: slot.careerTies,
+      titlesWon: slot.titlesWon,
+      bannerCount: slot.championshipBanners.length,
+    };
+  });
+}
+
+export function loadBanners(slotId = null) {
+  const store = loadSeasonSlots();
+  const id = SLOT_IDS.includes(Number(slotId)) ? Number(slotId) : store.activeSlotId;
+  return store.slots[id].championshipBanners || [];
+}
+
+export function addBanner(banner, slotId = null) {
+  const store = loadSeasonSlots();
+  const id = SLOT_IDS.includes(Number(slotId)) ? Number(slotId) : store.activeSlotId;
+  const slot = store.slots[id];
+  const norm = normalizeBanner(banner, slot.seasonNumber);
+  if (!slot.championshipBanners.some((b) => Number(b.season) === Number(norm.season))) {
+    slot.championshipBanners.push(norm);
+    slot.titlesWon = slot.championshipBanners.length;
+    slot.started = true;
+    saveSeasonSlots(store);
+  }
+  return slot.championshipBanners;
+}
+
+export function loadSeason(slotId = null) {
+  const store = loadSeasonSlots();
+  const id = SLOT_IDS.includes(Number(slotId)) ? Number(slotId) : store.activeSlotId;
+  return store.slots[id].season;
+}
+
+export function saveSeason(season, slotId = null) {
+  const store = loadSeasonSlots();
+  const id = SLOT_IDS.includes(Number(slotId)) ? Number(slotId) : store.activeSlotId;
+  const slot = store.slots[id];
+  slot.season = season;
+  slot.seasonNumber = Number(season.seasonNumber || slot.seasonNumber || 1);
+  saveSeasonSlots(store);
+}
+
+// Advance to Season N+1 within the active (or specified) save slot, preserving banners & career totals!
+export function startNextSeason(slotId = null) {
+  const store = loadSeasonSlots();
+  const id = SLOT_IDS.includes(Number(slotId)) ? Number(slotId) : store.activeSlotId;
+  const slot = store.slots[id];
+  const nextNum = Number(slot.seasonNumber || slot.season?.seasonNumber || 1) + 1;
+  slot.seasonNumber = nextNum;
+  slot.started = true;
+  slot.season = createFreshSeason(nextNum);
+  saveSeasonSlots(store);
+  clearActiveGameForSlot(id);
+  return { slot, season: slot.season };
+}
+
+// Completely wipe & reset a single save slot back to a fresh Season 1 career
+export function resetSeasonSlot(slotId = null) {
+  const store = loadSeasonSlots();
+  const id = SLOT_IDS.includes(Number(slotId)) ? Number(slotId) : store.activeSlotId;
+  store.slots[id] = createEmptySlot(id);
+  saveSeasonSlots(store);
+  clearActiveGameForSlot(id);
+  return { slot: store.slots[id], season: store.slots[id].season };
+}
+
+// Backwards-compatible alias that starts Season N+1 in the active slot
 export function resetSeason() {
-  const prev = readJSON(KEYS.season, null);
-  const nextNum = (prev?.seasonNumber || 0) + 1;
-  const fresh = createFreshSeason(nextNum);
-  saveSeason(fresh);
-  return fresh;
+  return startNextSeason().season;
 }
 
 // Tiebreaker order: Points -> Head-to-Head -> Goal Diff -> Goals For -> Club ID
@@ -298,7 +487,6 @@ function simAiRound(season, excludedIds = []) {
   const oppIds = Object.keys(season.standings).filter(
     (id) => id !== "hogs" && !excludedIds.includes(id)
   );
-  // Shuffle & pair opponents for realistic full-league standings
   for (let i = oppIds.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [oppIds[i], oppIds[j]] = [oppIds[j], oppIds[i]];
@@ -353,7 +541,7 @@ function buildPlayoffMatch(id, round, teamA, teamB, standings) {
   };
 }
 
-function startPlayoffs(season) {
+function startPlayoffs(season, slot) {
   const ranked = sortStandings(season.standings, season.headToHead);
   const top4 = ranked.slice(0, 4).map((t) => t.id);
 
@@ -369,22 +557,19 @@ function startPlayoffs(season) {
     championId: null,
   };
 
-  // Auto-sim any semifinal that doesn't involve Hogs
   for (const sm of season.playoffs.semis) {
     if (!sm.involvesHogs) simOneAiPlayoffGame(sm);
   }
 
-  // If Hogs didn't make the Top 4, sim the Final immediately and conclude season
   if (!top4.includes("hogs")) {
-    advancePlayoffBracket(season);
+    advancePlayoffBracket(season, slot);
   }
 }
 
-function advancePlayoffBracket(season) {
+function advancePlayoffBracket(season, slot) {
   const po = season.playoffs;
   if (!po) return;
 
-  // Check if both semis are done and Final hasn't been created yet
   if (po.semis.every((s) => s.played) && !po.final) {
     po.final = buildPlayoffMatch("final", "final", po.semis[0].winnerId, po.semis[1].winnerId, season.standings);
     if (!po.final.involvesHogs) {
@@ -392,17 +577,24 @@ function advancePlayoffBracket(season) {
     }
   }
 
-  // Check if Final is complete
   if (po.final && po.final.played) {
     po.championId = po.final.winnerId;
     season.phase = "complete";
-    if (po.championId === "hogs") {
-      addBanner({
-        seasonNumber: season.seasonNumber,
-        title: `SEASON ${season.seasonNumber} CHAMPIONS`,
+    if (po.championId === "hogs" && slot) {
+      const oppId = po.final.teamA === "hogs" ? po.final.teamB : po.final.teamA;
+      const oppName = season.standings[oppId]?.name || oppId;
+      const h = season.standings.hogs;
+      const banner = normalizeBanner({
+        season: season.seasonNumber,
+        title: "NCHL CHAMPIONS",
+        record: `${h.w}-${h.l}-${h.otl}`,
+        opponent: oppName,
         year: new Date().getFullYear(),
-        record: `${season.standings.hogs.w}-${season.standings.hogs.l}-${season.standings.hogs.otl}`,
-      });
+      }, season.seasonNumber);
+      if (!slot.championshipBanners.some((b) => Number(b.season) === Number(banner.season))) {
+        slot.championshipBanners.push(banner);
+        slot.titlesWon = slot.championshipBanners.length;
+      }
     }
   }
 }
@@ -416,7 +608,14 @@ export function getNextPlayoffMatchForHogs(season) {
   return null;
 }
 
-export function recordSeasonGameResult(season, gameIndex, hogsScore, oppScore, wentOT, wentSO) {
+export function recordSeasonGameResult(season, gameIndex, hogsScore, oppScore, wentOT, wentSO, slotId = null) {
+  const store = loadSeasonSlots();
+  const id = SLOT_IDS.includes(Number(slotId)) ? Number(slotId) : store.activeSlotId;
+  const slot = store.slots[id];
+  // Operate on the passed season object and persist back into the slot
+  slot.season = season;
+  slot.started = true;
+
   if (season.phase === "regular") {
     const g = season.schedule[gameIndex];
     if (!g || g.played) return season;
@@ -426,13 +625,17 @@ export function recordSeasonGameResult(season, gameIndex, hogsScore, oppScore, w
     g.ot = !!wentOT;
     g.so = !!wentSO;
 
+    if (hogsScore > oppScore) slot.careerWins++;
+    else if (wentOT || wentSO) slot.careerTies++;
+    else slot.careerLosses++;
+
     applyMatchToTable(season.standings, season.headToHead, "hogs", g.opponentId, hogsScore, oppScore, wentOT || wentSO);
     simAiRound(season, [g.opponentId]);
 
     if (season.schedule.every((m) => m.played)) {
-      startPlayoffs(season);
+      startPlayoffs(season, slot);
     }
-    saveSeason(season);
+    saveSeasonSlots(store);
     return season;
   }
 
@@ -450,9 +653,11 @@ export function recordSeasonGameResult(season, gameIndex, hogsScore, oppScore, w
     match.ot = !!(wentOT || wentSO);
     match.winnerId = match.scoreA > match.scoreB ? match.teamA : match.teamB;
 
-    // If Hogs lost in the semifinal, sim the Final immediately
-    advancePlayoffBracket(season);
-    saveSeason(season);
+    if (hogsScore > oppScore) slot.careerWins++;
+    else slot.careerLosses++;
+
+    advancePlayoffBracket(season, slot);
+    saveSeasonSlots(store);
     return season;
   }
 

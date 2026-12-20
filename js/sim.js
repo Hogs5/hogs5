@@ -173,8 +173,11 @@ export class HogsSim {
     const gData = HOGS_BY_ID[goalieId] || HOGS_BY_ID.logan75;
     this.skaters.push(this.makeSkater(gData, "hogs", "G", 0));
 
-    // Opponent 5 skaters + goalie
+    // Opponent 5 skaters + goalie (uses named team rosters including Easter egg players!)
     const oppNames = this.rink.opponent.rosterNames || ["A", "B", "C", "D", "E", "G"];
+    const oppRoster = Array.isArray(this.rink.opponent.roster) ? this.rink.opponent.roster : [];
+    const oppSkaterRoster = oppRoster.filter((p) => p.slot !== "G");
+    const oppGoalieRoster = oppRoster.find((p) => p.slot === "G") || null;
     const oppTiers = ["average", "large", "small", "big", "average"];
     const oppSlots = [
       { slot: "F", lane: -1, num: 11 },
@@ -184,18 +187,22 @@ export class HogsSim {
       { slot: "D", lane: 0.75, num: 44 },
     ];
     oppSlots.forEach((s, i) => {
-      const tier = oppTiers[i];
-      const tierCfg = SIZE_TIERS[tier];
+      const rp = oppSkaterRoster[i] || null;
+      const tier = rp?.tier || oppTiers[i];
+      const tierCfg = SIZE_TIERS[tier] || SIZE_TIERS.average;
       const oppPlayer = {
         id: `opp_${i}`,
-        number: s.num,
-        name: oppNames[i] || `#${s.num}`,
+        number: rp?.number ?? s.num,
+        name: rp?.name || oppNames[i] || `#${s.num}`,
+        shortName: rp?.shortName || rp?.name || oppNames[i] || `#${s.num}`,
         role: "skater",
         tier,
         build: tierCfg.build,
-        helmet: this.oppKit.helmet,
-        pants: this.oppKit.pants,
-        ponytail: null,
+        helmet: rp?.helmet || this.oppKit.helmet,
+        pants: rp?.pants || this.oppKit.pants,
+        hair: rp?.hair || "brown",
+        ponytail: rp?.ponytail || null,
+        shield: rp?.shield || null,
         traits: {
           skate: 0.96 * this.diff.aiSpeed,
           shotPower: 0.96 + this.diff.baseScale * 1.4,
@@ -206,19 +213,21 @@ export class HogsSim {
           intercept: 0.95 + this.diff.level * 0.08,
         },
       };
-      this.skaters.push(this.makeSkater(oppPlayer, "opp", s.slot, s.lane));
+      this.skaters.push(this.makeSkater(oppPlayer, "opp", rp?.slot || s.slot, s.lane));
     });
     this.skaters.push(
       this.makeSkater(
         {
           id: "opp_g",
-          number: 31,
-          name: oppNames[5] || "Goalie",
+          number: oppGoalieRoster?.number ?? 31,
+          name: oppGoalieRoster?.name || oppNames[5] || "Goalie",
+          shortName: oppGoalieRoster?.shortName || oppNames[5] || "Goalie",
           role: "goalie",
-          tier: "average",
+          tier: oppGoalieRoster?.tier || "average",
           build: 1.02,
-          helmet: this.oppKit.helmet,
-          pants: this.oppKit.pants,
+          helmet: oppGoalieRoster?.helmet || this.oppKit.helmet,
+          pants: oppGoalieRoster?.pants || this.oppKit.pants,
+          hair: oppGoalieRoster?.hair || "brown",
           ponytail: null,
           traits: { skate: 0.92, shotPower: 0.9, aim: 0.35, grit: 1.1, hitsToStrip: 3, intercept: 1.2 },
         },
@@ -246,8 +255,10 @@ export class HogsSim {
       mass: tierCfg.mass,
       helmet: rosterObj.helmet,
       pants: rosterObj.pants,
+      hair: rosterObj.hair || "brown",
       ponytail: rosterObj.ponytail,
       shield: rosterObj.shield || null,
+      customMask: rosterObj.customMask || null,
       traits: {
         skate: 1.05,
         shotPower: 1.05,
@@ -760,7 +771,7 @@ export class HogsSim {
       this.controlledId = currentOwner.id;
     }
 
-    const autoplayActive = this.elapsed - this.input.lastManualInputAt > 1.5;
+    const autoplayActive = this.elapsed - this.input.lastManualInputAt > 7.5;
 
     // Update all skaters
     for (const s of this.skaters) {
@@ -1259,14 +1270,34 @@ export class HogsSim {
       return;
     }
 
-    // Free puck movement
+    // Free puck movement (substepped at high speeds so fast shots never tunnel past netDepth or clip posts)
     const friction = Math.pow(p.hadouken ? 0.72 : 0.42, dt);
     p.vx *= friction;
     p.vy *= friction;
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
 
     const spd = hypot(p.vx, p.vy);
+    const steps = Math.min(4, Math.max(1, Math.ceil((spd * dt) / 10)));
+    const subDt = dt / steps;
+    let hitBoards = false;
+
+    for (let stepIdx = 0; stepIdx < steps; stepIdx++) {
+      p.prevX = p.x;
+      p.prevY = p.y;
+      p.x += p.vx * subDt;
+      p.y += p.vy * subDt;
+
+      // 1. Check FRONT-ONLY goals & net post/mesh bounces each substep!
+      if (this.checkFrontGoalAndNetBounce()) return;
+
+      // 2. Board collisions
+      if (this.constrainToRink(p, p.r, 0.78)) {
+        hitBoards = true;
+        p.isOneTimer = false;
+        p.hadouken = false;
+      }
+    }
+    if (hitBoards && spd > 150) sound.board();
+
     if (spd < 240) p.hadouken = false;
     if (spd > 280 || p.hadouken) {
       p.trail.push({ x: p.x, y: p.y, hadouken: p.hadouken, ttl: 0.24 });
@@ -1275,16 +1306,6 @@ export class HogsSim {
     for (let i = p.trail.length - 1; i >= 0; i--) {
       p.trail[i].ttl -= dt;
       if (p.trail[i].ttl <= 0) p.trail.splice(i, 1);
-    }
-
-    // 1. Check FRONT-ONLY goals first!
-    if (this.checkFrontGoalAndNetBounce()) return;
-
-    // 2. Board collisions
-    if (this.constrainToRink(p, p.r, 0.78)) {
-      if (spd > 150) sound.board();
-      p.isOneTimer = false;
-      p.hadouken = false;
     }
 
     // 3. Goalie saves / catches & skater pickups / pass interceptions / shot blocks
@@ -1358,9 +1379,14 @@ export class HogsSim {
     const rightX = this.centerX + this.netHalfW;
 
     // --- TOP NET (Hogs attack UP, mouth faces DOWN at y = topGoalY) ---
-    if (p.prevY >= this.topGoalY && p.y < this.topGoalY && p.x > leftX + p.r && p.x < rightX - p.r) {
-      this.onGoalScored("hogs");
-      return true;
+    if (p.prevY >= this.topGoalY && p.y < this.topGoalY) {
+      const denom = p.y - p.prevY;
+      const t = denom !== 0 ? (this.topGoalY - p.prevY) / denom : 1;
+      const crossX = p.prevX + (p.x - p.prevX) * t;
+      if (crossX > leftX + p.r && crossX < rightX - p.r) {
+        this.onGoalScored("hogs");
+        return true;
+      }
     }
     // Bounce off back (top), left, right, and posts of top net
     if (this.bounceOffNetBox(p, leftX, rightX, this.topGoalY - this.netDepth, this.topGoalY, "bottom")) {
@@ -1368,9 +1394,14 @@ export class HogsSim {
     }
 
     // --- BOTTOM NET (Opp attacks DOWN, mouth faces UP at y = botGoalY) ---
-    if (p.prevY <= this.botGoalY && p.y > this.botGoalY && p.x > leftX + p.r && p.x < rightX - p.r) {
-      this.onGoalScored("opp");
-      return true;
+    if (p.prevY <= this.botGoalY && p.y > this.botGoalY) {
+      const denom = p.y - p.prevY;
+      const t = denom !== 0 ? (this.botGoalY - p.prevY) / denom : 1;
+      const crossX = p.prevX + (p.x - p.prevX) * t;
+      if (crossX > leftX + p.r && crossX < rightX - p.r) {
+        this.onGoalScored("opp");
+        return true;
+      }
     }
     // Bounce off back (bottom), left, right, and posts of bottom net
     if (this.bounceOffNetBox(p, leftX, rightX, this.botGoalY, this.botGoalY + this.netDepth, "top")) {
@@ -1404,12 +1435,22 @@ export class HogsSim {
       }
     }
 
-    // Solid exterior box (back & sides) — never lets a puck enter from behind/sides!
+    // Open front mouth check: NEVER bounce pucks approaching the open mouth between the two goal posts!
+    if (p.x > minX + p.r && p.x < maxX - p.r) {
+      if (openSide === "bottom" && p.prevY >= maxY && p.y <= maxY + p.r) {
+        return false;
+      }
+      if (openSide === "top" && p.prevY <= minY && p.y >= minY - p.r) {
+        return false;
+      }
+    }
+
+    // Solid exterior walls ONLY (back wall + left/right side mesh — openSide is NEVER a solid wall!)
     if (p.x + p.r > minX && p.x - p.r < maxX && p.y + p.r > minY && p.y - p.r < maxY) {
       const dLeft = Math.abs(p.x - minX);
       const dRight = Math.abs(maxX - p.x);
-      const dTop = Math.abs(p.y - minY);
-      const dBot = Math.abs(maxY - p.y);
+      const dTop = openSide === "top" ? Infinity : Math.abs(p.y - minY);
+      const dBot = openSide === "bottom" ? Infinity : Math.abs(maxY - p.y);
       const m = Math.min(dLeft, dRight, dTop, dBot);
       if (m === dTop) { p.y = minY - p.r; p.vy = -Math.abs(p.vy) * 0.65; }
       else if (m === dBot) { p.y = maxY + p.r; p.vy = Math.abs(p.vy) * 0.65; }
@@ -1757,21 +1798,27 @@ export class HogsSim {
   serializeState(meta = {}) {
     if (this.mode !== "quick" && this.mode !== "season") return null;
     if (this.finished || this.phase === "over") return null;
+    // Do not snapshot mid-celebration after an OT sudden-death winner (game is already decided)
+    if (this.phase === "goal" && this.period >= 4) return null;
+    const savedPhase = this.phase === "goal" ? "faceoff" : this.phase;
     return {
       mode: this.mode,
       rinkId: this.rink.id,
       difficulty: this.difficultyKey,
       lineup: this.lineup,
       activeSeasonGameIndex: meta.activeSeasonGameIndex ?? null,
+      slotId: meta.slotId ?? null,
+      seasonNumber: meta.seasonNumber ?? null,
       period: this.period,
       clock: this.clock,
-      phase: this.phase === "goal" ? "faceoff" : this.phase,
-      phaseTimer: Math.min(1.0, this.phaseTimer || 0.6),
+      phase: savedPhase,
+      phaseTimer: Math.min(1.5, Math.max(0, this.phaseTimer || 0)),
       score: { ...this.score },
       shots: { ...this.shots },
       hits: { ...this.hits },
       wentOT: this.wentOT,
       wentSO: this.wentSO,
+      shootout: this.shootout ? { ...this.shootout } : null,
       lastScorerId: this.lastScorerId,
       goalLog: [...(this.goalLog || [])],
       controlledId: this.controlledId,
@@ -1783,6 +1830,7 @@ export class HogsSim {
         id: s.id, x: s.x, y: s.y, vx: s.vx, vy: s.vy,
         dirX: s.dirX, dirY: s.dirY, stamina: s.stamina,
         streakGoals: s.streakGoals, onFire: s.onFire,
+        activeInShootout: !!s.activeInShootout,
       })),
     };
   }
@@ -1791,16 +1839,29 @@ export class HogsSim {
     if (!snap) return;
     this.period = snap.period ?? 1;
     this.clock = snap.clock ?? this.periodLength;
-    this.phase = snap.phase === "play" ? "play" : "faceoff";
-    this.phaseTimer = snap.phase === "play" ? 0 : 0.7;
     this.score = snap.score ? { ...snap.score } : { hogs: 0, opp: 0 };
     this.shots = snap.shots ? { ...snap.shots } : { hogs: 0, opp: 0 };
     this.hits = snap.hits ? { ...snap.hits } : { hogs: 0, opp: 0 };
     this.wentOT = !!snap.wentOT;
     this.wentSO = !!snap.wentSO;
+    this.shootout = snap.shootout ? { ...snap.shootout } : null;
     this.lastScorerId = snap.lastScorerId || null;
     this.goalLog = Array.isArray(snap.goalLog) ? [...snap.goalLog] : [];
     if (snap.controlledId) this.controlledId = snap.controlledId;
+
+    if (snap.phase === "shootout" && this.shootout) {
+      this.phase = "shootout";
+      this.phaseTimer = snap.phaseTimer ?? 0;
+    } else if (snap.phase === "period_end") {
+      this.phase = "period_end";
+      this.phaseTimer = Math.max(0.25, snap.phaseTimer ?? 0.6);
+    } else if (snap.phase === "play") {
+      this.phase = "play";
+      this.phaseTimer = 0;
+    } else {
+      this.phase = "faceoff";
+      this.phaseTimer = 0.7;
+    }
 
     if (Array.isArray(snap.skaters)) {
       const byId = Object.fromEntries(snap.skaters.map((sk) => [sk.id, sk]));
@@ -1813,6 +1874,7 @@ export class HogsSim {
         s.stamina = saved.stamina ?? 1.0;
         s.streakGoals = saved.streakGoals || 0;
         s.onFire = !!saved.onFire;
+        s.activeInShootout = !!saved.activeInShootout;
       }
     }
     if (snap.puck && this.puck) {
@@ -1827,7 +1889,8 @@ export class HogsSim {
       this.cam.x = this.puck.x;
       this.cam.y = this.puck.y;
     }
-    this.showBanner("GAME RESUMED", `P${this.period} • HOGS ${this.score.hogs} - ${this.score.opp} ${this.rink.opponent.shortName}`, 1.6);
+    const perLabel = this.phase === "shootout" ? "SO" : this.period === 4 ? "OT" : `P${this.period}`;
+    this.showBanner("GAME RESUMED", `${perLabel} • HOGS ${this.score.hogs} - ${this.score.opp} ${this.rink.opponent.shortName}`, 1.6);
   }
 
   // =========================================================================

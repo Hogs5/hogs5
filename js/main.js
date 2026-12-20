@@ -3,8 +3,12 @@ import { DIFFICULTIES, HOGS_BY_ID, HOGS_ROSTER, RINK_BY_ID, RINKS } from "./data
 import { sound } from "./audio.js";
 import {
   clearActiveGame,
+  clearActiveGameForSlot,
+  getActiveSlotId,
   getNextPlayoffMatchForHogs,
+  getSlotSummaries,
   loadActiveGame,
+  loadActiveSlot,
   loadBanners,
   loadLineup,
   loadPrefs,
@@ -15,15 +19,17 @@ import {
   recordSeasonGameResult,
   recordShootoutWin,
   recordZamboniTime,
-  resetSeason,
+  resetSeasonSlot,
   saveActiveGame,
   saveLineup,
   savePrefs,
   saveTeamPhoto,
+  setActiveSlotId,
   sortStandings,
+  startNextSeason,
 } from "./storage.js";
 import { HogsSim } from "./sim.js";
-import { drawGame } from "./draw.js";
+import { drawGame, registerCenterLogo } from "./draw.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -38,6 +44,8 @@ const state = {
   selectedConesCourse: 1,
   swapPick: null, // for tap-to-swap in Lineup
   activeSeasonGameIndex: null,
+  activeSlotId: getActiveSlotId(),
+  confirmResetSlot: false,
   sim: null,
   rafId: null,
   lastFrameAt: 0,
@@ -80,24 +88,26 @@ function showScreen(name) {
 }
 
 function renderMenu() {
-  state.banners = loadBanners();
+  state.activeSlotId = getActiveSlotId();
+  state.banners = loadBanners(state.activeSlotId);
   $("btn-menu-mute").textContent = state.prefs.muted ? "SFX: OFF" : "SFX: ON";
   $("menu-banner-count").textContent =
     state.banners.length > 0
-      ? `🏆 ${state.banners.length} Championship Banner${state.banners.length > 1 ? "s" : ""} hanging at Sportsplex`
-      : "10-Team NC Youth Hockey • NHL '95 Arcade";
+      ? `🏆 ${state.banners.length} NCHL Championship Banner${state.banners.length > 1 ? "s" : ""} hanging at Sportsplex (Slot ${state.activeSlotId})`
+      : "10-Team North Carolina Hockey League (NCHL) • NHL '95 Arcade";
 
   const resumeBox = $("menu-resume-box");
   const saved = loadActiveGame();
   if (resumeBox) {
     if (saved && RINK_BY_ID[saved.rinkId]) {
       const r = RINK_BY_ID[saved.rinkId];
-      const perLabel = saved.period <= 3 ? `P${saved.period}` : saved.period === 4 ? "OT" : "SO";
+      const perLabel = saved.phase === "shootout" ? "SO" : saved.period <= 3 ? `P${saved.period}` : saved.period === 4 ? "OT" : "SO";
+      const slotTag = saved.mode === "season" && saved.slotId ? `Slot ${saved.slotId} S${saved.seasonNumber || 1} • ` : "";
       resumeBox.classList.remove("hidden");
       resumeBox.innerHTML = `
         <div class="resume-info">
           <div class="resume-title">SAVED GAME IN PROGRESS</div>
-          <div class="resume-sub">HOGS ${saved.score?.hogs ?? 0} - ${saved.score?.opp ?? 0} ${r.opponent.shortName} • ${perLabel} ${formatClock(saved.clock ?? 0)} @ ${r.shortName}</div>
+          <div class="resume-sub">${slotTag}HOGS ${saved.score?.hogs ?? 0} - ${saved.score?.opp ?? 0} ${r.opponent.shortName} • ${perLabel} ${formatClock(saved.clock ?? 0)} @ ${r.shortName}</div>
         </div>
         <div class="resume-actions">
           <button id="btn-resume-saved" class="btn btn-primary btn-sm">Resume Game</button>
@@ -105,6 +115,16 @@ function renderMenu() {
         </div>
       `;
       $("btn-resume-saved").onclick = () => {
+        if (saved.mode === "season" && saved.slotId) {
+          const slot = setActiveSlotId(saved.slotId);
+          state.activeSlotId = slot.slotId;
+          state.season = slot.season;
+          if (saved.seasonNumber && Number(slot.seasonNumber) !== Number(saved.seasonNumber)) {
+            clearActiveGame();
+            renderMenu();
+            return;
+          }
+        }
         state.activeSeasonGameIndex = saved.activeSeasonGameIndex ?? null;
         state.prefs.difficulty = saved.difficulty || state.prefs.difficulty;
         launchGame({ mode: saved.mode, rinkId: saved.rinkId, restoreSnapshot: saved });
@@ -164,10 +184,67 @@ function renderQuickSetup() {
 // SEASON & PLAYOFFS
 // =========================================================================
 function renderSeason() {
-  state.season = loadSeason();
+  const slot = loadActiveSlot();
+  state.activeSlotId = slot.slotId;
+  state.season = slot.season;
+  state.banners = slot.championshipBanners || [];
   const s = state.season;
   const totalGames = s.schedule.length;
-  $("season-title").textContent = `Season ${s.seasonNumber} (10-Team League)`;
+
+  $("season-title").textContent = `NCHL Season ${s.seasonNumber} • Slot ${slot.slotId}`;
+  const resetBtn = $("btn-reset-slot");
+  if (resetBtn) {
+    resetBtn.textContent = state.confirmResetSlot ? `Confirm Reset Slot ${slot.slotId}?` : "Reset Slot";
+  }
+
+  // Render 3 Separate Save Slots
+  const slotsEl = $("season-slots");
+  if (slotsEl) {
+    const summaries = getSlotSummaries();
+    slotsEl.innerHTML = "";
+    for (const sm of summaries) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `slot-card ${sm.isActive ? "active" : ""}`;
+      card.dataset.slotId = String(sm.slotId);
+      const statusText = !sm.started
+        ? "Empty — New Career"
+        : sm.phase === "complete"
+          ? `Season ${sm.seasonNumber} Complete`
+          : sm.phase === "playoffs"
+            ? `S${sm.seasonNumber} • NCHL Playoffs`
+            : `S${sm.seasonNumber} • ${sm.record.w}-${sm.record.l}-${sm.record.otl} (${sm.gamesPlayed}/${sm.totalGames})`;
+      card.innerHTML = `
+        <div class="slot-head">
+          <span class="slot-name">${sm.name}</span>
+          <span class="slot-badge">${sm.isActive ? "ACTIVE" : sm.started ? "RESUME" : "NEW"}</span>
+        </div>
+        <div class="slot-meta">${statusText}</div>
+        <div class="slot-titles">🏆 ${sm.titlesWon} NCHL Title${sm.titlesWon === 1 ? "" : "s"} • Career ${sm.careerWins}-${sm.careerLosses}-${sm.careerTies}</div>
+      `;
+      card.onclick = () => {
+        if (sm.slotId !== state.activeSlotId) {
+          state.confirmResetSlot = false;
+          setActiveSlotId(sm.slotId);
+          state.activeSeasonGameIndex = null;
+          renderSeason();
+        }
+      };
+      slotsEl.appendChild(card);
+    }
+  }
+
+  const careerEl = $("season-career-bar");
+  if (careerEl) {
+    const bannerChips = (slot.championshipBanners || []).map(
+      (b) => `<span class="banner-chip">🏆 S${b.season} NCHL CHAMPS${b.record ? ` (${b.record})` : ""}</span>`
+    ).join("");
+    careerEl.innerHTML = `
+      <div><strong>Slot ${slot.slotId} Career:</strong> ${slot.careerWins}W - ${slot.careerLosses}L - ${slot.careerTies}OTL • <strong>${slot.titlesWon}</strong> NCHL Title${slot.titlesWon === 1 ? "" : "s"}</div>
+      ${bannerChips ? `<div class="banner-list-row">${bannerChips}</div>` : `<span class="muted">Win the NCHL Finals to hang banners in the Sportsplex rafters!</span>`}
+    `;
+  }
+
   renderDifficultyPills("season-diff-row");
 
   const champBox = $("season-champion-box");
@@ -176,32 +253,36 @@ function renderSeason() {
   if (s.phase === "complete" && s.playoffs) {
     const champId = s.playoffs.championId;
     const champName = s.standings[champId]?.name || champId;
+    const nextSeasonNum = Number(s.seasonNumber) + 1;
     champBox.classList.remove("hidden");
     const starters = [...state.lineup.offense, ...state.lineup.defense, state.lineup.goalie]
       .map((id) => HOGS_BY_ID[id])
       .filter(Boolean);
-    const photoSrc = state.teamPhoto || null;
+    const photoSrc = state.teamPhoto || "assets/nchl-championship-screen.png";
+    const isCustomPhoto = !!state.teamPhoto;
     champBox.innerHTML = `
       <div class="champ-trophy">🏆</div>
-      <h4>${champId === "hogs" ? "HILLSBOROUGH HOGS BLACK ARE CHAMPIONS!" : `${champName} Won the Championship`}</h4>
-      <div class="champ-banner-box">SEASON ${s.seasonNumber} CHAMPIONS • ${champName.toUpperCase()}</div>
+      <h4>${champId === "hogs" ? "HILLSBOROUGH HOGS BLACK ARE NCHL CHAMPIONS!" : `${champName} Won the NCHL Championship`}</h4>
+      <div class="champ-banner-box">SEASON ${s.seasonNumber} NCHL CHAMPIONS • ${champName.toUpperCase()}</div>
       ${champId === "hogs" ? `
         <div class="champ-photo-frame">
-          ${photoSrc
-            ? `<img src="${photoSrc}" alt="Hillsborough Hogs Championship Team Photo" />`
-            : `<div class="champ-photo-placeholder">📸 Hogs Championship Team Photo Slot<br/><span class="muted">Upload your team photo to hang it on the banner!</span></div>`}
-          <div style="margin-top:8px;">
+          <img src="${photoSrc}" alt="NCHL Championship Celebration" />
+          <div style="margin-top:8px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
             <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
-              ${photoSrc ? "Change Team Photo" : "Upload Team Photo"}
+              ${isCustomPhoto ? "Change Team Photo" : "Upload Custom Team Photo"}
               <input id="input-team-photo" type="file" accept="image/*" style="display:none;" />
             </label>
+            ${isCustomPhoto ? `<button id="btn-reset-team-photo" class="btn btn-ghost btn-sm">Use Default NCHL Art</button>` : ""}
           </div>
         </div>
-        <p class="muted">Banner hung in the rafters at Orange County Sportsplex!</p>
+        <p class="muted">S${s.seasonNumber} NCHL Championship banner hung permanently in the rafters at Orange County Sportsplex!</p>
         <div class="champ-pose-row">
           ${starters.map((p) => `<span class="champ-player-badge">#${p.number} ${p.name}</span>`).join("")}
         </div>
       ` : ""}
+      <div style="margin-top:14px;">
+        <button id="btn-start-next-season-champ" class="btn btn-primary btn-lg">Start Season ${nextSeasonNum}</button>
+      </div>
     `;
     const photoInput = $("input-team-photo");
     if (photoInput) {
@@ -217,14 +298,38 @@ function renderSeason() {
         reader.readAsDataURL(file);
       };
     }
-    nextBox.innerHTML = `<p class="muted">Season ${s.seasonNumber} is complete. Tap <strong>New Season</strong> above to start fresh.</p>`;
+    const resetPhotoBtn = $("btn-reset-team-photo");
+    if (resetPhotoBtn) {
+      resetPhotoBtn.onclick = () => {
+        state.teamPhoto = null;
+        saveTeamPhoto(null);
+        renderSeason();
+      };
+    }
+    const goNextSeason = () => {
+      state.confirmResetSlot = false;
+      const res = startNextSeason(state.activeSlotId);
+      state.season = res.season;
+      state.banners = res.slot.championshipBanners;
+      renderSeason();
+    };
+    const champNextBtn = $("btn-start-next-season-champ");
+    if (champNextBtn) champNextBtn.onclick = goNextSeason;
+
+    nextBox.innerHTML = `
+      <h4>Season ${s.seasonNumber} Complete</h4>
+      <p class="muted" style="margin:0 0 10px;">Your NCHL championship banners and career record carry forward into Season ${nextSeasonNum}!</p>
+      <button id="btn-start-next-season" class="btn btn-primary btn-lg">Start Season ${nextSeasonNum}</button>
+    `;
+    const nextBtn = $("btn-start-next-season");
+    if (nextBtn) nextBtn.onclick = goNextSeason;
   } else {
     champBox.classList.add("hidden");
     if (s.phase === "regular") {
       const nextGame = s.schedule.find((g) => !g.played);
       const rink = nextGame ? RINK_BY_ID[nextGame.rinkId] : null;
       nextBox.innerHTML = nextGame && rink
-        ? `<h4>Next Regular Season Game (${nextGame.gameIndex + 1}/${totalGames})</h4>
+        ? `<h4>Next NCHL Regular Season Game (${nextGame.gameIndex + 1}/${totalGames})</h4>
            <p style="margin:0 0 10px;"><strong>${rink.name}</strong> vs <strong>${rink.opponent.name}</strong></p>
            <button id="btn-play-season-next" class="btn btn-primary btn-lg">Play Game ${nextGame.gameIndex + 1}</button>`
         : "";
@@ -238,9 +343,9 @@ function renderSeason() {
     } else if (s.phase === "playoffs" && s.playoffs) {
       const nextPo = getNextPlayoffMatchForHogs(s);
       const rink = nextPo ? RINK_BY_ID[nextPo.rinkId] : null;
-      const roundLabel = nextPo?.round === "final" ? "Championship Final" : "Playoff Semifinal";
+      const roundLabel = nextPo?.round === "final" ? "NCHL Championship Final" : "NCHL Playoff Semifinal";
       nextBox.innerHTML = nextPo && rink
-        ? `<h4>Top-4 Playoffs — ${roundLabel}</h4>
+        ? `<h4>NCHL Top-4 Playoffs — ${roundLabel}</h4>
            <p style="margin:0 0 10px;"><strong>${rink.name}</strong> vs <strong>${rink.opponent.name}</strong></p>
            <button id="btn-play-season-next" class="btn btn-primary btn-lg">Play ${roundLabel}</button>`
         : "";
@@ -255,7 +360,7 @@ function renderSeason() {
   }
 
   // Regular season 10-team standings table (always visible; W=2, OTL=1, L=0)
-  $("season-table-heading").textContent = "10-Team Standings (W=2 • OTL=1 • Top 4 Make Playoffs)";
+  $("season-table-heading").textContent = "NCHL 10-Team Standings (W=2 • OTL=1 • Top 4 Make Playoffs)";
   const rows = sortStandings(s.standings, s.headToHead);
 
   $("season-standings").innerHTML = `
@@ -278,7 +383,7 @@ function renderSeason() {
 
   // Schedule OR Playoff Bracket
   const showBracket = s.phase !== "regular" && s.playoffs;
-  $("season-sched-heading").textContent = showBracket ? "Top-4 Playoff Bracket (Semifinals → Final)" : `${totalGames}-Game Regular Season Slate`;
+  $("season-sched-heading").textContent = showBracket ? "NCHL Top-4 Playoff Bracket (Semifinals → Final)" : `NCHL ${totalGames}-Game Regular Season Slate`;
   if (showBracket) {
     const po = s.playoffs;
     const renderMatchCard = (m, title) => {
@@ -299,7 +404,7 @@ function renderSeason() {
       <div class="playoff-bracket">
         ${renderMatchCard(po.semis[0], "Semifinal 1 (#1 vs #4)")}
         ${renderMatchCard(po.semis[1], "Semifinal 2 (#2 vs #3)")}
-        ${renderMatchCard(po.final, "Championship Final")}
+        ${renderMatchCard(po.final, "NCHL Championship Final")}
       </div>
     `;
   } else {
@@ -504,7 +609,7 @@ function startLoop() {
       updateHud(state.sim);
       if (now - state.lastAutoSaveAt > 2500 && !state.sim.finished && (state.sim.mode === "quick" || state.sim.mode === "season")) {
         state.lastAutoSaveAt = now;
-        const snap = state.sim.serializeState({ activeSeasonGameIndex: state.activeSeasonGameIndex });
+        const snap = state.sim.serializeState({ activeSeasonGameIndex: state.activeSeasonGameIndex, slotId: state.activeSlotId, seasonNumber: state.season?.seasonNumber ?? 1 });
         if (snap) saveActiveGame(snap);
       }
     }
@@ -520,6 +625,16 @@ function stopLoop() {
 
 function updateHud(sim) {
   $("btn-game-mute").textContent = state.prefs.muted ? "🔇" : "🔊";
+
+  // Dynamically hide PASS / HIT / SWITCH during post-OT match shootouts (just like Skills Shootout)
+  if (sim.mode !== "skills_zamboni") {
+    const isSO = sim.phase === "shootout" || sim.mode === "skills_shootout";
+    const isCones = sim.mode === "skills_cones";
+    $("btn-shoot").classList.toggle("hidden", isCones);
+    $("btn-pass").classList.toggle("hidden", isCones || isSO);
+    $("btn-hit").classList.toggle("hidden", isCones || isSO);
+    $("btn-switch").classList.toggle("hidden", isCones || isSO);
+  }
 
   if (sim.mode === "skills_zamboni") {
     const z = sim.zamboni;
@@ -833,6 +948,7 @@ function toggleMute() {
 function togglePause() {
   if (!state.sim || state.sim.finished) return;
   state.sim.paused = !state.sim.paused;
+  if (state.sim.paused) persistActiveGameNow();
   $("overlay-pause").classList.toggle("hidden", !state.sim.paused);
 }
 
@@ -851,9 +967,20 @@ document.querySelectorAll("[data-back]").forEach((btn) => {
 });
 
 $("btn-play-quick").onclick = () => launchGame({ mode: "quick", rinkId: state.prefs.rinkId });
-$("btn-new-season").onclick = () => { state.season = resetSeason(); renderSeason(); };
+$("btn-reset-slot").onclick = () => {
+  if (!state.confirmResetSlot) {
+    state.confirmResetSlot = true;
+    renderSeason();
+    return;
+  }
+  state.confirmResetSlot = false;
+  const res = resetSeasonSlot(state.activeSlotId);
+  state.season = res.season;
+  state.banners = res.slot.championshipBanners;
+  renderSeason();
+};
 $("btn-lineup-reset").onclick = () => {
-  localStorage.removeItem("hogs5_lineup_v2");
+  localStorage.removeItem("hogs5_lineup_v1");
   state.lineup = loadLineup();
   state.swapPick = null;
   renderLineup();
@@ -870,6 +997,7 @@ $("btn-restart").onclick = () => {
   launchGame({ mode: state.sim.mode, rinkId: state.sim.rink.id });
 };
 $("btn-quit").onclick = () => {
+  persistActiveGameNow();
   const m = state.sim?.mode;
   state.sim = null;
   if (m === "season") showScreen("season");
@@ -888,12 +1016,20 @@ window.__HOGS5__ = {
   launchGame,
   sortStandings,
   recordSeasonGameResult,
+  startNextSeason,
+  resetSeasonSlot,
+  setActiveSlotId,
+  loadActiveSlot,
+  getSlotSummaries,
+  loadBanners,
+  clearActiveGameForSlot,
+  registerCenterLogo,
 };
 
 // Auto-save active 5v5 game state when pausing, switching apps, or closing tab
 function persistActiveGameNow() {
   if (state.screen === "game" && state.sim && !state.sim.finished && (state.sim.mode === "quick" || state.sim.mode === "season")) {
-    const snap = state.sim.serializeState({ activeSeasonGameIndex: state.activeSeasonGameIndex });
+    const snap = state.sim.serializeState({ activeSeasonGameIndex: state.activeSeasonGameIndex, slotId: state.activeSlotId, seasonNumber: state.season?.seasonNumber ?? 1 });
     if (snap) saveActiveGame(snap);
   }
 }
