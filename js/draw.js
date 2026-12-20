@@ -2331,10 +2331,10 @@ function drawPuckTrail(ctx, puck) {
   const hard = !hadouken && (spd > 640 || !!puck.isOneTimer);
 
   const style = hadouken
-    ? { glow: [37, 99, 235], mid: [56, 189, 248], core: [255, 255, 255], w: 22 }
+    ? { glow: [29, 78, 216], mid: [56, 189, 248], core: [255, 255, 255], w: 24 }
     : hard
-      ? { glow: [220, 38, 38], mid: [245, 158, 11], core: [34, 211, 238], w: 15 }
-      : { glow: [34, 211, 238], mid: [125, 211, 252], core: [255, 255, 255], w: 8 };
+      ? { glow: [37, 99, 235], mid: [56, 189, 248], core: [255, 255, 255], w: 16 }
+      : { glow: [37, 99, 235], mid: [96, 165, 250], core: [224, 242, 254], w: 11 };
 
   const n = path.length;
   // cumulative progress 0..1 along the path
@@ -2367,9 +2367,9 @@ function drawPuckTrail(ctx, puck) {
   };
 
   ctx.save();
-  ribbon(1.0, style.glow, hadouken ? 0.42 : hard ? 0.5 : 0.32);
-  ribbon(0.58, style.mid, hadouken ? 0.75 : 0.62);
-  ribbon(hard ? 0.36 : 0.26, style.core, 0.95);
+  ribbon(1.0, style.glow, hadouken ? 0.52 : hard ? 0.55 : 0.44);
+  ribbon(0.58, style.mid, hadouken ? 0.85 : hard ? 0.82 : 0.72);
+  ribbon(hadouken ? 0.34 : hard ? 0.30 : 0.24, style.core, 0.96);
 
   if (hadouken) {
     // Crisp pixel spark flashes along the beam
@@ -2386,32 +2386,47 @@ function drawPuckTrail(ctx, puck) {
 }
 
 function drawPuck(ctx, puck) {
-  const px = Math.round(puck.x);
-  const py = Math.round(puck.y);
+  const px = puck.x;
+  const py = puck.y;
+  ctx.save();
   if (puck.hadouken) {
-    // 16-bit pixel-art blue-line Hadouken fireball!
-    ctx.save();
-    ctx.fillStyle = "#0284c7";
-    ctx.fillRect(px - 14, py - 10, 28, 20);
-    ctx.fillRect(px - 10, py - 14, 20, 28);
-    ctx.fillStyle = "#38bdf8";
-    ctx.fillRect(px - 10, py - 8, 20, 16);
-    ctx.fillRect(px - 8, py - 10, 16, 20);
-    ctx.fillStyle = "#e0f2fe";
-    ctx.fillRect(px - 6, py - 6, 12, 12);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(px - 3, py - 3, 6, 6);
-    ctx.restore();
+    // Electric-blue Hadouken aura around the puck
+    const g = ctx.createRadialGradient(px, py, 2, px, py, 16);
+    g.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+    g.addColorStop(0.42, "rgba(56, 189, 248, 0.85)");
+    g.addColorStop(1, "rgba(37, 99, 235, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(px, py, 16, 0, Math.PI * 2);
+    ctx.fill();
   }
-  // Crisp pixel-art hockey puck with shadow & highlight
-  const r = Math.max(4, Math.round(puck.r));
-  ctx.fillStyle = "rgba(15, 23, 42, 0.28)";
-  ctx.fillRect(px - r + 1, py - r + 2, r * 2, r * 2);
+  // Round vulcanized hockey puck (flat disk perspective + sidewall + sheen)
+  const r = Math.max(4.5, puck.r);
+  const ry = r * 0.78;
+  // Soft ice shadow
+  ctx.fillStyle = "rgba(15, 23, 42, 0.30)";
+  ctx.beginPath();
+  ctx.ellipse(px + 1, py + 2.4, r + 0.6, ry + 0.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Rubber sidewall (gives 3D hockey puck thickness)
   ctx.fillStyle = "#090b10";
-  ctx.fillRect(px - r, py - r + 1, r * 2, r * 2 - 2);
-  ctx.fillRect(px - r + 1, py - r, r * 2 - 2, r * 2);
-  ctx.fillStyle = "#64748b";
-  ctx.fillRect(px - r + 2, py - r + 1, 3, 2);
+  ctx.beginPath();
+  ctx.ellipse(px, py + 1.2, r, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Top face of the puck
+  ctx.fillStyle = "#141821";
+  ctx.beginPath();
+  ctx.ellipse(px, py - 0.3, r, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Subtle crisp rim outline + top highlight sheen
+  ctx.strokeStyle = "#05070b";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = "rgba(148, 163, 184, 0.55)";
+  ctx.beginPath();
+  ctx.ellipse(px - r * 0.28, py - ry * 0.32, r * 0.36, ry * 0.22, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 // =========================================================================
