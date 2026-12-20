@@ -1,593 +1,772 @@
+// Hogs Five — 16-bit / GBA Pixel-Art Sprite Engine
+// 100% programmatic low-res offscreen pixel-art sprites rendered with nearest-neighbor scaling
+// (imageSmoothingEnabled = false). Zero AI cel-shaded sprite sheets!
+// Preserves all per-player customizations: size tiers, helmets, fishbowls, 7-shade HAIR_PALETTE,
+// ponytails, #26 Hawkins red pants, #75 Logan custom Hogs goalie mask, plus seated bench players
+// and bleacher spectators in matching 16-bit GBA pixel art.
+
 import { HAIR_PALETTE } from "./data.js";
 
-// Hogs Five — HD Cel-Shaded Sprite Engine
-// Loads the 4 approved HD cel-shaded sprite sheets (skating, slapshot, actions/celly, goalie)
-// and dynamically applies per-player team kits, helmet colors, Bauer fishbowl visor,
-// ponytails (long & short), and #26 Hawkins red pants — cached on 192x192 offscreen canvases.
-
-const FRAME_SIZE = 192;
-
-const SHEET_URLS = {
-  skating:  "assets/skater-skating.png",
-  slapshot: "assets/skater-slapshot.png",
-  actions:  "assets/skater-actions.png",
-  goalie:   "assets/goalie-sheet.png",
-};
-
-// Measured helmet centers (hx, hy) & vertical bounds (yMin..yMax) in each 192x192 base frame
-// (All skater base frames face LEFT; draw.js mirrors horizontally when skating RIGHT)
-const HEAD_ANCHORS = {
-  skating: [
-    { hx: 85, hy: 34, yMin: 15, yMax: 52 },
-    { hx: 74, hy: 32, yMin: 13, yMax: 50 },
-    { hx: 92, hy: 35, yMin: 18, yMax: 51 },
-    { hx: 83, hy: 32, yMin: 15, yMax: 48 },
-  ],
-  slapshot: [
-    { hx: 85, hy: 47, yMin: 34, yMax: 60 },
-    { hx: 85, hy: 44, yMin: 26, yMax: 61 },
-    { hx: 83, hy: 48, yMin: 36, yMax: 59 },
-    { hx: 54, hy: 47, yMin: 32, yMax: 61 },
-  ],
-  actions: [
-    { hx: 85, hy: 51, yMin: 38, yMax: 63 },
-    { hx: 71, hy: 56, yMin: 45, yMax: 67 },
-    { hx: 86, hy: 42, yMin: 25, yMax: 59 },
-    { hx: 103, hy: 37, yMin: 25, yMax: 48 },
-  ],
-};
-
-// Raw loaded ImageData per sheet (4 frames each)
-const rawFrames = {
-  skating: null,
-  slapshot: null,
-  actions: null,
-  goalie: null,
-};
-
-let preloadPromise = null;
-
-function loadImage(url) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = (err) => reject(new Error(`Failed to load sprite sheet: ${url}`));
-    img.src = url;
-  });
-}
-
-function extractRawFrames(img) {
-  const frames = [];
-  for (let i = 0; i < 4; i++) {
-    const c = document.createElement("canvas");
-    c.width = FRAME_SIZE;
-    c.height = FRAME_SIZE;
-    const ctx = c.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(img, i * FRAME_SIZE, 0, FRAME_SIZE, FRAME_SIZE, 0, 0, FRAME_SIZE, FRAME_SIZE);
-    frames.push(ctx.getImageData(0, 0, FRAME_SIZE, FRAME_SIZE));
-  }
-  return frames;
-}
-
+// =========================================================================
+// INSTANT READY API (no external PNG sprite sheets to load)
+// =========================================================================
 export function preloadSprites() {
-  if (preloadPromise) return preloadPromise;
-  preloadPromise = Promise.all(
-    Object.entries(SHEET_URLS).map(async ([key, url]) => {
-      const img = await loadImage(url);
-      rawFrames[key] = extractRawFrames(img);
-    })
-  ).catch((err) => {
-    console.error("[sprites] preload error:", err);
-  });
-  return preloadPromise;
+  return Promise.resolve();
 }
-
-// Kick off preload immediately on module import
-preloadSprites();
 
 export function areSpritesReady() {
-  return !!(rawFrames.skating && rawFrames.slapshot && rawFrames.actions && rawFrames.goalie);
+  return true;
 }
 
 // =========================================================================
-// COLOR HELPERS
+// 16-BIT COLOR SHADING & PIXEL GRID HELPERS
 // =========================================================================
+const OUTLINE = "#0e1118";
+
 function hexToRgb(hex) {
   const h = (hex || "#14161b").replace("#", "");
-  const n = parseInt(h.length === 3 ? h.split("").map((c) => c + c).join("") : h, 16);
+  const full = h.length === 3 ? h[0] + h[0] + h[1] + h[1] + h[2] + h[2] : h;
+  const n = parseInt(full, 16);
+  if (!Number.isFinite(n)) return [20, 22, 27];
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-function clamp255(v) {
-  return v < 0 ? 0 : v > 255 ? 255 : v | 0;
+function rgbToHex(r, g, b) {
+  const c = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0");
+  return `#${c(r)}${c(g)}${c(b)}`;
 }
 
-function isNearWhiteHex(hex) {
+// Returns { hi, base, sh } 3-tone 16-bit pixel palette for any hex color
+function makeTone(hex) {
   const [r, g, b] = hexToRgb(hex);
-  return r > 225 && g > 225 && b > 225;
-}
-
-function isNearBlackHex(hex) {
-  const [r, g, b] = hexToRgb(hex);
-  return r < 42 && g < 42 && b < 45;
-}
-
-// Recolor a cel-shaded pixel preserving its relative luminance / shading folds
-function tintFromWhite(lum, targetRgb) {
-  // Base white jersey pixels have lum roughly 175..252
-  const shade = Math.max(0.42, Math.min(1.12, (lum - 30) / 205));
-  const [tr, tg, tb] = targetRgb;
-  const maxC = Math.max(tr, tg, tb);
-  if (maxC < 45) {
-    // Rich dark/black jersey: lift highlights subtly so folds stay crisp & cel-shaded
-    const lift = Math.max(0, (lum - 210) * 0.42);
-    return [
-      clamp255(tr * shade + lift + 8),
-      clamp255(tg * shade + lift + 9),
-      clamp255(tb * shade + lift + 12),
-    ];
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  if (lum < 0.14) {
+    // Near-black (e.g., Hogs black sweaters/helmets/pants) — crisp cool slate highlights
+    return {
+      hi: rgbToHex(r + 44, g + 48, b + 58),
+      base: rgbToHex(r + 12, g + 14, b + 18),
+      sh: rgbToHex(Math.max(8, r - 6), Math.max(10, g - 6), Math.max(14, b - 4)),
+    };
   }
-  return [
-    clamp255(tr * shade),
-    clamp255(tg * shade),
-    clamp255(tb * shade),
-  ];
-}
-
-function tintFromRed(r, g, b, targetRgb) {
-  // Base red shoulder pixels have r ~155..230
-  const shade = Math.max(0.45, Math.min(1.18, r / 196));
-  const [tr, tg, tb] = targetRgb;
-  const maxC = Math.max(tr, tg, tb);
-  if (maxC < 45) {
-    const lift = Math.max(0, (r - 190) * 0.35);
-    return [
-      clamp255(tr * shade + lift + 10),
-      clamp255(tg * shade + lift + 11),
-      clamp255(tb * shade + lift + 14),
-    ];
+  if (lum > 0.86) {
+    // Near-white (e.g., away jerseys, white helmets, goalie pads) — crisp ice-blue shadow
+    return {
+      hi: "#ffffff",
+      base: rgbToHex(Math.min(252, r), Math.min(252, g), Math.min(255, b)),
+      sh: rgbToHex(r - 56, g - 48, b - 34),
+    };
   }
-  return [
-    clamp255(tr * shade),
-    clamp255(tg * shade),
-    clamp255(tb * shade),
-  ];
+  return {
+    hi: rgbToHex(r + 46, g + 46, b + 46),
+    base: rgbToHex(r, g, b),
+    sh: rgbToHex(r * 0.62, g * 0.62, b * 0.66),
+  };
 }
-
-function tintFromDarkGear(lum, targetRgb) {
-  // Base black helmet/pants pixels have lum ~32..118 (ink outlines are < 28)
-  // Map lum 32..115 -> shade 0.42..1.18
-  const t = Math.max(0, Math.min(1, (lum - 28) / 84));
-  const shade = 0.42 + t * 0.78;
-  const [tr, tg, tb] = targetRgb;
-  return [
-    clamp255(tr * shade),
-    clamp255(tg * shade),
-    clamp255(tb * shade),
-  ];
-}
-
-// =========================================================================
-// SKATER RECOLORING + HELMET / FISHBOWL / PONYTAIL / RED PANTS OVERLAYS
-// =========================================================================
-const skaterCache = new Map();
 
 function getHairColors(hairKey) {
-  return HAIR_PALETTE[hairKey] || HAIR_PALETTE["brown"];
+  return HAIR_PALETTE[hairKey] || HAIR_PALETTE.brown;
 }
 
-function drawHairUnderHelmet(ctx, anchor, hairKey) {
-  if (!hairKey) return;
-  const hc = getHairColors(hairKey);
-  const bx = anchor.hx + 10;
-  const by = anchor.hy + 5;
-
-  ctx.save();
-  // Subtle cel-shaded hair fringe / nape tuft peeking out beneath the back rim of the helmet
-  ctx.beginPath();
-  ctx.moveTo(bx - 4, by - 2);
-  ctx.quadraticCurveTo(bx + 7, by - 1, bx + 8, by + 6);
-  ctx.quadraticCurveTo(bx + 4, by + 9, bx - 4, by + 6);
-  ctx.closePath();
-  ctx.fillStyle = hc.base;
-  ctx.fill();
-  ctx.strokeStyle = hc.shadow;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-
-  // Cel highlight streak
-  ctx.beginPath();
-  ctx.moveTo(bx - 1, by + 1);
-  ctx.quadraticCurveTo(bx + 4, by + 1, bx + 5, by + 4);
-  ctx.strokeStyle = hc.highlight;
-  ctx.lineWidth = 1.4;
-  ctx.lineCap = "round";
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawPonytail(ctx, anchor, style, hairKey) {
-  const hc = getHairColors(hairKey || (style === "short" ? "black" : "brown"));
-  // Skater base sprites face LEFT -> back of helmet is to the RIGHT of hx
-  const bx = anchor.hx + 14;
-  const by = anchor.hy + 3;
-
-  ctx.save();
-  ctx.lineJoin = "round";
-  ctx.lineCap = "round";
-
-  if (style === "long") {
-    // Flowing cel-shaded ponytail extending back & curving down
-    ctx.beginPath();
-    ctx.moveTo(bx, by - 2);
-    ctx.bezierCurveTo(bx + 18, by - 5, bx + 28, by + 6, bx + 24, by + 23);
-    ctx.bezierCurveTo(bx + 20, by + 29, bx + 13, by + 24, bx + 14, by + 16);
-    ctx.bezierCurveTo(bx + 14, by + 9, bx + 9, by + 4, bx - 1, by + 4);
-    ctx.closePath();
-    ctx.fillStyle = hc.base;
-    ctx.fill();
-    ctx.strokeStyle = hc.shadow;
-    ctx.lineWidth = 2.6;
-    ctx.stroke();
-
-    // Cel highlight strand
-    ctx.beginPath();
-    ctx.moveTo(bx + 5, by);
-    ctx.quadraticCurveTo(bx + 18, by + 1, bx + 20, by + 14);
-    ctx.strokeStyle = hc.highlight;
-    ctx.lineWidth = 2.4;
-    ctx.stroke();
-  } else {
-    // Shorter sporty ponytail
-    ctx.beginPath();
-    ctx.moveTo(bx, by - 2);
-    ctx.bezierCurveTo(bx + 12, by - 4, bx + 17, by + 3, bx + 14, by + 11);
-    ctx.bezierCurveTo(bx + 11, by + 14, bx + 6, by + 10, bx - 1, by + 4);
-    ctx.closePath();
-    ctx.fillStyle = hc.base;
-    ctx.fill();
-    ctx.strokeStyle = hc.shadow;
-    ctx.lineWidth = 2.4;
-    ctx.stroke();
-
-    // Subtle glossy highlight
-    ctx.beginPath();
-    ctx.moveTo(bx + 4, by);
-    ctx.quadraticCurveTo(bx + 11, by + 1, bx + 11, by + 6);
-    ctx.strokeStyle = hc.highlight;
-    ctx.lineWidth = 2;
-    ctx.stroke();
+class PixelCanvas {
+  constructor(w, h) {
+    this.w = w;
+    this.h = h;
+    this.grid = new Array(w * h).fill(null);
   }
 
-  // Red hair tie scrunchy at helmet exit
-  ctx.fillStyle = "#d42027";
-  ctx.strokeStyle = "#121318";
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.ellipse(bx + 1, by + 1, 3.2, 4.4, 0.25, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  px(x, y, col) {
+    const ix = Math.round(x);
+    const iy = Math.round(y);
+    if (ix < 0 || ix >= this.w || iy < 0 || iy >= this.h) return;
+    this.grid[iy * this.w + ix] = col;
+  }
 
-  ctx.restore();
-}
+  get(x, y) {
+    if (x < 0 || x >= this.w || y < 0 || y >= this.h) return null;
+    return this.grid[y * this.w + x];
+  }
 
-function drawFishbowl(ctx, anchor) {
-  // Clear polycarbonate Bauer fishbowl visor over the face/cage area
-  const fx = anchor.hx - 5;
-  const fy = anchor.hy + 7;
-
-  ctx.save();
-  // Translucent polycarbonate bubble shield
-  const grad = ctx.createLinearGradient(fx - 13, fy - 9, fx + 12, fy + 11);
-  grad.addColorStop(0, "rgba(224, 242, 254, 0.62)");
-  grad.addColorStop(0.45, "rgba(125, 211, 252, 0.34)");
-  grad.addColorStop(1, "rgba(186, 230, 253, 0.54)");
-
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.ellipse(fx, fy, 13.5, 11, -0.1, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Crisp polycarbonate rim & chin cup
-  ctx.strokeStyle = "rgba(240, 249, 255, 0.92)";
-  ctx.lineWidth = 1.9;
-  ctx.stroke();
-
-  // Outer dark bevel
-  ctx.strokeStyle = "rgba(15, 23, 42, 0.55)";
-  ctx.lineWidth = 1.1;
-  ctx.beginPath();
-  ctx.ellipse(fx, fy, 14.3, 11.8, -0.1, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Bright diagonal specular shine streak
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
-  ctx.lineWidth = 2.6;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(fx - 7, fy - 5);
-  ctx.quadraticCurveTo(fx - 1, fy - 7, fx + 5, fy - 2);
-  ctx.stroke();
-
-  ctx.restore();
-}
-
-function buildSkaterFrame(rawImgData, anchor, opts) {
-  const c = document.createElement("canvas");
-  c.width = FRAME_SIZE;
-  c.height = FRAME_SIZE;
-  const ctx = c.getContext("2d");
-
-  // Draw ponytail behind helmet first if present? Actually ponytail extends right behind helmet,
-  // drawing after sprite with helmet edge tucked cleanly works great and keeps it crisp!
-  const out = ctx.createImageData(FRAME_SIZE, FRAME_SIZE);
-  const src = rawImgData.data;
-  const dst = out.data;
-
-  const jerseyRgb = hexToRgb(opts.jersey || "#14161b");
-  const shoulderRgb = hexToRgb(opts.shoulder || "#8d95a0");
-  const helmetRgb = hexToRgb(opts.helmet || "#181a20");
-  const pantsRgb = hexToRgb(opts.pants || "#14161b");
-
-  const recolorJersey = !isNearWhiteHex(opts.jersey || "#f5f7fa");
-  const recolorShoulder = (opts.shoulder || "").toLowerCase() !== "#d42027";
-  const recolorHelmet = !isNearBlackHex(opts.helmet || "#181a20");
-  const recolorPants = !isNearBlackHex(opts.pants || "#14161b");
-
-  const hx = anchor.hx;
-  const hy = anchor.hy;
-  const jerseyTopY = Math.max(24, anchor.yMax - 6);
-  const jerseyBotY = 136;
-  const pantsTopY = anchor.yMax + 46;
-  const pantsBotY = 136;
-
-  for (let y = 0; y < FRAME_SIZE; y++) {
-    for (let x = 0; x < FRAME_SIZE; x++) {
-      const i = (y * FRAME_SIZE + x) * 4;
-      const a = src[i + 3];
-      if (a === 0) continue;
-
-      let r = src[i];
-      let g = src[i + 1];
-      let b = src[i + 2];
-
-      const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
-      const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
-      const sat = maxC - minC;
-      const lum = (r * 77 + g * 150 + b * 29) >> 8;
-
-      // 1. Helmet shell recolor (non-black helmets: red, white, royal blue, opponent team colors)
-      if (recolorHelmet && y >= anchor.yMin - 3 && y <= hy + 5) {
-        const dx = (x - (hx + 1)) / 25;
-        const dy = (y - (hy - 3)) / 21;
-        if (dx * dx + dy * dy <= 1.0 && sat < 24 && lum >= 26 && lum <= 135) {
-          const [nr, ng, nb] = tintFromDarkGear(lum, helmetRgb);
-          r = nr; g = ng; b = nb;
-        }
+  rect(x, y, w, h, col) {
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        this.px(x + dx, y + dy, col);
       }
-
-      // 2. Red shoulder yoke recolor (upper body)
-      if (recolorShoulder && y >= anchor.yMin && y <= 118 && r > 125 && (r - g) > 55 && (r - b) > 55) {
-        const [nr, ng, nb] = tintFromRed(r, g, b, shoulderRgb);
-        r = nr; g = ng; b = nb;
-      }
-      // 3. White jersey torso recolor (avoid skate laces at y > 136 and skin tones)
-      else if (recolorJersey && y >= jerseyTopY && y <= jerseyBotY && minC > 142 && sat < 42) {
-        const [nr, ng, nb] = tintFromWhite(lum, jerseyRgb);
-        r = nr; g = ng; b = nb;
-      }
-      // 4. Pants recolor (#26 Hawkins red pants + colored opponent pants — hip/thigh hockey shorts only!)
-      else if (recolorPants && y >= pantsTopY && y <= pantsBotY && sat < 24 && lum >= 28 && lum <= 118) {
-        if (x >= 68 && x <= 146) {
-          const [nr, ng, nb] = tintFromDarkGear(lum, pantsRgb);
-          r = nr; g = ng; b = nb;
-        }
-      }
-
-      dst[i] = r;
-      dst[i + 1] = g;
-      dst[i + 2] = b;
-      dst[i + 3] = a;
     }
   }
 
-  ctx.putImageData(out, 0, 0);
+  hline(x, y, len, col) {
+    for (let dx = 0; dx < len; dx++) this.px(x + dx, y, col);
+  }
 
-  // Overlays: hair under helmet, ponytail (back of helmet) & Bauer fishbowl visor (front of helmet)
-  if (opts.hair) {
-    drawHairUnderHelmet(ctx, anchor, opts.hair);
+  vline(x, y, len, col) {
+    for (let dy = 0; dy < len; dy++) this.px(x, y + dy, col);
   }
-  if (opts.ponytail) {
-    drawPonytail(ctx, anchor, opts.ponytail, opts.hair);
+
+  line(x0, y0, x1, y1, col) {
+    let ix0 = Math.round(x0), iy0 = Math.round(y0);
+    const ix1 = Math.round(x1), iy1 = Math.round(y1);
+    const dx = Math.abs(ix1 - ix0), dy = Math.abs(iy1 - iy0);
+    const sx = ix0 < ix1 ? 1 : -1;
+    const sy = iy0 < iy1 ? 1 : -1;
+    let err = dx - dy;
+    while (true) {
+      this.px(ix0, iy0, col);
+      if (ix0 === ix1 && iy0 === iy1) break;
+      const e2 = err * 2;
+      if (e2 > -dy) { err -= dy; ix0 += sx; }
+      if (e2 < dx) { err += dx; iy0 += sy; }
+    }
   }
+
+  // Adds crisp 1px dark GBA outline around all filled pixels
+  addOutline(outlineColor = OUTLINE) {
+    const copy = this.grid.slice();
+    const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    for (let y = 0; y < this.h; y++) {
+      for (let x = 0; x < this.w; x++) {
+        if (copy[y * this.w + x] !== null) continue;
+        for (const [dx, dy] of dirs) {
+          const nx = x + dx, ny = y + dy;
+          if (nx >= 0 && nx < this.w && ny >= 0 && ny < this.h && copy[ny * this.w + nx] !== null) {
+            this.grid[y * this.w + x] = outlineColor;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  toCanvas() {
+    const c = document.createElement("canvas");
+    c.width = this.w;
+    c.height = this.h;
+    const ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    for (let y = 0; y < this.h; y++) {
+      for (let x = 0; x < this.w; x++) {
+        const col = this.grid[y * this.w + x];
+        if (col) {
+          ctx.fillStyle = col;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+    return c;
+  }
+}
+
+// =========================================================================
+// 16-BIT GBA ON-ICE SKATER SPRITES (32x32, FACING LEFT BY DEFAULT)
+// =========================================================================
+const skaterCache = new Map();
+
+function drawSkaterHead(g, hx, hy, opts, bounce = 0) {
+  const helm = makeTone(opts.helmet || "#181a20");
+  const hair = getHairColors(opts.hair);
+  const skinHi = "#fbd3b0";
+  const skinBase = "#eab286";
+  const skinSh = "#c5865d";
+
+  // Ponytail flowing behind helmet (to the right since skater faces left)
+  if (opts.ponytail === "long") {
+    const py = hy + 3 + bounce;
+    g.px(hx + 7, py, "#e2e8f0"); // hair tie
+    g.rect(hx + 8, py, 3, 2, hair.base);
+    g.px(hx + 9, py, hair.highlight);
+    g.rect(hx + 10, py + 2, 2, 3, hair.base);
+    g.px(hx + 11, py + 2, hair.highlight);
+    g.rect(hx + 10, py + 5, 2, 2, hair.shadow);
+    g.px(hx + 11, py + 6, hair.base);
+  } else if (opts.ponytail === "short") {
+    const py = hy + 3 + bounce;
+    g.px(hx + 7, py, "#e2e8f0");
+    g.rect(hx + 8, py, 2, 2, hair.base);
+    g.px(hx + 9, py, hair.highlight);
+    g.px(hx + 9, py + 2, hair.shadow);
+  }
+
+  // Hair peeking under back & side of helmet
+  g.rect(hx + 5, hy + 4, 2, 3, hair.base);
+  g.px(hx + 6, hy + 4, hair.highlight);
+  g.px(hx + 5, hy + 6, hair.shadow);
+  g.px(hx + 4, hy + 4, hair.shadow);
+
+  // Face (3/4 left profile)
+  g.rect(hx + 1, hy + 4, 4, 4, skinBase);
+  g.vline(hx + 1, hy + 4, 3, skinHi);
+  g.px(hx + 4, hy + 7, skinSh);
+  g.px(hx + 2, hy + 5, "#0e1118"); // crisp expressive pixel eye
+
+  // Helmet dome (3-tone shaded GBA profile)
+  g.hline(hx + 2, hy, 4, helm.hi);
+  g.hline(hx + 1, hy + 1, 6, helm.base);
+  g.hline(hx + 2, hy + 1, 2, helm.hi); // specular shine
+  g.hline(hx + 1, hy + 2, 6, helm.base);
+  g.px(hx + 6, hy + 2, helm.sh);
+  g.hline(hx + 1, hy + 3, 6, helm.sh);
+  g.px(hx + 1, hy + 3, helm.base); // front visor rim
+  // Ear guard
+  g.rect(hx + 5, hy + 3, 2, 2, helm.sh);
+
+  // Shield: polycarbonate fishbowl vs steel wire cage
   if (opts.shield === "fishbowl") {
-    drawFishbowl(ctx, anchor);
+    // Translucent ice-blue bubble shield + crisp white specular glint
+    g.vline(hx, hy + 4, 4, "#38bdf8");
+    g.px(hx + 1, hy + 4, "#e0f2fe"); // bright glint
+    g.px(hx + 1, hy + 5, "#bae6fd");
+    g.px(hx + 2, hy + 4, "#bae6fd");
+    g.hline(hx + 1, hy + 7, 3, "#7dd3fc");
+    g.px(hx + 3, hy + 6, "#bae6fd");
+  } else {
+    // Wire cage bars across lower face
+    g.px(hx, hy + 5, "#94a3b8");
+    g.px(hx, hy + 6, "#64748b");
+    g.px(hx + 1, hy + 6, "#94a3b8");
+    g.px(hx + 2, hy + 6, "#64748b");
+    g.px(hx + 1, hy + 7, "#475569");
+    g.px(hx + 2, hy + 7, "#94a3b8");
+  }
+}
+
+function drawSkateBoot(g, sx, sy, sockTone, trimTone) {
+  // Hockey sock with team trim stripe
+  g.rect(sx, sy - 4, 3, 4, sockTone.base);
+  g.vline(sx, sy - 4, 4, sockTone.hi);
+  g.hline(sx, sy - 2, 3, trimTone.base);
+  // Crisp skate boot with white laces & silver steel blade holder
+  g.rect(sx - 1, sy, 4, 2, "#1e2430");
+  g.px(sx, sy, "#f8fafc"); // white lace pixel
+  g.px(sx - 1, sy + 1, "#334155"); // toe cap
+  g.hline(sx - 1, sy + 2, 4, "#e2e8f0"); // silver steel blade
+  g.px(sx + 2, sy + 2, "#94a3b8");
+}
+
+function drawHockeyStick(g, x0, y0, x1, y1, bladeDirX = -1, tapedWhite = true) {
+  // Wooden / composite shaft with subtle highlight
+  g.line(x0, y0, x1, y1, "#a67546");
+  g.line(x0, y0 - 1, x1, y1 - 1, "#7c5128");
+  // Taped blade on ice
+  const tapeCol = tapedWhite ? "#f1f5f9" : "#1e293b";
+  g.hline(bladeDirX < 0 ? x1 - 4 : x1, y1, 5, "#1e293b");
+  g.hline(bladeDirX < 0 ? x1 - 3 : x1 + 1, y1, 3, tapeCol);
+  g.px(bladeDirX < 0 ? x1 - 4 : x1 + 4, y1 - 1, "#334155");
+}
+
+function buildSkaterPose(sheetName, frameIdx, opts) {
+  const g = new PixelCanvas(32, 32);
+  const jersey = makeTone(opts.jersey || "#14161b");
+  const shoulder = makeTone(opts.shoulder || opts.jersey || "#14161b");
+  const trim = makeTone(opts.trim || "#d42027");
+  const pants = makeTone(opts.pants || "#14161b");
+  const glove = makeTone(opts.pants === "#d42027" ? "#181a20" : (opts.jersey || "#14161b"));
+
+  // Pose parameters
+  let bodyY = 11;
+  let headX = 12;
+  let headY = 3;
+  let lean = 0;
+  let legL = { x: 12, y: 27 };
+  let legR = { x: 18, y: 27 };
+  let stick = { x0: 19, y0: 16, x1: 6, y1: 28, bladeDir: -1 };
+  let handF = { x: 11, y: 17 };
+  let handB = { x: 18, y: 16 };
+  let ponytailBounce = 0;
+
+  if (sheetName === "skating") {
+    if (frameIdx === 0) {
+      // Left stride push
+      bodyY = 11; headX = 11; headY = 3; lean = -1;
+      legL = { x: 10, y: 27 }; legR = { x: 20, y: 26 };
+      stick = { x0: 19, y0: 16, x1: 5, y1: 28, bladeDir: -1 };
+      handF = { x: 10, y: 17 }; handB = { x: 18, y: 16 };
+      ponytailBounce = 0;
+    } else if (frameIdx === 1) {
+      // Glide
+      bodyY = 10; headX = 12; headY = 2; lean = 0;
+      legL = { x: 13, y: 27 }; legR = { x: 18, y: 27 };
+      stick = { x0: 19, y0: 15, x1: 6, y1: 27, bladeDir: -1 };
+      handF = { x: 11, y: 16 }; handB = { x: 18, y: 15 };
+      ponytailBounce = -1;
+    } else if (frameIdx === 2) {
+      // Right stride push
+      bodyY = 11; headX = 11; headY = 3; lean = -1;
+      legL = { x: 11, y: 26 }; legR = { x: 21, y: 27 };
+      stick = { x0: 18, y0: 16, x1: 4, y1: 28, bladeDir: -1 };
+      handF = { x: 10, y: 17 }; handB = { x: 17, y: 16 };
+      ponytailBounce = 1;
+    } else {
+      // Crossover
+      bodyY = 11; headX = 12; headY = 3; lean = 0;
+      legL = { x: 13, y: 27 }; legR = { x: 16, y: 27 };
+      stick = { x0: 19, y0: 16, x1: 7, y1: 28, bladeDir: -1 };
+      handF = { x: 12, y: 17 }; handB = { x: 18, y: 16 };
+      ponytailBounce = 0;
+    }
+  } else if (sheetName === "slapshot") {
+    if (frameIdx === 0) {
+      // Backswing start
+      bodyY = 11; headX = 12; headY = 3;
+      legL = { x: 11, y: 27 }; legR = { x: 19, y: 27 };
+      stick = { x0: 13, y0: 17, x1: 25, y1: 14, bladeDir: 1 };
+      handF = { x: 13, y: 17 }; handB = { x: 19, y: 16 };
+    } else if (frameIdx === 1) {
+      // Full high wind-up!
+      bodyY = 11; headX = 12; headY = 3;
+      legL = { x: 10, y: 27 }; legR = { x: 20, y: 27 };
+      stick = { x0: 16, y0: 15, x1: 26, y1: 4, bladeDir: 1 };
+      handF = { x: 15, y: 15 }; handB = { x: 20, y: 13 };
+      ponytailBounce = -1;
+    } else if (frameIdx === 2) {
+      // Slapshot impact!
+      bodyY = 12; headX = 10; headY = 4; lean = -1;
+      legL = { x: 10, y: 27 }; legR = { x: 20, y: 27 };
+      stick = { x0: 17, y0: 17, x1: 5, y1: 29, bladeDir: -1 };
+      handF = { x: 10, y: 19 }; handB = { x: 16, y: 17 };
+    } else {
+      // Follow-through whip high out front!
+      bodyY = 11; headX = 11; headY = 3; lean = -1;
+      legL = { x: 11, y: 27 }; legR = { x: 21, y: 25 };
+      stick = { x0: 15, y0: 16, x1: 4, y1: 8, bladeDir: -1 };
+      handF = { x: 10, y: 14 }; handB = { x: 15, y: 16 };
+    }
+  } else {
+    // "actions": 0=poke, 1=check, 2=recoil, 3=celly
+    if (frameIdx === 0) {
+      // Poke check — extended reach!
+      bodyY = 12; headX = 10; headY = 4; lean = -1;
+      legL = { x: 10, y: 27 }; legR = { x: 21, y: 27 };
+      stick = { x0: 14, y0: 17, x1: 2, y1: 26, bladeDir: -1 };
+      handF = { x: 8, y: 18 }; handB = { x: 17, y: 17 };
+    } else if (frameIdx === 1) {
+      // Body check — shoulder dropped forward!
+      bodyY = 12; headX = 10; headY = 4; lean = -1;
+      legL = { x: 10, y: 27 }; legR = { x: 20, y: 27 };
+      stick = { x0: 18, y0: 18, x1: 8, y1: 27, bladeDir: -1 };
+      handF = { x: 9, y: 17 }; handB = { x: 18, y: 18 };
+    } else if (frameIdx === 2) {
+      // Recoil / stunned
+      bodyY = 11; headX = 14; headY = 3; lean = 1;
+      legL = { x: 10, y: 27 }; legR = { x: 19, y: 27 };
+      stick = { x0: 14, y0: 16, x1: 4, y1: 12, bladeDir: -1 };
+      handF = { x: 10, y: 15 }; handB = { x: 20, y: 15 };
+      ponytailBounce = 1;
+    } else {
+      // Goal celebration (celly!) — jumping + stick raised overhead!
+      bodyY = 9; headX = 12; headY = 2;
+      legL = { x: 12, y: 25 }; legR = { x: 18, y: 25 };
+      stick = { x0: 10, y0: 9, x1: 24, y1: 4, bladeDir: 1 };
+      handF = { x: 10, y: 9 }; handB = { x: 19, y: 8 };
+      ponytailBounce = -1;
+    }
   }
 
-  return c;
+  // 1. Back leg (socks + skate)
+  drawSkateBoot(g, legR.x, legR.y, jersey, trim);
+
+  // 2. Hockey pants (3-tone shaded — #26 Hawkins red pants pop!)
+  const px0 = 11 + lean;
+  const py0 = bodyY + 8;
+  g.rect(px0, py0, 9, 4, pants.base);
+  g.vline(px0, py0, 4, pants.hi);
+  g.vline(px0 + 8, py0, 4, pants.sh);
+  g.hline(px0, py0 + 3, 9, pants.sh);
+  // Subtle pants leg split
+  g.px(px0 + 4, py0 + 3, OUTLINE);
+
+  // 3. Front leg (socks + skate)
+  drawSkateBoot(g, legL.x, legL.y, jersey, trim);
+
+  // 4. Torso / Jersey (3-tone shaded with shoulder yoke, sleeves & hem stripe)
+  const tx = 11 + lean;
+  // Back sleeve
+  g.rect(tx + 7, bodyY + 2, 3, 4, jersey.sh);
+  // Jersey body
+  g.rect(tx, bodyY, 9, 8, jersey.base);
+  g.vline(tx, bodyY + 2, 5, jersey.hi);
+  g.vline(tx + 8, bodyY + 2, 5, jersey.sh);
+  // Shoulder yoke (distinct shoulder color!)
+  g.hline(tx + 1, bodyY, 7, shoulder.hi);
+  g.hline(tx, bodyY + 1, 9, shoulder.base);
+  g.hline(tx, bodyY + 2, 9, shoulder.sh);
+  // Chest crest pixel emblem
+  g.rect(tx + 2, bodyY + 3, 3, 2, trim.hi);
+  g.px(tx + 3, bodyY + 4, "#ffffff");
+  // Waist hem stripes (authentic 16-bit hockey jersey stripes)
+  g.hline(tx, bodyY + 6, 9, trim.base);
+  g.hline(tx, bodyY + 7, 9, "#f8fafc");
+  g.px(tx + 8, bodyY + 7, "#cbd5e1");
+
+  // Front sleeve toward front hand
+  g.line(tx + 1, bodyY + 3, handF.x, handF.y, jersey.hi);
+  g.line(tx + 1, bodyY + 4, handF.x, handF.y + 1, jersey.base);
+
+  // 5. Hockey stick (drawn before gloves so gloves grip the shaft!)
+  drawHockeyStick(g, stick.x0, stick.y0, stick.x1, stick.y1, stick.bladeDir, true);
+
+  // 6. Hockey gloves (3x3 pixel mitts)
+  g.rect(handB.x - 1, handB.y - 1, 3, 3, glove.sh);
+  g.px(handB.x - 1, handB.y - 1, glove.hi);
+  g.rect(handF.x - 1, handF.y - 1, 3, 3, glove.base);
+  g.px(handF.x - 1, handF.y - 1, glove.hi);
+  g.px(handF.x + 1, handF.y + 1, trim.base); // cuff accent
+
+  // 7. Head, helmet, hair, ponytail & fishbowl/cage
+  drawSkaterHead(g, headX, headY, opts, ponytailBounce);
+
+  // 8. Crisp 1px GBA dark outline around entire sprite!
+  g.addOutline(OUTLINE);
+
+  // 9. Extra slapshot impact motion glint (un-outlined crisp pixel flash)
+  if (sheetName === "slapshot" && frameIdx === 2) {
+    g.px(3, 25, "#fef08a");
+    g.px(2, 27, "#ffffff");
+    g.px(4, 24, "#38bdf8");
+  }
+
+  return g.toCanvas();
 }
 
 export function getSkaterSheet(sheetName, opts) {
-  const name = rawFrames[sheetName] ? sheetName : "skating";
-  const raw = rawFrames[name];
-  if (!raw) return null;
-
+  const name = (sheetName === "slapshot" || sheetName === "actions") ? sheetName : "skating";
   const key = [
     name,
     opts.jersey || "",
     opts.shoulder || "",
+    opts.trim || "",
     opts.pants || "",
     opts.helmet || "",
     opts.hair || "",
     opts.ponytail || "",
-    opts.shield || "cage",
+    opts.shield || "",
   ].join("|");
-
-  const cached = skaterCache.get(key);
-  if (cached) return cached;
-
-  const anchors = HEAD_ANCHORS[name] || HEAD_ANCHORS.skating;
-  const frames = raw.map((imgData, idx) => buildSkaterFrame(imgData, anchors[idx], opts));
+  if (skaterCache.has(key)) return skaterCache.get(key);
+  const frames = [0, 1, 2, 3].map((idx) => buildSkaterPose(name, idx, opts));
   skaterCache.set(key, frames);
   return frames;
 }
 
-// Backwards-compatible alias
 export function getSkaterFrames(opts) {
   return getSkaterSheet("skating", opts);
 }
 
 // =========================================================================
-// GOALIE RECOLORING (PRESERVES #75 LOGAN'S WHITE CONTOURED GOALIE MASK)
+// 16-BIT GBA GOALIE SPRITES (32x32, 4 POSES + #75 LOGAN CUSTOM HOGS MASK)
 // =========================================================================
 const goalieCache = new Map();
 
-// #75 Logan Emrich custom Hillsborough Hogs goalie mask paint job (crimson/black/white hog-claw & crown stripe on white mask)
-function drawLoganCustomMask(ctx) {
-  ctx.save();
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
+function drawGoalieMask(g, mx, my, trim, customMask) {
+  // White contoured goalie mask
+  g.hline(mx + 1, my, 5, "#ffffff");
+  g.rect(mx, my + 1, 7, 5, "#f1f5f9");
+  g.vline(mx + 6, my + 1, 5, "#cbd5e1");
+  g.hline(mx + 1, my + 6, 5, "#cbd5e1");
 
-  // Center crown crimson racing stripe
-  ctx.fillStyle = "#d42027";
-  ctx.beginPath();
-  ctx.moveTo(89, 23);
-  ctx.lineTo(95, 23);
-  ctx.lineTo(94, 34);
-  ctx.lineTo(90, 34);
-  ctx.closePath();
-  ctx.fill();
+  // Eye-port / cage
+  g.rect(mx + 1, my + 3, 5, 2, "#1e293b");
+  g.px(mx + 2, my + 3, "#64748b");
+  g.px(mx + 4, my + 3, "#64748b");
+  g.px(mx + 3, my + 4, "#94a3b8");
 
-  // Twin black/crimson hog-claw temple slashes (left & right)
-  const drawClaws = (dir) => {
-    const cx = 92 + dir * 10;
-    ctx.strokeStyle = "#14161b";
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(cx, 28);
-    ctx.quadraticCurveTo(cx + dir * 6, 33, cx + dir * 8, 41);
-    ctx.stroke();
-
-    ctx.strokeStyle = "#d42027";
-    ctx.lineWidth = 2.1;
-    ctx.beginPath();
-    ctx.moveTo(cx - dir * 3, 30);
-    ctx.quadraticCurveTo(cx + dir * 3, 35, cx + dir * 5, 43);
-    ctx.stroke();
-
-    // Tusk-accent jaw stripe
-    ctx.strokeStyle = "#d42027";
-    ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    ctx.moveTo(92 + dir * 4, 52);
-    ctx.lineTo(92 + dir * 12, 47);
-    ctx.stroke();
-  };
-  drawClaws(-1);
-  drawClaws(1);
-
-  // Crisp crimson chin accent badge
-  ctx.fillStyle = "#d42027";
-  ctx.strokeStyle = "#14161b";
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(88, 52);
-  ctx.lineTo(96, 52);
-  ctx.lineTo(92, 57);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Glossy white top highlight on mask shell
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.78)";
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.moveTo(83, 27);
-  ctx.quadraticCurveTo(92, 24, 101, 27);
-  ctx.stroke();
-
-  ctx.restore();
+  if (customMask === "hogs_logan") {
+    // #75 Logan Emrich custom Hillsborough Hogs crimson/black/white pixel mask paint!
+    g.vline(mx + 3, my, 3, "#d42027"); // crimson crown racing stripe
+    g.px(mx + 1, my + 1, "#14161b");   // left black hog-claw slash
+    g.px(mx + 2, my + 2, "#d42027");   // left crimson claw
+    g.px(mx + 5, my + 1, "#14161b");   // right black hog-claw slash
+    g.px(mx + 4, my + 2, "#d42027");   // right crimson claw
+    g.hline(mx + 2, my + 6, 3, "#d42027"); // crimson chin badge
+    g.px(mx + 3, my + 5, "#d42027");
+  } else {
+    // Standard team trim crown stripe
+    g.vline(mx + 3, my, 2, trim.base);
+    g.px(mx + 3, my + 6, trim.base);
+  }
 }
 
-function buildGoalieFrame(rawImgData, opts) {
-  const c = document.createElement("canvas");
-  c.width = FRAME_SIZE;
-  c.height = FRAME_SIZE;
-  const ctx = c.getContext("2d");
+function buildGoaliePose(frameIdx, opts) {
+  const g = new PixelCanvas(32, 32);
+  const jersey = makeTone(opts.jersey || "#14161b");
+  const shoulder = makeTone(opts.shoulder || opts.jersey || "#14161b");
+  const trim = makeTone(opts.trim || "#d42027");
+  const pants = makeTone(opts.pants || "#14161b");
 
-  const out = ctx.createImageData(FRAME_SIZE, FRAME_SIZE);
-  const src = rawImgData.data;
-  const dst = out.data;
+  // 0: ready crouch, 1: butterfly drop, 2: glove save, 3: pad kick/split
+  const bodyY = frameIdx === 1 ? 13 : frameIdx === 3 ? 13 : 10;
+  const maskY = bodyY - 7;
 
-  const jerseyRgb = hexToRgb(opts.jersey || "#14161b");
-  const shoulderRgb = hexToRgb(opts.shoulder || "#8d95a0");
-  const trimRgb = hexToRgb(opts.trim || "#d42027");
+  // 1. Wide Goalie Leg Pads
+  if (frameIdx === 1) {
+    // Butterfly: pads flared wide horizontally on ice
+    g.rect(5, 24, 10, 5, "#f8fafc");
+    g.hline(5, 25, 10, trim.base);
+    g.hline(5, 27, 10, jersey.base);
+    g.hline(5, 28, 10, "#cbd5e1");
 
-  const recolorJersey = !isNearWhiteHex(opts.jersey || "#f5f7fa");
-  const recolorShoulder = (opts.shoulder || "").toLowerCase() !== "#d42027";
-  const recolorTrim = (opts.trim || "").toLowerCase() !== "#d42027";
+    g.rect(17, 24, 10, 5, "#f8fafc");
+    g.hline(17, 25, 10, trim.base);
+    g.hline(17, 27, 10, jersey.base);
+    g.hline(17, 28, 10, "#cbd5e1");
+  } else if (frameIdx === 3) {
+    // Pad kick / split lunge
+    g.rect(8, 22, 6, 7, "#f8fafc");
+    g.vline(10, 22, 7, trim.base);
+    g.vline(12, 22, 7, jersey.base);
 
-  for (let y = 0; y < FRAME_SIZE; y++) {
-    for (let x = 0; x < FRAME_SIZE; x++) {
-      const i = (y * FRAME_SIZE + x) * 4;
-      const a = src[i + 3];
-      if (a === 0) continue;
+    g.rect(16, 25, 13, 4, "#f8fafc");
+    g.hline(16, 26, 13, trim.base);
+    g.hline(16, 28, 13, "#cbd5e1");
+  } else {
+    // Ready crouch / glove save: tall vertical goalie pads with stripes
+    g.rect(9, 20, 6, 9, "#f8fafc");
+    g.vline(11, 20, 9, trim.base);
+    g.vline(13, 20, 9, jersey.base);
+    g.vline(14, 20, 9, "#cbd5e1");
+    g.hline(9, 29, 6, "#cbd5e1"); // skate blade
 
-      let r = src[i];
-      let g = src[i + 1];
-      let b = src[i + 2];
-
-      const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
-      const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
-      const sat = maxC - minC;
-      const lum = (r * 77 + g * 150 + b * 29) >> 8;
-
-      // Keep white contoured goalie mask untouched while letting shoulder yokes & sleeves recolor cleanly!
-      const mdx = (x - 92) / 24;
-      const mdy = (y - 41) / 21;
-      const inMaskZone = (mdx * mdx + mdy * mdy) <= 1.0;
-
-      if (!inMaskZone) {
-        // Red shoulder yokes (upper torso y < 105)
-        if (recolorShoulder && y < 105 && r > 125 && (r - g) > 55 && (r - b) > 55) {
-          const [nr, ng, nb] = tintFromRed(r, g, b, shoulderRgb);
-          r = nr; g = ng; b = nb;
-        }
-        // Red pad/blocker accent stripes (y >= 95)
-        else if (recolorTrim && y >= 95 && r > 125 && (r - g) > 55 && (r - b) > 55) {
-          const [nr, ng, nb] = tintFromRed(r, g, b, trimRgb);
-          r = nr; g = ng; b = nb;
-        }
-        // Goalie jersey torso (white area in torso band y 62..126, centered x 48..148; keep white leg pads below y 126 & glove/blocker crisp)
-        else if (recolorJersey && y >= 62 && y <= 122 && x >= 50 && x <= 146 && minC > 152 && sat < 36) {
-          const [nr, ng, nb] = tintFromWhite(lum, jerseyRgb);
-          r = nr; g = ng; b = nb;
-        }
-      }
-
-      dst[i] = r;
-      dst[i + 1] = g;
-      dst[i + 2] = b;
-      dst[i + 3] = a;
-    }
+    g.rect(17, 20, 6, 9, "#f8fafc");
+    g.vline(18, 20, 9, jersey.base);
+    g.vline(20, 20, 9, trim.base);
+    g.vline(22, 20, 9, "#cbd5e1");
+    g.hline(17, 29, 6, "#cbd5e1");
   }
 
-  ctx.putImageData(out, 0, 0);
-  if (opts.customMask === "hogs_logan") {
-    drawLoganCustomMask(ctx);
+  // 2. Goalie Pants
+  g.rect(10, bodyY + 8, 12, 4, pants.base);
+  g.vline(10, bodyY + 8, 4, pants.hi);
+  g.hline(10, bodyY + 11, 12, pants.sh);
+
+  // 3. Bulky Goalie Chest Protector & Jersey
+  g.rect(8, bodyY, 16, 9, jersey.base);
+  g.vline(8, bodyY + 2, 6, jersey.hi);
+  g.vline(23, bodyY + 2, 6, jersey.sh);
+  // Shoulder yoke
+  g.hline(9, bodyY, 14, shoulder.hi);
+  g.hline(8, bodyY + 1, 16, shoulder.base);
+  g.hline(8, bodyY + 2, 16, shoulder.sh);
+  // Crest + hem stripes
+  g.rect(14, bodyY + 3, 4, 3, trim.hi);
+  g.px(15, bodyY + 4, "#ffffff");
+  g.hline(8, bodyY + 7, 16, trim.base);
+  g.hline(8, bodyY + 8, 16, "#f8fafc");
+
+  // 4. Wide Goalie Paddle Stick (held in right/blocker hand)
+  if (frameIdx === 1) {
+    // Flat across five-hole
+    g.line(23, 19, 18, 27, "#c6925c");
+    g.rect(11, 27, 9, 3, "#d4a373");
+    g.hline(11, 28, 8, "#f8fafc");
+  } else {
+    g.line(24, bodyY + 5, 21, 28, "#c6925c");
+    g.line(25, bodyY + 5, 22, 28, "#8b5a2b");
+    g.rect(14, 27, 9, 3, "#d4a373");
+    g.hline(14, 28, 7, "#f8fafc");
   }
-  return c;
+
+  // 5. Blocker (right side) & Trapper Catching Glove (left side)
+  // Blocker pad
+  g.rect(22, bodyY + 4, 5, 5, "#f8fafc");
+  g.vline(24, bodyY + 4, 5, trim.base);
+  g.vline(26, bodyY + 4, 5, "#cbd5e1");
+
+  // Trapper glove
+  if (frameIdx === 2) {
+    // High glove save snag!
+    g.line(9, bodyY + 2, 5, bodyY - 2, jersey.hi);
+    g.rect(2, bodyY - 4, 5, 5, "#f8fafc");
+    g.rect(3, bodyY - 3, 3, 3, trim.base);
+    g.px(4, bodyY - 2, "#1e293b"); // glove pocket
+  } else {
+    g.rect(4, bodyY + 4, 5, 5, "#f8fafc");
+    g.rect(5, bodyY + 5, 3, 3, trim.base);
+    g.px(6, bodyY + 6, "#1e293b");
+  }
+
+  // 6. Contoured Goalie Mask (#75 Logan custom Hogs paint or team trim)
+  drawGoalieMask(g, 12, maskY, trim, opts.customMask);
+
+  // 7. Crisp 1px GBA dark outline
+  g.addOutline(OUTLINE);
+
+  return g.toCanvas();
 }
 
 export function getGoalieFrames(opts) {
-  const raw = rawFrames.goalie;
-  if (!raw) return null;
-
-  const key = ["G", opts.jersey || "", opts.shoulder || "", opts.trim || "", opts.customMask || ""].join("|");
-  const cached = goalieCache.get(key);
-  if (cached) return cached;
-
-  const frames = raw.map((imgData) => buildGoalieFrame(imgData, opts));
+  const key = [
+    "goalie",
+    opts.jersey || "",
+    opts.shoulder || "",
+    opts.trim || "",
+    opts.pants || "",
+    opts.customMask || "",
+  ].join("|");
+  if (goalieCache.has(key)) return goalieCache.get(key);
+  const frames = [0, 1, 2, 3].map((idx) => buildGoaliePose(idx, opts));
   goalieCache.set(key, frames);
   return frames;
+}
+
+// =========================================================================
+// 16-BIT GBA SEATED BENCH PLAYERS (24x28, 3/4 PROFILE FACING ICE)
+// =========================================================================
+const benchCache = new Map();
+
+export function getBenchPlayerSprite(opts) {
+  const key = [
+    "bench",
+    opts.jersey || "",
+    opts.shoulder || "",
+    opts.trim || "",
+    opts.pants || "",
+    opts.helmet || "",
+    opts.skin || "#eab286",
+    opts.hasStick !== false ? "1" : "0",
+  ].join("|");
+  if (benchCache.has(key)) return benchCache.get(key);
+
+  const g = new PixelCanvas(24, 28);
+  const jersey = makeTone(opts.jersey || "#14161b");
+  const shoulder = makeTone(opts.shoulder || opts.jersey || "#14161b");
+  const trim = makeTone(opts.trim || "#d42027");
+  const pants = makeTone(opts.pants || "#14161b");
+  const helm = makeTone(opts.helmet || "#181a20");
+  const skin = makeTone(opts.skin || "#eab286");
+
+  // Facing LEFT by default (caller flips horizontally when sitting on left bench facing right)
+  // 1. Seated legs & skates (bent knees sitting on bench plank)
+  g.rect(7, 18, 9, 4, pants.base);
+  g.hline(7, 18, 9, pants.hi);
+  g.hline(7, 21, 9, pants.sh);
+  // Lower legs / socks going down from knee
+  g.rect(6, 21, 4, 3, jersey.base);
+  g.hline(6, 22, 4, trim.base);
+  // Skate boots with white laces & steel blades
+  g.rect(5, 24, 5, 2, "#1e2430");
+  g.px(6, 24, "#f8fafc");
+  g.hline(5, 26, 5, "#e2e8f0");
+
+  // 2. Seated Jersey Torso (leaning slightly forward watching the play)
+  g.rect(8, 10, 8, 8, jersey.base);
+  g.vline(8, 11, 6, jersey.hi);
+  g.vline(15, 11, 6, jersey.sh);
+  // Shoulder yoke
+  g.hline(9, 10, 6, shoulder.hi);
+  g.hline(8, 11, 8, shoulder.base);
+  // Sleeve & glove resting on knee / gripping upright stick
+  g.rect(9, 13, 4, 4, jersey.hi);
+  g.rect(6, 15, 3, 3, "#1e2430");
+  g.px(6, 15, trim.base);
+  // Waist stripes
+  g.hline(8, 16, 8, trim.base);
+  g.hline(8, 17, 8, "#f8fafc");
+
+  // 3. Upright Hockey Stick held between knees
+  if (opts.hasStick !== false) {
+    g.vline(5, 5, 19, "#a67546");
+    g.vline(6, 5, 10, "#7c5128");
+    // Taped blade resting on floor
+    g.hline(2, 24, 4, "#1e293b");
+    g.hline(3, 24, 2, "#f8fafc");
+  }
+
+  // 4. Expressive 16-bit Pixel Head & Helmet Profile
+  g.rect(9, 6, 4, 4, skin.base);
+  g.px(9, 6, skin.hi);
+  g.px(10, 7, "#0e1118"); // eye watching the ice
+  // Helmet dome
+  g.hline(10, 2, 4, helm.hi);
+  g.hline(9, 3, 6, helm.base);
+  g.px(10, 3, helm.hi);
+  g.hline(9, 4, 6, helm.base);
+  g.hline(9, 5, 6, helm.sh);
+  g.rect(13, 5, 2, 3, helm.sh); // back/ear guard
+  // Wire cage bars
+  g.px(8, 7, "#94a3b8");
+  g.px(8, 8, "#64748b");
+  g.px(9, 8, "#94a3b8");
+
+  g.addOutline(OUTLINE);
+  const canvas = g.toCanvas();
+  benchCache.set(key, canvas);
+  return canvas;
+}
+
+// =========================================================================
+// 16-BIT GBA SEATED BLEACHER SPECTATORS (20x24, VARIED JACKETS/HATS/CHEER)
+// =========================================================================
+const spectatorCache = new Map();
+
+export function getSpectatorSprite(opts) {
+  const key = [
+    "spec",
+    opts.jacket || "#1d4ed8",
+    opts.skin || "#eab286",
+    opts.hat || "#1e293b",
+    opts.hasBeanie ? "B" : opts.hasCap ? "C" : "H",
+    opts.hasCoffee ? "1" : "0",
+    opts.cheering ? "Y" : "N",
+  ].join("|");
+  if (spectatorCache.has(key)) return spectatorCache.get(key);
+
+  const g = new PixelCanvas(20, 24);
+  const jacket = makeTone(opts.jacket || "#1d4ed8");
+  const skin = makeTone(opts.skin || "#eab286");
+  const hat = makeTone(opts.hat || "#1e293b");
+  const jeans = makeTone("#334155");
+
+  // Facing LEFT by default (caller flips horizontally for left-side bleachers facing right)
+  // 1. Seated legs/jeans & shoes
+  g.rect(6, 16, 8, 3, jeans.base);
+  g.hline(6, 16, 8, jeans.hi);
+  g.rect(5, 19, 3, 2, jeans.sh);
+  g.rect(4, 21, 4, 2, "#1e2430"); // winter boot
+
+  // 2. Winter Jacket / Hoodie Torso (3-tone shaded)
+  g.rect(6, 9, 8, 7, jacket.base);
+  g.vline(6, 10, 6, jacket.hi);
+  g.vline(13, 10, 6, jacket.sh);
+  g.hline(7, 9, 6, jacket.hi);
+  // Hoodie collar / scarf accent
+  g.hline(7, 10, 5, "#e2e8f0");
+
+  // Arms: cheering raised high OR resting / holding hot rink coffee!
+  if (opts.cheering) {
+    g.line(6, 11, 3, 5, jacket.hi);
+    g.rect(2, 3, 2, 2, skin.base);
+    g.line(13, 11, 16, 5, jacket.sh);
+    g.rect(16, 3, 2, 2, skin.base);
+  } else {
+    g.rect(6, 12, 3, 3, jacket.hi);
+    g.px(5, 14, skin.base);
+    if (opts.hasCoffee) {
+      // Hot rink coffee cup with white lid
+      g.rect(3, 12, 2, 3, "#f8fafc");
+      g.hline(3, 12, 2, "#92400e");
+    }
+  }
+
+  // 3. Head & Face (expressive pixel profile)
+  g.rect(7, 5, 5, 4, skin.base);
+  g.px(7, 5, skin.hi);
+  g.px(8, 6, "#0e1118"); // eye
+
+  // 4. Winter Beanie (with pom-pom!), Baseball Cap, or Hair
+  if (opts.hasBeanie) {
+    g.hline(8, 2, 4, hat.hi);
+    g.hline(7, 3, 6, hat.base);
+    g.hline(7, 4, 6, hat.sh);
+    g.rect(9, 1, 2, 1, "#f8fafc"); // pom-pom!
+  } else if (opts.hasCap) {
+    g.hline(7, 3, 5, hat.hi);
+    g.hline(5, 4, 7, hat.base); // cap brim extending left
+    g.px(11, 4, hat.sh);
+  } else {
+    g.hline(8, 3, 4, hat.hi);
+    g.hline(7, 4, 6, hat.base);
+    g.rect(11, 5, 2, 3, hat.sh);
+  }
+
+  g.addOutline(OUTLINE);
+  const canvas = g.toCanvas();
+  spectatorCache.set(key, canvas);
+  return canvas;
 }
