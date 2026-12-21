@@ -2147,7 +2147,10 @@ export function drawSkater(ctx, sim, s) {
   const isControlled = s.id === sim.controlledId;
   const build = s.build || 1.0;
 
-  let drawSize = (s.role === "goalie" ? 78 : 74) * build;
+  // Sprite identity follows the player's roster identity, not the lineup slot:
+  // #75 Logan always wears his goalie gear + Hogs mask; skaters always keep their own look.
+  const goalieSprite = s.useGoalieSprite ?? (s.role === "goalie");
+  let drawSize = (goalieSprite ? 78 : 74) * build;
   const footY = Math.round(12 * build);
 
   if (Math.abs(s.dirX) > 0.12) {
@@ -2227,20 +2230,67 @@ export function drawSkater(ctx, sim, s) {
   let frameCanvas = null;
   let flipX = false;
 
-  if (s.role === "goalie") {
+  const incomingFast = !!(sim.puck && Math.abs(sim.puck.y - s.y) < 150 && Math.hypot(sim.puck.vx, sim.puck.vy) > 280);
+  if (goalieSprite) {
     const frames = getGoalieFrames(spriteOpts);
-    if (frames) {
-      let gIdx = 0;
-      if (s.goalieAnimTimer > 0) {
-        if (s.goalieAnim === "butterfly") gIdx = 1;
-        else if (s.goalieAnim === "glove") gIdx = 2;
-        else if (s.goalieAnim === "padkick") gIdx = 3;
-      } else if (sim.puck && Math.abs(sim.puck.y - s.y) < 150 && Math.hypot(sim.puck.vx, sim.puck.vy) > 280) {
-        gIdx = 1;
+    if (s.role === "goalie") {
+      // Goalie in net: face the puck, save poses on saves / incoming shots.
+      if (frames) {
+        let gIdx = 0;
+        if (s.goalieAnimTimer > 0) {
+          if (s.goalieAnim === "butterfly") gIdx = 1;
+          else if (s.goalieAnim === "glove") gIdx = 2;
+          else if (s.goalieAnim === "padkick") gIdx = 3;
+        } else if (incomingFast) {
+          gIdx = 1;
+        }
+        frameCanvas = frames[gIdx] || frames[0];
       }
-      frameCanvas = frames[gIdx] || frames[0];
+      flipX = sim.puck ? sim.puck.x < s.x : false;
+    } else {
+      // #75 Logan skating out in full goalie gear: face his skating direction.
+      if (frames) {
+        let gIdx = 0; // ready stance
+        const speed = Math.hypot(s.vx || 0, s.vy || 0);
+        const safePhase = Number.isFinite(s.stridePhase) ? s.stridePhase : 0;
+        if (s.animAction === "celly" && s.animTimer > 0) {
+          gIdx = 2; // glove raised in celebration
+        } else if ((s.animAction === "slapshot" && s.animTimer > 0) || s.charge > 0.08) {
+          gIdx = 3; // stick loaded / follow-through
+        } else if ((s.animAction === "check" && s.animTimer > 0) || (s.animAction === "poke" && s.animTimer > 0)) {
+          gIdx = 3;
+        } else if ((s.animAction === "recoil" && s.animTimer > 0) || s.stunTimer > 0) {
+          gIdx = 1;
+        } else if (speed > 16) {
+          gIdx = (Math.floor(safePhase * 1.45) & 1) ? 3 : 0; // stride: ready <-> skate push
+        }
+        frameCanvas = frames[gIdx] || frames[0];
+      }
+      // Goalie art faces LEFT by default; mirror when skating right.
+      flipX = facing > 0;
     }
-    flipX = sim.puck ? sim.puck.x < s.x : false;
+  } else if (s.role === "goalie") {
+    // Unpadded skater playing goalie: their own skater sprite, facing the puck,
+    // actively lunging / dropping / kicking at shots with the goalie save timing.
+    const savePose = s.goalieAnimTimer > 0 ? s.goalieAnim : (incomingFast ? "butterfly" : null);
+    let sheetName = "skating";
+    let fIdx = 0;
+    let crouchY = 0;
+    let tilt = 0;
+    let squash = 1;
+    const puckSide = sim.puck && sim.puck.x < s.x ? -1 : 1;
+    if (savePose === "butterfly") {
+      sheetName = "actions"; fIdx = 0; crouchY = 7; squash = 0.84; // low lunge: drops down into a butterfly-style crouch
+    } else if (savePose === "glove") {
+      sheetName = "actions"; fIdx = 0; crouchY = 2; tilt = puckSide * 0.22; // reaches out
+    } else if (savePose === "padkick") {
+      sheetName = "actions"; fIdx = 1; crouchY = 3; tilt = puckSide * 0.30; // lunges / kicks out
+    }
+    const frames = getSkaterSheet(sheetName, spriteOpts);
+    if (frames) frameCanvas = frames[fIdx] || frames[0];
+    // Skater art faces LEFT by default; mirror to face the puck on the right.
+    flipX = sim.puck ? sim.puck.x > s.x : false;
+    s._unpaddedDraw = { crouchY, tilt, squash };
   } else {
     let sheetName = "skating";
     let fIdx = 0;
@@ -2282,6 +2332,12 @@ export function drawSkater(ctx, sim, s) {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     if (flipX) ctx.scale(-1, 1);
+    const ud = (!goalieSprite && s.role === "goalie") ? s._unpaddedDraw : null;
+    if (ud && (ud.crouchY || ud.tilt)) {
+      ctx.translate(0, ud.crouchY * build);
+      if (ud.tilt) ctx.rotate(flipX ? -ud.tilt : ud.tilt);
+      if (ud.squash && ud.squash !== 1) ctx.scale(1, ud.squash);
+    }
     if (s.stunTimer > 0 && Math.floor((sim.elapsed || 0) * 24) % 2 === 0) {
       ctx.globalAlpha = 0.72;
     }

@@ -432,13 +432,14 @@ function renderSeason() {
 function renderLineup() {
   renderDifficultyPills("lineup-diff-row");
   const activeIds = new Set([...state.lineup.offense, ...state.lineup.defense, state.lineup.goalie]);
-  const benchSkaters = HOGS_ROSTER.filter((p) => p.role === "skater" && !activeIds.has(p.id));
+  // Anyone not starting (offense / defense / goalie) is on the bench — including #75 Logan if benched.
+  const benchPlayers = HOGS_ROSTER.filter((p) => !activeIds.has(p.id));
 
   const makeCard = (playerId, loc) => {
     const p = HOGS_BY_ID[playerId];
     const div = document.createElement("div");
     div.className = "player-card";
-    div.draggable = p.role === "skater";
+    div.draggable = true; // any Hogs player (incl. #75 Logan) can move to any slot, Goalie included
     if (state.swapPick && state.swapPick.playerId === playerId) div.classList.add("selected-swap");
 
     // Roster cards stay clean: number + name only (no helmet/pants color swatches or gear labels).
@@ -447,8 +448,7 @@ function renderLineup() {
       <div class="player-name">${p.name}</div>
     `;
 
-    if (p.role === "skater") {
-      // Tap-to-swap (mobile friendly)
+    // Tap-to-swap (mobile friendly)
       div.onclick = () => {
         if (!state.swapPick) {
           state.swapPick = { playerId, loc };
@@ -481,7 +481,6 @@ function renderLineup() {
           }
         } catch {}
       };
-    }
     return div;
   };
 
@@ -494,13 +493,14 @@ function renderLineup() {
   state.lineup.offense.forEach((id, idx) => offEl.appendChild(makeCard(id, { group: "offense", idx })));
   state.lineup.defense.forEach((id, idx) => defEl.appendChild(makeCard(id, { group: "defense", idx })));
   gEl.appendChild(makeCard(state.lineup.goalie, { group: "goalie", idx: 0 }));
-  benchSkaters.forEach((p) => benchEl.appendChild(makeCard(p.id, { group: "bench", idx: -1 })));
+  benchPlayers.forEach((p) => benchEl.appendChild(makeCard(p.id, { group: "bench", idx: -1 })));
 }
 
 function swapLineupPlayers(a, b) {
   const setSlot = (loc, id) => {
     if (loc.group === "offense") state.lineup.offense[loc.idx] = id;
     if (loc.group === "defense") state.lineup.defense[loc.idx] = id;
+    if (loc.group === "goalie") state.lineup.goalie = id;
   };
   if (a.loc.group !== "bench" && b.loc.group !== "bench") {
     setSlot(a.loc, b.playerId);

@@ -6,6 +6,7 @@ import {
   BENCH_YELLS,
   DIFFICULTIES,
   HOGS_BY_ID,
+  HOGS_ROSTER,
   HOGS_CLUB,
   RINK_BY_ID,
   SIZE_TIERS,
@@ -169,10 +170,12 @@ export class HogsSim {
     ];
     for (const entry of hogsSlots) {
       const p = HOGS_BY_ID[entry.id] || HOGS_BY_ID.benjamin47;
-      this.skaters.push(this.makeSkater(p, "hogs", entry.slot, entry.lane));
+      // Whoever sits in a Forward / Defense slot skates out (even #75 Logan).
+      this.skaters.push(this.makeSkater(p, "hogs", entry.slot, entry.lane, "skater"));
     }
     const gData = HOGS_BY_ID[goalieId] || HOGS_BY_ID.logan75;
-    this.skaters.push(this.makeSkater(gData, "hogs", "G", 0));
+    // Whoever sits in the Goalie slot plays goalie (regardless of roster identity).
+    this.skaters.push(this.makeSkater(gData, "hogs", "G", 0, "goalie"));
 
     // Opponent 5 skaters + goalie (uses named team rosters including Easter egg players!)
     const oppNames = this.rink.opponent.rosterNames || ["A", "B", "C", "D", "E", "G"];
@@ -234,19 +237,25 @@ export class HogsSim {
         },
         "opp",
         "G",
-        0
+        0,
+        "goalie"
       )
     );
   }
 
-  makeSkater(rosterObj, team, slot, lane) {
+  // playRole: in-game position ("goalie" = crease/saves, "skater" = skates/passes/shoots).
+  // Defaults to the slot when omitted. The drawn sprite is always the player's own
+  // roster identity (useGoalieSprite), independent of where they are lined up.
+  makeSkater(rosterObj, team, slot, lane, playRole = null) {
     const tierCfg = SIZE_TIERS[rosterObj.tier] || SIZE_TIERS.average;
     return {
       id: rosterObj.id,
       number: rosterObj.number,
       name: rosterObj.name,
       shortName: rosterObj.shortName || rosterObj.name,
-      role: rosterObj.role,
+      role: playRole || (slot === "G" ? "goalie" : "skater"),
+      spriteRole: rosterObj.role === "goalie" ? "goalie" : "skater",
+      useGoalieSprite: rosterObj.role === "goalie",
       team,
       slot, // "F" | "D" | "G"
       lane,
@@ -361,9 +370,16 @@ export class HogsSim {
     };
     this.skaters = [];
     const chosen = HOGS_BY_ID[this.selectedSkaterId] || HOGS_BY_ID.benjamin47;
-    const hogsGoalie = HOGS_BY_ID[this.lineup.goalie] || HOGS_BY_ID.logan75;
-    this.skaters.push(this.makeSkater(chosen, "hogs", "F", 0));
-    this.skaters.push(this.makeSkater(hogsGoalie, "hogs", "G", 0));
+    let hogsGoalie = HOGS_BY_ID[this.lineup.goalie] || HOGS_BY_ID.logan75;
+    // If the chosen skills shooter is the player currently lined up in net, put #75 Logan
+    // (or any other roster player) in the skills net so no player appears twice.
+    if (hogsGoalie.id === chosen.id) {
+      hogsGoalie = (HOGS_BY_ID.logan75 && HOGS_BY_ID.logan75.id !== chosen.id)
+        ? HOGS_BY_ID.logan75
+        : HOGS_ROSTER.find((p) => p.id !== chosen.id) || hogsGoalie;
+    }
+    this.skaters.push(this.makeSkater(chosen, "hogs", "F", 0, "skater"));
+    this.skaters.push(this.makeSkater(hogsGoalie, "hogs", "G", 0, "goalie"));
     this.skaters.push(
       this.makeSkater(
         {
@@ -383,7 +399,7 @@ export class HogsSim {
           helmet: this.oppKit.helmet, pants: this.oppKit.pants, ponytail: null,
           traits: { skate: 0.94, shotPower: 0.9, aim: 0.35, grit: 1.1, hitsToStrip: 3 },
         },
-        "opp", "G", 0
+        "opp", "G", 0, "goalie"
       )
     );
     this.puck = {
@@ -934,8 +950,10 @@ export class HogsSim {
     }
 
     const staminaFactor = 0.70 + 0.30 * Math.min(1, s.stamina / 0.25);
-    const maxSpeed = 238 * s.traits.skate * staminaFactor * (s.onFire ? 1.06 : 1.0);
-    const accel = 920 * (s.traits.agility || 1.05);
+    // #75 Logan skating out still wears full goalie pads: slightly bulkier / slower-turning.
+    const padBulk = s.useGoalieSprite ? 0.93 : 1.0;
+    const maxSpeed = 238 * s.traits.skate * staminaFactor * (s.onFire ? 1.06 : 1.0) * padBulk;
+    const accel = 920 * (s.traits.agility || 1.05) * (s.useGoalieSprite ? 0.86 : 1.0);
 
     if (mag > 0.08) {
       const nx = mx / mag;
@@ -1081,8 +1099,8 @@ export class HogsSim {
       else s.stamina = Math.min(1, s.stamina + dt * 0.20);
 
       const staminaFactor = 0.70 + 0.30 * Math.min(1, s.stamina / 0.25);
-      const maxSpeed = 232 * s.traits.skate * staminaFactor;
-      const accel = 840 * (s.traits.agility || 1.0);
+      const maxSpeed = 232 * s.traits.skate * staminaFactor * (s.useGoalieSprite ? 0.93 : 1.0);
+      const accel = 840 * (s.traits.agility || 1.0) * (s.useGoalieSprite ? 0.86 : 1.0);
       s.vx += nx * accel * effort * dt;
       s.vy += ny * accel * effort * dt;
       const spd = hypot(s.vx, s.vy);
@@ -1110,7 +1128,9 @@ export class HogsSim {
       return;
     }
 
-    const react = isHogs ? 0.84 : this.diff.goalieReact;
+    let react = isHogs ? 0.84 : this.diff.goalieReact;
+    // Unpadded skater in net: weaker lateral goalie positioning (slower to slide across).
+    if (isHogs && !g.useGoalieSprite) react *= 0.68;
     let targetX = clamp(this.puck.x, this.centerX - this.netHalfW + 8, this.centerX + this.netHalfW - 8);
 
     // User's analog stick partially nudges Hogs goalie left-right when defending!
@@ -1132,7 +1152,7 @@ export class HogsSim {
     const livePuck = !pk.ownerId && hypot(pk.vx, pk.vy) > 300;
     const dxTrack = targetX - g.x;
     if (livePuck && Math.abs(dxTrack) > 1.5) {
-      const floor = 170 * clamp(react / 0.84, 0.5, 1.1) * (pk.isOneTimer ? 0.8 : 1.0);
+      const floor = 170 * clamp(react / 0.84, 0.3, 1.1) * (pk.isOneTimer ? 0.8 : 1.0);
       if (Math.abs(g.vx) < floor) {
         const dir = Math.sign(dxTrack);
         // never overshoot the target within this step
@@ -1410,8 +1430,29 @@ export class HogsSim {
         const d = hypot(p.x - s.x, p.y - s.y);
         if (s.role === "goalie") {
           // One-timers beat goalies with reduced reach (NHL '94 lineage), not raw speed
-          const goaliePad = p.isOneTimer ? 2 : 7;
+          // Unpadded skater in net (no goalie pads): almost no extra reach vs Logan's full pads.
+          const unpadded = s.team === "hogs" && !s.useGoalieSprite;
+          const goaliePad = unpadded ? (p.isOneTimer ? 0 : 1) : (p.isOneTimer ? 2 : 7);
           if (d < s.radius + p.r + goaliePad) {
+            if (unpadded) {
+              // Puck got to the unpadded skater-goalie: they still whiff / deflect badly a lot.
+              const stopped = Math.random() < (p.isOneTimer ? 0.30 : 0.48);
+              const dxSave0 = p.x - s.x;
+              s.goalieAnim = dxSave0 < -10 ? "glove" : Math.abs(dxSave0) > 10 ? "padkick" : "butterfly";
+              s.goalieAnimTimer = 0.62;
+              if (!stopped) {
+                // Puck sneaks through / squirts past them toward the net. Nudge it
+                // past their body along its path so it doesn't re-collide next frame.
+                const pspd = hypot(p.vx, p.vy) || 1;
+                const clear = s.radius + p.r + 3;
+                p.x += (p.vx / pspd) * clear;
+                p.y += (p.vy / pspd) * clear;
+                p.vx *= 0.9;
+                p.vy *= 0.9;
+                p.pickupLock = 0.08;
+                continue;
+              }
+            }
             // Goalie save / catch! Pick expressive cel-shaded save pose!
             const dxSave = p.x - s.x;
             s.goalieAnim = dxSave < -10 ? "glove" : Math.abs(dxSave) > 10 ? "padkick" : "butterfly";
@@ -1428,13 +1469,16 @@ export class HogsSim {
               this.finishShootoutAttempt(false, "SAVE!");
               return;
             }
-            // ~40% of 5v5 saves kick out a pad rebound angled into the slot/corner
-            if (Math.random() < 0.40) {
+            // ~40% of 5v5 saves kick out a pad rebound angled into the slot/corner.
+            // Unpadded skater-goalies have poor rebound control: loose pucks ~75% of the time.
+            if (Math.random() < (unpadded ? 0.75 : 0.40)) {
               const side = dxSave === 0 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(dxSave);
               const outSign = s.team === "hogs" ? -1 : 1; // away from the goalie's own net
               const reb = clamp(Math.max(spd * 0.45, 240), 240, 480);
               // widen the angle toward the corner when the save was made out on the pads
-              const wide = Math.abs(dxSave) > 10 ? 0.86 : 0.66;
+              const wide = unpadded
+                ? 0.55 + Math.random() * 0.42 // wild, uncontrolled rebound
+                : Math.abs(dxSave) > 10 ? 0.86 : 0.66;
               p.vx = side * reb * wide;
               p.vy = outSign * reb * Math.sqrt(Math.max(0.05, 1 - wide * wide));
               p.x = s.x + side * (s.radius + p.r + 3);

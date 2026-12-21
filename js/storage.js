@@ -3,7 +3,7 @@
 // Top-4 Playoffs Bracket, Per-Slot Championship Banners + Team Photo,
 // Mid-Game Save & Resume, and Skills Records.
 
-import { DEFAULT_LINEUP, HOGS_CLUB, RINKS, RINK_BY_ID } from "./data.js";
+import { DEFAULT_LINEUP, HOGS_CLUB, HOGS_BY_ID, RINKS, RINK_BY_ID } from "./data.js";
 
 const KEYS = {
   lineup: "hogs5_lineup_v1",
@@ -65,7 +65,19 @@ export function loadLineup() {
     Array.isArray(saved.defense) && saved.defense.length === 2 &&
     typeof saved.goalie === "string"
   ) {
-    return saved;
+    // Full position freedom: ANY valid Hogs roster player (skaters or #75 Logan) may
+    // sit in offense, defense, or goalie — as long as all six starters are real,
+    // distinct roster IDs. Otherwise fall back to the default lineup (Logan in net).
+    const ids = [...saved.offense, ...saved.defense, saved.goalie];
+    const allValid = ids.every((id) => typeof id === "string" && !!HOGS_BY_ID[id]);
+    const noDupes = new Set(ids).size === ids.length;
+    if (allValid && noDupes) {
+      return {
+        offense: [...saved.offense],
+        defense: [...saved.defense],
+        goalie: saved.goalie,
+      };
+    }
   }
   return structuredClone(DEFAULT_LINEUP);
 }
