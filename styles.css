@@ -875,3 +875,223 @@ html, body, #app {
 @media (max-width: 480px) {
   #screen-season .top-bar h3 { font-size: 9px; letter-spacing: 0; white-space: nowrap; }
 }
+
+/* =========================================================================
+   HD-18 — Rounded retro-fill Hogs buttons + bigger, readable menu/UI fonts
+   Hillsborough Hogs palette: crimson red #c81d25 / #991b1b, charcoal #1b1f2a / #11141b.
+   ========================================================================= */
+:root {
+  --hogs-red-top: #c81d25;
+  --hogs-red-bot: #991b1b;
+  --hogs-red-sheen: #ef4444;
+  --hogs-char-top: #1b1f2a;
+  --hogs-char-bot: #11141b;
+  --hogs-steel: #475569;
+  --hogs-text: #f8fafc;
+  --hogs-sub: #cbd5e1;
+}
+
+/* Larger, readable body text (Silkscreen / retro mono at comfortable sizes) */
+.muted { font-size: 14px; }
+.hint-text { font-size: 14px; }
+.splash-sub { font-size: 12px; }
+.splash-tagline { font-size: 14.5px; }
+.top-bar h3 { font-size: 14px; }
+.brand-text { font-size: 13px; }
+.badge-red { font-size: 10px; }
+.menu-hero h2 { font-size: 17px; }
+.tile-title { font-size: 17px; }
+.tile-desc { font-size: 14px; font-weight: 700; color: var(--hogs-sub); line-height: 1.4; }
+.panel h4 { font-size: 14px; }
+.pill { font-size: 14px; }
+.rink-name { font-size: 15px; }
+.rink-opp { font-size: 12.5px; }
+.rink-desc { font-size: 13.5px; }
+.standings-table { font-size: 14px; }
+.standings-table th { font-size: 12.5px; }
+.sched-row { font-size: 14px; }
+.bracket-round { font-size: 12.5px; }
+.bracket-team { font-size: 14px; }
+.slot-name { font-size: 14px; }
+.slot-badge { font-size: 11.5px; }
+.slot-meta { font-size: 13px; }
+.slot-titles { font-size: 12.5px; }
+.career-bar { font-size: 13.5px; }
+.banner-chip { font-size: 12px; }
+.champ-banner-box { font-size: 12px; }
+.champ-player-badge { font-size: 12.5px; }
+.champ-photo-placeholder { font-size: 13.5px; }
+.player-num { font-size: 16px; }
+.player-name { font-size: 13.5px; line-height: 1.25; overflow-wrap: anywhere; }
+.skater-chip { font-size: 13px; }
+.course-btn { font-size: 14px; }
+.rec-line { font-size: 13.5px; }
+.skill-card p { font-size: 14px; }
+.resume-title { font-size: 15px; }
+.resume-sub { font-size: 13.5px; }
+.summary-body { font-size: 15px; }
+.modal-card p { font-size: 13.5px !important; }
+
+/* Action buttons: rounded retro-fill */
+.btn {
+  border-radius: 8px;
+  font-size: 14px;
+  border: 2px solid #05070b;
+  color: var(--hogs-text);
+  background: linear-gradient(180deg, #2a3040 0%, var(--hogs-char-top) 45%, var(--hogs-char-bot) 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(203, 213, 225, 0.28),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.45),
+    0 2px 0 #05070b;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.6);
+}
+.btn:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.4), 0 1px 0 #05070b;
+}
+.btn-primary {
+  background: linear-gradient(180deg, #dc2a32 0%, var(--hogs-red-top) 45%, var(--hogs-red-bot) 100%);
+  border-color: #3b0709;
+  color: #ffffff;
+  box-shadow:
+    inset 0 2px 0 var(--hogs-red-sheen),
+    inset 0 -3px 0 rgba(60, 5, 8, 0.55),
+    0 2px 0 #3b0709;
+}
+.btn-danger {
+  background: linear-gradient(180deg, #b91c1c 0%, #991b1b 50%, #6f1212 100%);
+  border-color: #3b0709;
+  box-shadow: inset 0 2px 0 #ef4444, inset 0 -3px 0 rgba(40, 4, 4, 0.55), 0 2px 0 #3b0709;
+}
+.btn-ghost {
+  background: linear-gradient(180deg, #262c3a 0%, var(--hogs-char-top) 50%, var(--hogs-char-bot) 100%);
+  border: 2px solid var(--hogs-steel);
+  color: var(--hogs-text);
+  box-shadow: inset 0 2px 0 rgba(203, 213, 225, 0.22), inset 0 -2px 0 rgba(0, 0, 0, 0.4), 0 2px 0 #05070b;
+}
+.btn-sm { padding: 7px 11px; font-size: 12.5px; }
+.btn-lg { padding: 13px; font-size: 15px; }
+.btn-xl { padding: 14px; font-size: 15px; }
+.badge-red { border-radius: 5px; background: linear-gradient(180deg, var(--hogs-red-top), var(--hogs-red-bot)); }
+
+/* Main menu tiles: rounded retro-fill, charcoal with steel/crimson accents */
+.menu-tile {
+  border-radius: 10px;
+  padding: 15px 16px;
+  background: linear-gradient(180deg, #262c3b 0%, var(--hogs-char-top) 42%, var(--hogs-char-bot) 100%);
+  border: 2px solid var(--hogs-steel);
+  box-shadow:
+    inset 0 2px 0 rgba(203, 213, 225, 0.26),
+    inset 0 -4px 0 rgba(0, 0, 0, 0.42),
+    inset 4px 0 0 var(--hogs-red-top),
+    0 3px 0 #05070b;
+  color: var(--hogs-text);
+}
+.menu-tile:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.4), inset 4px 0 0 var(--hogs-red-top), 0 1px 0 #05070b;
+}
+.menu-tile.tile-red,
+#nav-lineup {
+  background: linear-gradient(180deg, #dc2a32 0%, var(--hogs-red-top) 42%, var(--hogs-red-bot) 100%);
+  border-color: #ef4444;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -4px 0 rgba(60, 5, 8, 0.5),
+    0 3px 0 #3b0709;
+}
+.menu-tile.tile-red .tile-desc,
+#nav-lineup .tile-desc { color: #ffe4e6; }
+#nav-lineup:active,
+.menu-tile.tile-red:active { box-shadow: inset 0 2px 0 rgba(60, 5, 8, 0.45), 0 1px 0 #3b0709; }
+.tile-title { color: #ffffff; text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.55); }
+
+/* Panels: gently rounded retro cards */
+.panel { border-radius: 10px; }
+.resume-box { border-radius: 10px; }
+.modal-card { border-radius: 10px; }
+
+/* Difficulty / mode pills: rounded retro-fill */
+.pill {
+  border-radius: 8px;
+  padding: 9px 10px;
+  border: 2px solid var(--hogs-steel);
+  background: linear-gradient(180deg, #262c3b 0%, var(--hogs-char-top) 48%, var(--hogs-char-bot) 100%);
+  box-shadow: inset 0 2px 0 rgba(203, 213, 225, 0.22), inset 0 -3px 0 rgba(0, 0, 0, 0.42), 0 2px 0 #05070b;
+  color: var(--hogs-sub);
+}
+.pill.active {
+  background: linear-gradient(180deg, #dc2a32 0%, var(--hogs-red-top) 45%, var(--hogs-red-bot) 100%);
+  border-color: #ef4444;
+  color: #ffffff;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.32), inset 0 -3px 0 rgba(60, 5, 8, 0.5), 0 2px 0 #3b0709;
+}
+.lineup-diff-panel { border-color: var(--hogs-red-top); }
+
+/* Cards: rounded retro-fill */
+.rink-card, .slot-card, .bracket-card, .player-card {
+  border-radius: 8px;
+  background: linear-gradient(180deg, #232937 0%, var(--hogs-char-top) 50%, var(--hogs-char-bot) 100%);
+  border: 2px solid var(--hogs-steel);
+  box-shadow: inset 0 2px 0 rgba(203, 213, 225, 0.16), inset 0 -3px 0 rgba(0, 0, 0, 0.38), 0 2px 0 #05070b;
+}
+.rink-card.selected, .slot-card.active {
+  border-color: #ef4444;
+  background: linear-gradient(180deg, #3a1a20 0%, #2a1218 50%, #1c0c10 100%);
+  box-shadow: inset 4px 0 0 var(--hogs-red-top), inset 0 2px 0 rgba(239, 68, 68, 0.35), 0 2px 0 #05070b;
+}
+.player-card { padding: 9px 6px; }
+.player-card.selected-swap { border-color: var(--gold); background: linear-gradient(180deg, #3a3212, #241f0a); }
+.sched-row { border-radius: 6px; }
+.skater-chip, .course-btn {
+  border-radius: 8px;
+  border: 2px solid var(--hogs-steel);
+  background: linear-gradient(180deg, #262c3b 0%, var(--hogs-char-top) 50%, var(--hogs-char-bot) 100%);
+  box-shadow: inset 0 2px 0 rgba(203, 213, 225, 0.18), 0 2px 0 #05070b;
+}
+.skater-chip.active, .course-btn.active {
+  background: linear-gradient(180deg, #dc2a32 0%, var(--hogs-red-top) 45%, var(--hogs-red-bot) 100%);
+  border-color: #ef4444; color: #fff;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3), 0 2px 0 #3b0709;
+}
+.banner-chip { border-radius: 6px; }
+
+/* HUD labels a touch bigger on phones (kept compact so the bar fits) */
+.hud-block { border-radius: 6px; }
+@media (max-width: 640px) {
+  .hud-block { font-size: 11px; }
+}
+.ctrl-shoot { font-size: 12.5px; }
+.ctrl-pass { font-size: 11px; }
+.ctrl-hit { font-size: 10px; }
+.ctrl-switch { font-size: 10px; }
+
+/* Phone: keep the Season header title on one crisp line, but readable */
+@media (max-width: 480px) {
+  #screen-season .top-bar h3 { font-size: 11px; letter-spacing: 0; white-space: nowrap; }
+  .top-bar h3 { font-size: 13px; }
+}
+
+
+/* HD-18 phone fit: keep headers on one line with zero horizontal overflow */
+@media (max-width: 480px) {
+  .top-bar { padding: 9px 10px; gap: 6px; }
+  .top-bar h3 { white-space: nowrap; flex: 1 1 auto; text-align: center; min-width: 0; }
+  .top-bar .btn-sm { padding: 7px 8px; font-size: 12px; flex-shrink: 0; }
+  #screen-lineup .top-bar h3 { font-size: 12px; letter-spacing: 0.3px; }
+}
+
+
+/* HD-18: Season header on phones — title gets its own full-width line so it can be bigger and never collide */
+@media (max-width: 480px) {
+  #screen-season .top-bar { flex-wrap: wrap; row-gap: 6px; }
+  #screen-season .top-bar h3 {
+    order: 3;
+    flex: 0 0 100%;
+    width: 100%;
+    text-align: center;
+    font-size: 13px;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+  }
+}

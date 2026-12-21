@@ -391,10 +391,14 @@ export function drawGame(ctx, canvas, sim) {
   }
   g.globalAlpha = 1;
 
-  // 8. Quiet bench yells & crowd speech bubbles
-  drawBubbles(g, sim);
-
   g.restore();
+
+  // 8. Quiet bench yells & crowd speech bubbles (screen-space, big & readable on phones)
+  const bubbleView = { bufZoom, camX: cam.x, camY: cam.y, bufW, bufH, dpr };
+  drawBubbles(g, sim, bubbleView);
+
+  // 8b. Lane Arena heater-kid crowd cheer bubble (screen-space)
+  drawLaneHeaterBubble(g, sim, bubbleView);
 
   // 9. Classic NHL 2002 (GBA) Picture-in-Picture Faceoff Square (top-left inset during faceoffs!)
   // Scale the faceoff layout so its sprites/text rasterize at native resolution (crisp, not muddy)
@@ -2608,41 +2612,133 @@ function drawZamboniTunnelAndMachine(ctx, sim) {
   ctx.restore();
 }
 
-function drawBubbles(ctx, sim) {
-  ctx.font = 'bold 10px "Silkscreen", "Courier New", monospace';
+// HD-18: big, crisp, readable speech bubbles. Drawn in SCREEN (device-pixel) space so the
+// camera zoom on a phone never shrinks them. view = { bufZoom, camX, camY, bufW, bufH, dpr }.
+function worldToScreen(view, x, y) {
+  return {
+    x: view.bufW * 0.5 + (Math.round(x) - Math.round(view.camX)) * view.bufZoom,
+    y: view.bufH * 0.5 + (Math.round(y) - Math.round(view.camY)) * view.bufZoom,
+  };
+}
+
+function bubbleRoundRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+// White/cream rounded-retro bubble centered on (cx, cy) with a pointer tail, clamped to the canvas.
+// Sizes are CSS px, scaled by dpr.
+function drawSpeechBubble(ctx, view, text, cx, cy, opts = {}) {
+  const dpr = view.dpr || 1;
+  const W = view.bufW;
+  const H = view.bufH;
+  const margin = 4 * dpr;
+  const maxBoxW = W - margin * 2;
+  let fontPx = (opts.fontPx || 16) * dpr;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = opts.alpha == null ? 1 : opts.alpha;
+  const setFont = () => { ctx.font = 'bold ' + Math.round(fontPx) + 'px "Silkscreen", "Courier New", monospace'; };
+  setFont();
+  const padX = 10 * dpr;
+  let tw = ctx.measureText(text).width;
+  while (tw + padX * 2 > maxBoxW && fontPx > 13 * dpr) {
+    fontPx -= dpr;
+    setFont();
+    tw = ctx.measureText(text).width;
+  }
+  const lines = [text];
+  const words = text.split(" ");
+  if (tw + padX * 2 > maxBoxW && words.length > 1) {
+    let best = 1;
+    let bestDiff = Infinity;
+    for (let i = 1; i < words.length; i++) {
+      const a = ctx.measureText(words.slice(0, i).join(" ")).width;
+      const b = ctx.measureText(words.slice(i).join(" ")).width;
+      if (Math.abs(a - b) < bestDiff) { bestDiff = Math.abs(a - b); best = i; }
+    }
+    lines.length = 0;
+    lines.push(words.slice(0, best).join(" "), words.slice(best).join(" "));
+    tw = Math.max(...lines.map((l) => ctx.measureText(l).width));
+  }
+  const lineH = fontPx * 1.25;
+  const padY = 7 * dpr;
+  const bw = Math.min(maxBoxW, Math.round(tw + padX * 2));
+  const bh = Math.round(lineH * lines.length + padY * 2);
+  const tailH = 8 * dpr;
+  const tailW = 10 * dpr;
+  let left = Math.round(cx - bw / 2);
+  left = Math.max(margin, Math.min(W - margin - bw, left));
+  const topSafe = (opts.topSafe || 0) * dpr;
+  let top = Math.round(cy - tailH - bh);
+  let tailDown = true;
+  if (top < margin + topSafe) {
+    top = Math.round(cy + tailH);
+    tailDown = false;
+  }
+  top = Math.max(margin, Math.min(H - margin - bh, top));
+  const r = Math.min(8 * dpr, bh / 2);
+
+  ctx.fillStyle = "rgba(5, 7, 12, 0.55)";
+  bubbleRoundRectPath(ctx, left + 2 * dpr, top + 3 * dpr, bw, bh, r);
+  ctx.fill();
+
+  bubbleRoundRectPath(ctx, left, top, bw, bh, r);
+  ctx.fillStyle = "#fffdf5";
+  ctx.fill();
+  ctx.lineWidth = 2 * dpr;
+  ctx.strokeStyle = "#0e1118";
+  ctx.lineJoin = "round";
+  ctx.stroke();
+
+  const tailX = Math.max(left + r + tailW / 2, Math.min(left + bw - r - tailW / 2, cx));
+  ctx.beginPath();
+  if (tailDown) {
+    ctx.moveTo(tailX - tailW / 2, top + bh - dpr);
+    ctx.lineTo(tailX + tailW / 2, top + bh - dpr);
+    ctx.lineTo(tailX, top + bh + tailH);
+  } else {
+    ctx.moveTo(tailX - tailW / 2, top + dpr);
+    ctx.lineTo(tailX + tailW / 2, top + dpr);
+    ctx.lineTo(tailX, top - tailH);
+  }
+  ctx.closePath();
+  ctx.fillStyle = "#fffdf5";
+  ctx.fill();
+  ctx.strokeStyle = "#0e1118";
+  ctx.lineWidth = 2 * dpr;
+  ctx.stroke();
+  ctx.fillStyle = "#fffdf5";
+  if (tailDown) ctx.fillRect(tailX - tailW / 2 + 1.5 * dpr, top + bh - 2.5 * dpr, tailW - 3 * dpr, 3 * dpr);
+  else ctx.fillRect(tailX - tailW / 2 + 1.5 * dpr, top - 0.5 * dpr, tailW - 3 * dpr, 3 * dpr);
+
+  ctx.fillStyle = opts.color || "#0e1118";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  for (const b of sim.crowdBubbles) {
-    const alpha = Math.min(1, b.ttl * 1.4);
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    const w = Math.round(ctx.measureText(b.text).width + 18);
-    const bx = Math.round(b.x - w * 0.5);
-    const by = Math.round(b.y - 11);
-    ctx.fillStyle = "#0e1118";
-    ctx.fillRect(bx + 2, by + 2, w, 22);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(bx, by, w, 22);
-    ctx.strokeStyle = "#0e1118";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(bx, by, w, 22);
-    ctx.fillStyle = "#0e1118";
-    ctx.fillText(b.text, Math.round(b.x), Math.round(b.y));
-    ctx.restore();
-  }
+  lines.forEach((l, i) => {
+    const ly = top + padY + lineH * (i + 0.5);
+    ctx.fillText(l, Math.round(left + bw / 2), Math.round(ly));
+  });
+  ctx.restore();
+}
 
-  ctx.font = 'bold 10px "Silkscreen", "Courier New", monospace';
+function drawBubbles(ctx, sim, view) {
+  for (const b of sim.crowdBubbles) {
+    const p = worldToScreen(view, b.x, b.y);
+    drawSpeechBubble(ctx, view, b.text, p.x, p.y, { alpha: Math.min(1, b.ttl * 1.4), fontPx: 16, topSafe: 44 });
+  }
   for (const y of sim.benchYells) {
-    ctx.save();
-    ctx.globalAlpha = Math.min(0.95, y.ttl);
-    const yx = Math.round(y.x);
-    const yy = Math.round(y.y);
-    ctx.fillStyle = "#0e1118";
-    ctx.fillText(y.text, yx + 1, yy + 1);
-    ctx.fillText(y.text, yx - 1, yy);
-    ctx.fillStyle = "#facc15";
-    ctx.fillText(y.text, yx, yy);
-    ctx.restore();
+    const p = worldToScreen(view, y.x, y.y);
+    drawSpeechBubble(ctx, view, y.text, p.x, p.y, { alpha: Math.min(1, y.ttl * 1.3), fontPx: 16, color: "#7f1d1d", topSafe: 44 });
   }
 }
 
@@ -2963,24 +3059,15 @@ function drawLaneHeaterEasterEgg(ctx, sim) {
     }
   }
 
-  // --- Cheer speech bubble ---
-  if (cheering && h.t > 0.2) {
-    const text = h.cycle % 2 === 0 ? "WAY TO GO KID!" : "HEAT'S ON!";
-    const bx = standX + 4;
-    const by = T + 236;
-    ctx.font = '900 7px "Press Start 2P", monospace, sans-serif';
-    const tw = ctx.measureText(text).width + 10;
-    ctx.fillStyle = "#fffbeb";
-    ctx.fillRect(Math.round(bx - tw / 2), Math.round(by - 8), Math.round(tw), 14);
-    ctx.strokeStyle = "#111827";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(Math.round(bx - tw / 2) + 0.5, Math.round(by - 8) + 0.5, Math.round(tw) - 1, 13);
-    ctx.fillStyle = "#fffbeb";
-    ctx.fillRect(Math.round(bx - 2), Math.round(by + 6), 4, 3);
-    ctx.fillStyle = "#9f1239";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(text, Math.round(bx), Math.round(by - 1));
-  }
   ctx.restore();
+}
+
+// HD-18: Lane Arena crowd cheer bubble ("WAY TO GO KID!" / "HEAT'S ON!") drawn big in screen space.
+function drawLaneHeaterBubble(ctx, sim, view) {
+  if (!sim.rink || !(sim.rink.isRedRink || sim.rink.id === "invisalign")) return;
+  const h = sim.laneHeater;
+  if (!h || !h.active || h.phase !== "cheer" || !(h.t > 0.2)) return;
+  const text = h.cycle % 2 === 0 ? "WAY TO GO KID!" : "HEAT'S ON!";
+  const p = worldToScreen(view, sim.rinkLeft - 72 + 4, sim.rinkTop + 236);
+  drawSpeechBubble(ctx, view, text, p.x, p.y, { fontPx: 17, color: "#9f1239", topSafe: 44 });
 }

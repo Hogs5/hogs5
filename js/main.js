@@ -140,8 +140,18 @@ function renderMenu() {
   }
 }
 
+const DIFFICULTY_ROW_IDS = ["quick-diff-row", "season-diff-row", "lineup-diff-row"];
+
+// Re-render every difficulty row (Quick Game, Season, Lineup / Locker) so they always stay in sync.
+function renderAllDifficultyPills() {
+  for (const id of DIFFICULTY_ROW_IDS) {
+    if ($(id)) renderDifficultyPills(id);
+  }
+}
+
 function renderDifficultyPills(containerId) {
   const el = $(containerId);
+  if (!el) return;
   el.innerHTML = "";
   for (const key of Object.keys(DIFFICULTIES)) {
     const b = document.createElement("button");
@@ -150,7 +160,7 @@ function renderDifficultyPills(containerId) {
     b.onclick = () => {
       state.prefs.difficulty = key;
       savePrefs(state.prefs);
-      renderDifficultyPills(containerId);
+      renderAllDifficultyPills();
     };
     el.appendChild(b);
   }
@@ -420,6 +430,7 @@ function renderSeason() {
 // LINEUP / LOCKER (DRAG-AND-DROP + TAP-TO-SWAP — ZERO NUMERIC STATS!)
 // =========================================================================
 function renderLineup() {
+  renderDifficultyPills("lineup-diff-row");
   const activeIds = new Set([...state.lineup.offense, ...state.lineup.defense, state.lineup.goalie]);
   const benchSkaters = HOGS_ROSTER.filter((p) => p.role === "skater" && !activeIds.has(p.id));
 
