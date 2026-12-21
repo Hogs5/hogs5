@@ -121,6 +121,13 @@ class SoundEngine {
   }
   save() { this.tone(180, 0.11, "sine", 0.12, 95); this.noise(0.07, 700, 0.07, 1.0); }
   post() { this.tone(860, 0.24, "triangle", 0.17, 640); }
+  // Lane Arena heater button: warm relay click + tiny happy chirp (SFX only, respects mute)
+  heaterClick() {
+    if (this.muted || !this.ctx) return;
+    this.noise(0.05, 520, 0.09, 1.4);
+    this.tone(660, 0.09, "square", 0.05, 990);
+    setTimeout(() => this.tone(880, 0.12, "triangle", 0.05, 1180), 90);
+  }
   board() { this.tone(110, 0.08, "sine", 0.09, 60); }
   cone() { this.tone(540, 0.11, "triangle", 0.12, 820); }
   goal() {

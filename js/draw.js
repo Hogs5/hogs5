@@ -339,6 +339,12 @@ export function drawGame(ctx, canvas, sim) {
     drawGoalCheerOverlay(g, sim);
   }
 
+  // 1c. Lane Arena (Red Rink @ WCC) heater-kid Easter egg + landmark overlays (dynamic, per frame)
+  if (sim.rink && (sim.rink.isRedRink || sim.rink.id === "invisalign")) {
+    drawLaneArenaLandmarks(g, sim);
+    drawLaneHeaterEasterEgg(g, sim);
+  }
+
   // 2. Ice sheet, kickplate, dasher boards, glass stanchions, netting, Zamboni doors, lines & center logo
   drawIceSheet(g, sim);
 
@@ -2638,4 +2644,343 @@ function drawBubbles(ctx, sim) {
     ctx.fillText(y.text, yx, yy);
     ctx.restore();
   }
+}
+
+
+// =========================================================================
+// LANE ARENA (RED RINK @ WCC) — LANDMARKS + 30s CEILING-HEATER KID EASTER EGG
+// Spectator red stands on the LEFT (west), benches on the RIGHT (east).
+// Organ platform at the north (scoreboard) end of the stands; heater button
+// on the wall directly beneath it.
+// =========================================================================
+const LANE_SPRITES = {
+  kid_run1: [2, 2, 102, 101],
+  kid_run2: [106, 2, 102, 100],
+  kid_run3: [210, 2, 98, 98],
+  kid_run4: [310, 2, 93, 102],
+  kid_press: [405, 2, 84, 125],
+  kid_cheer: [491, 2, 108, 154],
+  heater_off: [2, 158, 316, 98],
+  heater_on: [320, 158, 319, 100],
+  button_off: [2, 260, 90, 78],
+  button_on: [94, 260, 151, 94],
+  crowd_cold: [247, 260, 309, 156],
+  crowd_cheer: [558, 260, 480, 165],
+};
+let laneSpriteImg = null;
+let laneSpriteReady = false;
+function getLaneSprites() {
+  if (!laneSpriteImg && typeof Image !== "undefined") {
+    laneSpriteImg = new Image();
+    laneSpriteImg.onload = () => { laneSpriteReady = true; };
+    laneSpriteImg.src = "assets/lane-arena-heater-sprites.png";
+  }
+  return laneSpriteReady ? laneSpriteImg : null;
+}
+if (typeof window !== "undefined") getLaneSprites();
+
+// Draw an atlas sprite with its BOTTOM-CENTER anchored at (cx, by). h = drawn height.
+function drawLaneSprite(ctx, name, cx, by, h, opts = {}) {
+  const img = getLaneSprites();
+  const r = LANE_SPRITES[name];
+  if (!img || !r) return false;
+  const w = (r[2] / r[3]) * h;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(Math.round(cx), Math.round(by));
+  if (opts.flipX) ctx.scale(-1, 1);
+  if (opts.rot) ctx.rotate(opts.rot);
+  if (opts.alpha != null) ctx.globalAlpha = opts.alpha;
+  ctx.drawImage(img, r[0], r[1], r[2], r[3], Math.round(-w / 2), Math.round(-h), Math.round(w), Math.round(h));
+  ctx.restore();
+  return true;
+}
+
+function laneText(ctx, text, x, y, size, color, rot = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (rot) ctx.rotate(rot);
+  ctx.font = `900 ${size}px "Press Start 2P", monospace, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#1a0507";
+  ctx.fillText(text, 1, 1);
+  ctx.fillStyle = color;
+  ctx.fillText(text, 0, 0);
+  ctx.restore();
+}
+
+function drawLaneFlag(ctx, x, y, w, h, kind) {
+  ctx.save();
+  ctx.fillStyle = "#0b0f17";
+  ctx.fillRect(x - 2, y - 3, 2, h + 6);
+  if (kind === "us") {
+    for (let i = 0; i < 7; i++) {
+      ctx.fillStyle = i % 2 === 0 ? "#b22234" : "#f8fafc";
+      ctx.fillRect(x, y + (i * h) / 7, w, h / 7 + 0.5);
+    }
+    ctx.fillStyle = "#3c3b6e";
+    ctx.fillRect(x, y, w * 0.42, (h * 4) / 7);
+  } else {
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = "#d52b1e";
+    ctx.fillRect(x, y, w * 0.26, h);
+    ctx.fillRect(x + w * 0.74, y, w * 0.26, h);
+    ctx.fillRect(x + w * 0.42, y + h * 0.3, w * 0.16, h * 0.4);
+  }
+  ctx.strokeStyle = "#0b0f17";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x, y, w, h);
+  ctx.restore();
+}
+
+function drawLaneArenaLandmarks(ctx, sim) {
+  const L = sim.rinkLeft;
+  const T = sim.rinkTop;
+  const B = sim.rinkBottom;
+  const R = sim.rinkRight;
+  const cx = sim.centerX;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+
+  // --- Left concourse wall band behind the red stands: "HOME OF THE JR. CANES" ---
+  const wx = L - 190;
+  ctx.fillStyle = "#2a1216";
+  ctx.fillRect(wx, T - 10, 22, sim.iceH + 20);
+  ctx.fillStyle = "#cc0000";
+  ctx.fillRect(wx + 18, T - 10, 4, sim.iceH + 20);
+  laneText(ctx, "HOME OF THE JR. CANES", wx + 10, sim.centerY + 40, 9, "#f8fafc", -Math.PI / 2);
+
+  // --- Right bench-side wall: red stripe reading "LANE ARENA" ---
+  const rx = R + 112;
+  ctx.fillStyle = "#b30000";
+  ctx.fillRect(rx, T - 10, 16, sim.iceH + 20);
+  ctx.fillStyle = "#6b0000";
+  ctx.fillRect(rx, T - 10, 2, sim.iceH + 20);
+  ctx.fillRect(rx + 14, T - 10, 2, sim.iceH + 20);
+  laneText(ctx, "LANE ARENA", rx + 8, sim.centerY - 300, 8, "#ffffff", Math.PI / 2);
+  laneText(ctx, "LANE ARENA", rx + 8, sim.centerY + 300, 8, "#ffffff", Math.PI / 2);
+
+  // --- Bench side: central elevated camera balcony between the AWAY & HOME benches ---
+  const cbx = R + 80;
+  const cby = sim.centerY - 26;
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.fillRect(cbx + 3, cby + 3, 26, 52);
+  ctx.fillStyle = "#2b2f38";
+  ctx.fillRect(cbx, cby, 26, 52);
+  ctx.strokeStyle = "#9ca3af";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(cbx + 0.5, cby + 0.5, 25, 51);
+  ctx.fillStyle = "#111827";
+  ctx.fillRect(cbx + 4, cby + 8, 18, 12);
+  ctx.fillStyle = "#38bdf8";
+  ctx.fillRect(cbx + 12, cby + 11, 8, 6);
+  ctx.fillStyle = "#0b0f17";
+  ctx.fillRect(cbx + 8, cby + 20, 3, 8);
+  laneText(ctx, "CAM", cbx + 13, cby + 40, 6, "#f8fafc");
+
+  // --- North (organ / scoreboard) end: US + Canadian flags and dark scoreboard ---
+  const ny = T - 78; // visible strip above the north boards (camera shows down to T-148)
+  ctx.fillStyle = "#1b1f27";
+  ctx.fillRect(L - 20, ny, sim.iceW + 40, 54);
+  ctx.fillStyle = "#0b0d12";
+  ctx.fillRect(cx - 62, ny + 6, 124, 42);
+  ctx.strokeStyle = "#cc0000";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(cx - 62, ny + 6, 124, 42);
+  laneText(ctx, "HOME   GUEST", cx, ny + 15, 6, "#fca5a5");
+  laneText(ctx, "0   0", cx, ny + 33, 12, "#f87171");
+  drawLaneFlag(ctx, cx - 118, ny + 12, 36, 24, "us");
+  drawLaneFlag(ctx, cx + 84, ny + 12, 36, 24, "ca");
+  laneText(ctx, "LANE ARENA", cx + 200, ny + 28, 9, "#f8fafc");
+
+  // --- South (opposite) end: JR. CANES banners + TAKE WARNING accent ---
+  const sy = B + 128;
+  for (const bx of [cx - 250, cx + 200]) {
+    ctx.fillStyle = "#cc0000";
+    ctx.beginPath();
+    ctx.moveTo(bx, sy);
+    ctx.lineTo(bx + 50, sy);
+    ctx.lineTo(bx + 50, sy + 50);
+    ctx.lineTo(bx + 25, sy + 40);
+    ctx.lineTo(bx, sy + 50);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#111111";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    laneText(ctx, "JR.", bx + 25, sy + 14, 7, "#ffffff");
+    laneText(ctx, "CANES", bx + 25, sy + 27, 6, "#ffffff");
+  }
+  laneText(ctx, "TAKE WARNING", cx - 10, sy + 26, 10, "#f8fafc");
+  ctx.restore();
+}
+
+function drawLaneHeaterEasterEgg(ctx, sim) {
+  const h = sim.laneHeater;
+  if (!h || !h.active) return;
+  const L = sim.rinkLeft;
+  const T = sim.rinkTop;
+  const t = sim.elapsed || 0;
+  const phase = h.phase;
+  const heatersOn = !!h.heatersOn;
+  const cold = !heatersOn;
+  const cheering = phase === "cheer";
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+
+  // Layout anchors (world coords)
+  const standX = L - 72; // center of the red stands block (x: L-122 .. L-22)
+  const btnX = L - 72;
+  const btnY = T + 134; // wall directly beneath the organ platform (platform ends T+124)
+  const kidBtnX = L - 44;
+  const kidBtnY = T + 172; // in the top row of the red stands, just below the organ platform & button
+  const kidTopY = T + 214; // top of the red stands
+
+  // --- 3-bar radiant ceiling heaters mounted along the stands (vertical run) ---
+  const heaterXs = L - 146;
+  const heaterYs = [T + 330, T + 640, T + 950];
+  for (const hy of heaterYs) {
+    const ok = drawLaneSprite(ctx, heatersOn ? "heater_on" : "heater_off", heaterXs, hy + 22, 44, { rot: Math.PI / 2 });
+    if (!ok) {
+      // fallback
+      ctx.save();
+      ctx.translate(heaterXs, hy);
+      ctx.fillStyle = "#4b5563";
+      ctx.fillRect(-9, -44, 18, 88);
+      ctx.fillStyle = heatersOn ? "#fb923c" : "#1f2937";
+      for (let i = 0; i < 3; i++) ctx.fillRect(-6, -36 + i * 26, 12, 20);
+      ctx.restore();
+    }
+    if (heatersOn) {
+      // warm glow pool
+      ctx.fillStyle = "rgba(251, 146, 60, 0.13)";
+      ctx.beginPath();
+      ctx.ellipse(heaterXs + 8, hy, 34, 78, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // --- Organ wall heater button (under the elevated organ platform) ---
+  const lit = !!h.buttonLit;
+  const pressed = phase === "press" && h.t >= 0.3;
+  if (!drawLaneSprite(ctx, lit ? "button_on" : "button_off", btnX + (lit ? 2 : 0), btnY + 9, lit ? 19 : 16)) {
+    ctx.fillStyle = "#4b5563";
+    ctx.fillRect(btnX - 8, btnY - 7, 16, 14);
+    ctx.fillStyle = lit ? "#ff3b1f" : "#7f1d1d";
+    ctx.beginPath();
+    ctx.arc(btnX - 2, btnY, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (pressed && h.t < 0.75) {
+    // golden pixel sparkle burst
+    const k = (h.t - 0.3) / 0.45;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const rr = 10 + k * 12;
+      ctx.fillStyle = i % 2 ? "#fde047" : "#fbbf24";
+      ctx.fillRect(Math.round(btnX + Math.cos(a) * rr), Math.round(btnY + Math.sin(a) * rr), 2, 2);
+    }
+  }
+
+  // --- Crowd accents in the red stands ---
+  const crowdSpots = [T + 470, T + 800, T + 1060];
+  if (cold || cheering) {
+    const name = cheering ? "crowd_cheer" : "crowd_cold";
+    // Fit the crowd accent across the ~100px-wide red stands block
+    const r = LANE_SPRITES[name];
+    const cw = cheering ? 98 : 92;
+    const ch = (r[3] / r[2]) * cw;
+    for (const cy of crowdSpots) {
+      drawLaneSprite(ctx, name, standX, cy + ch * 0.5, ch);
+    }
+  }
+  if (cold) {
+    // blue pixel snowflakes drifting over the shivering crowd
+    for (let i = 0; i < 26; i++) {
+      const base = T + 250 + ((i * 37) % 880);
+      const drift = ((t * 22 + i * 53) % 60) - 30;
+      const sx = standX - 40 + ((i * 29) % 84) + Math.sin(t * 2 + i) * 3;
+      const syy = base + drift;
+      ctx.fillStyle = i % 3 === 0 ? "#e0f2fe" : "#7dd3fc";
+      ctx.fillRect(Math.round(sx), Math.round(syy), 2, 2);
+      if (i % 3 === 0) {
+        ctx.fillRect(Math.round(sx) - 2, Math.round(syy), 1, 1);
+        ctx.fillRect(Math.round(sx) + 3, Math.round(syy), 1, 1);
+        ctx.fillRect(Math.round(sx), Math.round(syy) - 2, 1, 1);
+        ctx.fillRect(Math.round(sx), Math.round(syy) + 3, 1, 1);
+      }
+    }
+  }
+
+  // --- Heater Kid ---
+  let kidVisible = false;
+  let kidX = kidBtnX;
+  let kidY = kidBtnY;
+  let frame = "kid_run1";
+  let flip = false;
+  const runFrame = () => "kid_run" + (1 + (Math.floor(t * 10) % 4));
+  if (phase === "run") {
+    const k = Math.min(1, h.t / 2.2);
+    kidVisible = true;
+    kidY = kidTopY + (kidBtnY - kidTopY) * k;
+    kidX = standX + 8 + (kidBtnX - standX - 8) * k;
+    frame = runFrame();
+  } else if (phase === "press") {
+    kidVisible = true;
+    frame = "kid_press";
+    flip = true; // press sprite faces left; button is to the kid's right? see placement
+    flip = false;
+  } else if (phase === "cheer") {
+    kidVisible = true;
+    frame = h.t < 0.25 ? "kid_press" : "kid_cheer";
+    kidX = kidBtnX;
+  } else if (phase === "return") {
+    const k = Math.min(1, h.t / 1.8);
+    kidVisible = true;
+    kidY = kidBtnY + (kidTopY - kidBtnY) * k;
+    kidX = kidBtnX + (standX + 8 - kidBtnX) * k;
+    frame = runFrame();
+    flip = true; // jog back down into the stands (facing south)
+  }
+  if (kidVisible) {
+    // tiny drop shadow
+    ctx.fillStyle = "rgba(0,0,0,0.28)";
+    ctx.beginPath();
+    ctx.ellipse(kidX, kidY + 1, 11, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const kh = frame === "kid_cheer" ? 58 : frame === "kid_press" ? 56 : 44;
+    // Run sprites are upright side views facing right: keep them upright; mirror when jogging back south.
+    const ok = drawLaneSprite(ctx, frame, kidX, kidY, kh, { flipX: frame.startsWith("kid_run") ? flip : false });
+    if (!ok) {
+      ctx.fillStyle = "#b91c1c";
+      ctx.fillRect(kidX - 6, kidY - 26, 12, 18);
+      ctx.fillStyle = "#1d4ed8";
+      ctx.fillRect(kidX - 5, kidY - 9, 10, 9);
+      ctx.fillStyle = "#7f1d1d";
+      ctx.fillRect(kidX - 5, kidY - 32, 10, 6);
+    }
+  }
+
+  // --- Cheer speech bubble ---
+  if (cheering && h.t > 0.2) {
+    const text = h.cycle % 2 === 0 ? "WAY TO GO KID!" : "HEAT'S ON!";
+    const bx = standX + 4;
+    const by = T + 236;
+    ctx.font = '900 7px "Press Start 2P", monospace, sans-serif';
+    const tw = ctx.measureText(text).width + 10;
+    ctx.fillStyle = "#fffbeb";
+    ctx.fillRect(Math.round(bx - tw / 2), Math.round(by - 8), Math.round(tw), 14);
+    ctx.strokeStyle = "#111827";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(Math.round(bx - tw / 2) + 0.5, Math.round(by - 8) + 0.5, Math.round(tw) - 1, 13);
+    ctx.fillStyle = "#fffbeb";
+    ctx.fillRect(Math.round(bx - 2), Math.round(by + 6), 4, 3);
+    ctx.fillStyle = "#9f1239";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, Math.round(bx), Math.round(by - 1));
+  }
+  ctx.restore();
 }

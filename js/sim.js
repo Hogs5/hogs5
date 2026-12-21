@@ -90,6 +90,7 @@ export class HogsSim {
       lastManualInputAt: 0,
     };
     this.elapsed = 0;
+    this.resetLaneHeater();
     this.crowdTimer = 2.0;
     this.benchTimer = 4.5;
 
@@ -590,9 +591,75 @@ export class HogsSim {
   // =========================================================================
   // MAIN STEP
   // =========================================================================
+  // =========================================================================
+  // LANE ARENA (Red Rink @ WCC) EASTER EGG: 30s overhead ceiling-heater timer.
+  // Heaters glow ON -> timer expires -> heaters click OFF, crowd shivers, the
+  // Heater Kid runs down from the red stands -> presses the wall button under
+  // the organ platform -> heaters snap back ON -> fist pump + crowd cheer ->
+  // kid jogs back up into the stands while the fresh 30s timer counts down.
+  // =========================================================================
+  resetLaneHeater() {
+    this.laneHeater = {
+      active: !!(this.rink && (this.rink.isRedRink || this.rink.id === "invisalign")),
+      phase: "on", // "on" | "run" | "press" | "cheer" | "return"
+      t: 0, // seconds elapsed in the current phase
+      timer: 12.0, // ON countdown; first cycle starts at 12s so the egg shows quickly
+      cycle: 0,
+      heatersOn: true,
+      buttonLit: true,
+    };
+  }
+
+  updateLaneHeater(dt) {
+    const h = this.laneHeater;
+    if (!h || !h.active) return;
+    h.t += dt;
+    if (h.phase === "on") {
+      h.timer -= dt;
+      if (h.timer <= 0) {
+        h.timer = 0;
+        h.phase = "run";
+        h.t = 0;
+        h.heatersOn = false;
+        h.buttonLit = false;
+      }
+    } else if (h.phase === "run") {
+      if (h.t >= 2.2) {
+        h.phase = "press";
+        h.t = 0;
+      }
+    } else if (h.phase === "press") {
+      if (h.t >= 0.3 && !h.heatersOn) {
+        // Button pressed: heaters snap back ON and a fresh 30s timer starts
+        h.heatersOn = true;
+        h.buttonLit = true;
+        h.cycle += 1;
+        h.timer = 30.0;
+        if (sound && sound.heaterClick) sound.heaterClick();
+      }
+      if (h.t >= 0.8) {
+        h.phase = "cheer";
+        h.t = 0;
+      }
+    } else if (h.phase === "cheer") {
+      h.timer = Math.max(0, h.timer - dt);
+      if (h.t >= 2.4) {
+        h.phase = "return";
+        h.t = 0;
+      }
+    } else if (h.phase === "return") {
+      h.timer = Math.max(0, h.timer - dt);
+      if (h.t >= 1.8) {
+        h.phase = "on";
+        h.t = 0;
+      }
+    }
+  }
+
   step(dt) {
     if (this.paused || this.finished) return;
     dt = Math.min(dt, 0.05);
+    this.updateLaneHeater(dt);
     this.elapsed += dt;
 
     if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
