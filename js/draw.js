@@ -43,7 +43,8 @@ function drawFaceoffSquare(ctx, bufW, bufH, sim) {
   const isCompact = bufW < 340;
   const boxSize = isCompact ? 76 : 104;
   const x0 = isCompact ? 6 : 10;
-  const y0 = isCompact ? 42 : 44;
+  // HD-24: offset cleanly below the centered PERIOD 1 banner on narrow portrait phones
+  const y0 = isCompact ? 108 : 44;
 
   // Find the two actual centers taking the faceoff
   const hogsCenter = sim.skaters.find((s) => s.team === "hogs" && s.role !== "goalie" && s.slot === "C")
@@ -2091,6 +2092,188 @@ function drawZamboniFrostMask(ctx, sim) {
 // =========================================================================
 // ICE SHEET, YELLOW KICKPLATE, DASHER BOARDS, GLASS STANCHIONS & NETTING
 // =========================================================================
+
+// =========================================================================
+// HD-24 — Direction B ("6 AM Ice Time"): Cached Per-Rink Lighting & Ice Wear
+// =========================================================================
+const rinkLightCache = new Map();
+let iceWearState = { key: null, canvas: null, ctx: null, scale: 0.5, count: 0 };
+
+function getRinkLightMap(sim) {
+  const r = sim.rink || {};
+  const id = r.id || "sportsplex";
+  const heatersOn = (id === "invisalign" || r.isRedRink)
+    ? !(sim.laneHeater && sim.laneHeater.heatersOn === false)
+    : true;
+  const key = `${id}:${sim.iceW}x${sim.iceH}:${heatersOn ? 1 : 0}`;
+  const cached = rinkLightCache.get(key);
+  if (cached) return cached;
+
+  const scale = 0.5;
+  const w = Math.max(64, Math.ceil(sim.iceW * scale));
+  const h = Math.max(64, Math.ceil(sim.iceH * scale));
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d");
+
+  const warmBarns = id === "garner" || id === "cary" || id === "greenville";
+  const coolTruss = id === "greensboro" || id === "wakeforest";
+  const isLane = id === "invisalign" || r.isRedRink;
+  const isSportsplex = id === "sportsplex";
+
+  // Subtle ambient vignette around boards (keeps center ice bright & puck readable)
+  const edgeTint = warmBarns
+    ? "rgba(110, 74, 40, 0.14)"
+    : isLane
+      ? "rgba(15, 23, 42, 0.14)"
+      : coolTruss
+        ? "rgba(15, 30, 56, 0.13)"
+        : "rgba(15, 23, 42, 0.10)";
+  const vig = g.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.34, w * 0.5, h * 0.5, Math.max(w, h) * 0.66);
+  vig.addColorStop(0, "rgba(255, 255, 255, 0)");
+  vig.addColorStop(1, edgeTint);
+  g.fillStyle = vig;
+  g.fillRect(0, 0, w, h);
+
+  // Overhead arena light fixture pools (3 cols x 5 rows)
+  const poolColor = warmBarns
+    ? "rgba(255, 217, 160, 0.24)"
+    : isLane
+      ? "rgba(234, 244, 255, 0.28)"
+      : coolTruss
+        ? "rgba(219, 234, 254, 0.25)"
+        : isSportsplex
+          ? "rgba(244, 250, 255, 0.26)"
+          : "rgba(240, 249, 255, 0.26)";
+  const cols = isSportsplex || id === "raleigh" || id === "charlotte" ? 3 : 2;
+  const rows = 5;
+  for (let row = 0; row < rows; row++) {
+    const py = h * ((row + 0.5) / rows);
+    for (let col = 0; col < cols; col++) {
+      const px = w * ((col + 0.5) / cols);
+      const rad = Math.min(w, h) * (cols === 3 ? 0.28 : 0.36);
+      const lg = g.createRadialGradient(px, py, 2, px, py, rad);
+      lg.addColorStop(0, poolColor);
+      lg.addColorStop(0.55, poolColor.replace(/0\.\d+\)$/, "0.08)"));
+      lg.addColorStop(1, "rgba(255, 255, 255, 0)");
+      g.fillStyle = lg;
+      g.beginPath();
+      g.arc(px, py, rad, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+
+  // Venue-specific architectural light accents
+  if (isSportsplex) {
+    // Subtle cool gym-overlook glass gallery reflection along the left boards
+    const glassGrad = g.createLinearGradient(0, 0, w * 0.22, 0);
+    glassGrad.addColorStop(0, "rgba(224, 242, 254, 0.28)");
+    glassGrad.addColorStop(0.6, "rgba(186, 230, 253, 0.08)");
+    glassGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+    g.fillStyle = glassGrad;
+    g.fillRect(0, h * 0.08, w * 0.22, h * 0.84);
+  } else if (isLane) {
+    // Warm radiant ceiling-heater glow washing across red-bleacher side when heaters are ON
+    const heatAlpha = heatersOn ? 0.24 : 0.05;
+    const heatGrad = g.createLinearGradient(0, 0, w * 0.30, 0);
+    heatGrad.addColorStop(0, `rgba(255, 217, 160, ${heatAlpha})`);
+    heatGrad.addColorStop(0.55, `rgba(251, 146, 60, ${(heatAlpha * 0.38).toFixed(3)})`);
+    heatGrad.addColorStop(1, "rgba(255, 217, 160, 0)");
+    g.fillStyle = heatGrad;
+    g.fillRect(0, h * 0.10, w * 0.30, h * 0.80);
+  } else if (warmBarns) {
+    // Honey wood-barn wall warmth on both long board edges
+    const leftWarm = g.createLinearGradient(0, 0, w * 0.16, 0);
+    leftWarm.addColorStop(0, "rgba(255, 217, 160, 0.18)");
+    leftWarm.addColorStop(1, "rgba(255, 217, 160, 0)");
+    g.fillStyle = leftWarm;
+    g.fillRect(0, 0, w * 0.16, h);
+    const rightWarm = g.createLinearGradient(w, 0, w * 0.84, 0);
+    rightWarm.addColorStop(0, "rgba(255, 217, 160, 0.18)");
+    rightWarm.addColorStop(1, "rgba(255, 217, 160, 0)");
+    g.fillStyle = rightWarm;
+    g.fillRect(w * 0.84, 0, w * 0.16, h);
+  }
+
+  // Subtle plexiglass top-edge overhead glint (north & south board reflection, never over center ice)
+  const northGlint = g.createLinearGradient(0, 0, 0, h * 0.05);
+  northGlint.addColorStop(0, "rgba(255, 255, 255, 0.22)");
+  northGlint.addColorStop(1, "rgba(255, 255, 255, 0)");
+  g.fillStyle = northGlint;
+  g.fillRect(w * 0.14, 0, w * 0.72, h * 0.05);
+
+  rinkLightCache.set(key, c);
+  return c;
+}
+
+function drawPersistentIceWear(ctx, sim) {
+  if (sim.mode === "skills_zamboni") return;
+  const r = sim.rink || {};
+  const ver = sim.iceWearVersion || 1;
+  const key = `${r.id || "sportsplex"}:${ver}:${sim.iceW}x${sim.iceH}`;
+  if (iceWearState.key !== key) {
+    const scale = 0.5;
+    const w = Math.max(64, Math.ceil(sim.iceW * scale));
+    const h = Math.max(64, Math.ceil(sim.iceH * scale));
+    if (!iceWearState.canvas) {
+      iceWearState.canvas = document.createElement("canvas");
+      iceWearState.ctx = iceWearState.canvas.getContext("2d");
+    }
+    if (iceWearState.canvas.width !== w || iceWearState.canvas.height !== h) {
+      iceWearState.canvas.width = w;
+      iceWearState.canvas.height = h;
+    } else {
+      iceWearState.ctx.clearRect(0, 0, w, h);
+    }
+    iceWearState.key = key;
+    iceWearState.scale = scale;
+    iceWearState.count = 0;
+    sim._iceWearCount = 0;
+  }
+
+  const scuffs = sim.iceScuffs;
+  if (scuffs && scuffs.length > 0 && iceWearState.ctx) {
+    const g = iceWearState.ctx;
+    const sc = iceWearState.scale;
+    g.save();
+    g.lineCap = "round";
+    for (let i = 0; i < scuffs.length; i++) {
+      const m = scuffs[i];
+      const lx = (m.x - sim.rinkLeft) * sc;
+      const ly = (m.y - sim.rinkTop) * sc;
+      const spd = Math.hypot(m.vx, m.vy) || 1;
+      const dx = (m.vx / spd) * (4.5 + (m.strength || 0.5) * 4.5);
+      const dy = (m.vy / spd) * (4.5 + (m.strength || 0.5) * 4.5);
+      const px = -dy * 0.25;
+      const py = dx * 0.25;
+      g.strokeStyle = "rgba(255, 255, 255, 0.42)";
+      g.lineWidth = 1.1;
+      g.beginPath();
+      g.moveTo(lx - dx * 0.5, ly - dy * 0.5);
+      g.quadraticCurveTo(lx + px, ly + py, lx + dx * 0.5, ly + dy * 0.5);
+      g.stroke();
+      g.strokeStyle = "rgba(186, 230, 253, 0.30)";
+      g.lineWidth = 0.8;
+      g.beginPath();
+      g.moveTo(lx - dx * 0.4 + 1.2, ly - dy * 0.4 + 1.2);
+      g.lineTo(lx + dx * 0.4 + 1.2, ly + dy * 0.4 + 1.2);
+      g.stroke();
+      iceWearState.count++;
+    }
+    g.restore();
+    scuffs.length = 0;
+    sim._iceWearCount = iceWearState.count;
+  }
+
+  if (iceWearState.canvas && iceWearState.count > 0) {
+    ctx.save();
+    ctx.globalAlpha = 0.72;
+    ctx.drawImage(iceWearState.canvas, sim.rinkLeft, sim.rinkTop, sim.iceW, sim.iceH);
+    ctx.restore();
+  }
+}
+
 function drawIceSheet(ctx, sim) {
   const r = sim.rink;
   const cr = r.cornerRadius;
@@ -2286,6 +2469,17 @@ function drawIceSheet(ctx, sim) {
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
+
+  // HD-24: Direction B ("6 AM Ice Time") persistent skate-carve wear & cached per-rink arena lighting
+  drawPersistentIceWear(ctx, sim);
+  const lightMap = getRinkLightMap(sim);
+  if (lightMap) {
+    ctx.drawImage(lightMap, sim.rinkLeft, sim.rinkTop, sim.iceW, sim.iceH);
+  }
+  if (sim.goalLightPulse > 0) {
+    ctx.fillStyle = `rgba(255, 250, 240, ${(Math.min(1, sim.goalLightPulse / 0.22) * 0.14).toFixed(3)})`;
+    ctx.fillRect(sim.rinkLeft, sim.rinkTop, sim.iceW, sim.iceH);
+  }
 
   ctx.restore();
 
@@ -3108,9 +3302,9 @@ function drawPuck(ctx, puck) {
   ctx.beginPath();
   ctx.ellipse(px, py - 0.3, r, ry, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Subtle crisp rim outline + top highlight sheen
-  ctx.strokeStyle = "#05070b";
-  ctx.lineWidth = 1;
+  // Subtle crisp rim outline + Direction B cool-white keyline rim (#F0FAFF) for 6 AM ice readability
+  ctx.strokeStyle = "rgba(240, 250, 255, 0.72)";
+  ctx.lineWidth = 1.15;
   ctx.stroke();
   ctx.fillStyle = "rgba(148, 163, 184, 0.55)";
   ctx.beginPath();

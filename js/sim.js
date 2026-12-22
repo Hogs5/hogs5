@@ -23,6 +23,7 @@ const SKATE_SPEED_SCALE = 1.14;
 // wrist ~2.24x, slap ~3.24x, one-timer slap ~3.37x of the ~285 px/s default skater).
 const PUCK_SPEED_SCALE = 1.14;
 const FACEOFF_DURATION = 1.9;
+const FACEOFF_GOAL_DURATION = 1.1;
 
 function pointToSegDist(px, py, x1, y1, x2, y2) {
   const dx = x2 - x1;
@@ -152,6 +153,9 @@ export class HogsSim {
     this.wentSO = false;
     this.lastScorerId = null;
     this.goalLog = [];
+    this.iceScuffs = [];
+    this.iceWearVersion = (this.iceWearVersion || 0) + 1;
+    this.goalLightPulse = 0;
 
     this.skaters = [];
     this.createTeams5v5();
@@ -169,6 +173,7 @@ export class HogsSim {
       lastShooterId: null,
       isOneTimer: false,
       hadouken: false,
+      isDirtyDangle: false,
       pickupLock: 0,
       trail: [],
     };
@@ -319,6 +324,7 @@ export class HogsSim {
       dekeTimer: 0,
       dekeDuration: 0.24,
       dekeCooldown: 0,
+      dirtyDangleWindow: 0,
       dekeSide: 1,
       dekePerpX: 0,
       dekePerpY: 0,
@@ -365,6 +371,7 @@ export class HogsSim {
     this.puck.ownerId = null;
     this.puck.isOneTimer = false;
     this.puck.hadouken = false;
+    this.puck.isDirtyDangle = false;
     this.puck.pickupLock = 0.25;
     this.puck.trail = [];
 
@@ -740,6 +747,7 @@ export class HogsSim {
     }
     this.updateLaneHeater(dt);
     this.elapsed += dt;
+    if (this.goalLightPulse > 0) this.goalLightPulse = Math.max(0, this.goalLightPulse - dt);
 
     if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
     this.updateEffects(dt);
@@ -863,8 +871,8 @@ export class HogsSim {
           }
           this.resetFaceoff(this.centerX, this.centerY);
           this.phase = "faceoff";
-          this.faceoffDuration = FACEOFF_DURATION;
-          this.phaseTimer = FACEOFF_DURATION;
+          this.faceoffDuration = FACEOFF_GOAL_DURATION;
+          this.phaseTimer = FACEOFF_GOAL_DURATION;
         } else if (this.phase === "intermission") {
           this.period++;
           if (this.period === 4) {
@@ -875,6 +883,8 @@ export class HogsSim {
             this.clock = this.periodLength;
             this.showBanner(`PERIOD ${this.period}`, "", 1.5);
           }
+          this.iceScuffs = [];
+          this.iceWearVersion = (this.iceWearVersion || 0) + 1;
           this.resetFaceoff(this.centerX, this.centerY);
           this.phase = "faceoff";
           this.faceoffDuration = FACEOFF_DURATION;
@@ -960,7 +970,7 @@ export class HogsSim {
       if (s.hitCooldown > 0) s.hitCooldown = Math.max(0, s.hitCooldown - dt);
       if (s.stunTimer > 0) {
         s.stunTimer = Math.max(0, s.stunTimer - dt);
-        if (s.dekeTimer > 0) { s.dekeTimer = 0; s.dekeOffset = 0; s.dekeCooldown = 0.55; }
+        if (s.dekeTimer > 0) { s.dekeTimer = 0; s.dekeOffset = 0; s.dekeCooldown = Math.max(s.dekeCooldown, 0.55); }
       }
       this.stepDekeAndPokeTimers(s, dt);
       if (s.animTimer > 0) {
@@ -986,12 +996,28 @@ export class HogsSim {
         this.spawnSparks(s.x, s.y, "#38bdf8", 1);
       }
 
+      const prevVx = s.vx;
+      const prevVy = s.vy;
       if (s.slot === "G") {
         this.updateGoalie(s, dt);
       } else if (s.team === "hogs" && s.id === this.controlledId && !autoplayActive) {
         this.updateControlledSkater(s, dt);
       } else {
         this.updateAiSkater(s, dt);
+      }
+      if (this.iceScuffs && this.iceScuffs.length < 24 && s.role === "skater") {
+        const spd = hypot(s.vx, s.vy);
+        const dv = hypot(s.vx - prevVx, s.vy - prevVy);
+        const carving = (spd > 85 && dv > 16) || s.dekeTimer > 0;
+        if (carving && Math.random() < (s.dekeTimer > 0 ? 0.55 : 0.24)) {
+          this.iceScuffs.push({
+            x: s.x,
+            y: s.y + s.radius * 0.48,
+            vx: s.vx,
+            vy: s.vy,
+            strength: s.dekeTimer > 0 ? 0.9 : Math.min(1, dv / 45),
+          });
+        }
       }
 
       this.integrateSkater(s, dt);
@@ -1361,7 +1387,7 @@ export class HogsSim {
         if (target.dekeTimer > 0) {
           target.dekeTimer = 0;
           target.dekeOffset = 0;
-          target.dekeCooldown = 0.55;
+          target.dekeCooldown = Math.max(target.dekeCooldown, 0.55);
         }
         const power = (attacker.mass / target.mass) * (attacker.traits.grit || 1.0) * dekeMitigate;
         target.vx += nx * 210 * power;
@@ -1447,7 +1473,7 @@ export class HogsSim {
       if (!hasPuck) {
         s.dekeTimer = 0;
         s.dekeOffset = 0;
-        s.dekeCooldown = 0.55;
+        s.dekeCooldown = Math.max(s.dekeCooldown, 0.55);
       } else {
         const prog = 1 - s.dekeTimer / s.dekeDuration;
         // Smooth lateral shift peaking at 24 px (within 22-26 px spec)
@@ -1459,11 +1485,14 @@ export class HogsSim {
         }
         if (s.dekeTimer === 0) {
           s.dekeOffset = 0;
-          s.dekeCooldown = 0.55;
         }
       }
-    } else if (s.dekeCooldown > 0) {
+    }
+    if (s.dekeCooldown > 0) {
       s.dekeCooldown = Math.max(0, s.dekeCooldown - dt);
+    }
+    if (s.dirtyDangleWindow > 0) {
+      s.dirtyDangleWindow = Math.max(0, s.dirtyDangleWindow - dt);
     }
 
     if (s.pokeSparkTimer > 0) s.pokeSparkTimer = Math.max(0, s.pokeSparkTimer - dt);
@@ -1503,6 +1532,7 @@ export class HogsSim {
 
     s.dekeDuration = 0.24;
     s.dekeTimer = 0.24;
+    s.dekeCooldown = 0.79; // HD-24: starts immediately on tap (0.24s active + 0.55s recovery)
     s.dekeBurstTimer = 0.18;
     s.dekeSide = side;
     s.dekePerpX = px;
@@ -1537,6 +1567,7 @@ export class HogsSim {
       const fakeXDir = px * side;
       oppGoalie.biteOffsetX = (fakeXDir === 0 ? side : Math.sign(fakeXDir)) * 12;
       oppGoalie.biteTimer = 0.30;
+      s.dirtyDangleWindow = 1.0; // HD-24: scoring within 1.0s of goalie bite triggers DIRTY DANGLE!
     }
 
     sound.deke();
@@ -1589,7 +1620,7 @@ export class HogsSim {
       if (owner.dekeTimer > 0) {
         owner.dekeTimer = 0;
         owner.dekeOffset = 0;
-        owner.dekeCooldown = 0.55;
+        owner.dekeCooldown = Math.max(owner.dekeCooldown, 0.55);
       }
       p.ownerId = null;
       p.pickupLock = 0.22;
@@ -1610,6 +1641,9 @@ export class HogsSim {
     attacker.pokeSparkTimer = 0.12;
     attacker.pokeSparkX = p.x;
     attacker.pokeSparkY = p.y;
+    // HD-24: crisp ice-spray puff on poke contact steals
+    this.spawnSparks(p.x, p.y, "#e0f2fe", 6);
+    this.spawnSparks(p.x, p.y, "#ffffff", 4);
     sound.poke(true);
     this.emitFx("pokeHit");
     return true;
@@ -1644,7 +1678,7 @@ export class HogsSim {
     if (passer.dekeTimer > 0) {
       passer.dekeTimer = 0;
       passer.dekeOffset = 0;
-      passer.dekeCooldown = 0.55;
+      passer.dekeCooldown = Math.max(passer.dekeCooldown, 0.55);
     }
     // HD-23 fresh-ice pass curve: tap ~560 px/s -> full charge ~660 px/s
     const speed = (490 + charge * 90) * PUCK_SPEED_SCALE;
@@ -1687,13 +1721,13 @@ export class HogsSim {
     if (shooter.dekeTimer > 0) {
       shooter.dekeTimer = 0;
       shooter.dekeOffset = 0;
-      shooter.dekeCooldown = 0.55;
+      shooter.dekeCooldown = Math.max(shooter.dekeCooldown, 0.55);
     }
     const isHadouken = !!(shooter.blueSparkActive && charge >= 0.45);
     // HD-23 fresh-ice shot curve: tap wrist ~700 px/s -> full slap ~990 px/s
     const baseSpd = (615 + charge * 255) * PUCK_SPEED_SCALE;
     // One-timers ~3.45x (full charge ~3.55x); goalies instead get reduced reach vs one-timers
-    const houseSoft = (!isHogs && this.diff.id === "House") ? 0.72 : 1.0;
+    const houseSoft = (!isHogs && this.diff.id === "House") ? 0.52 : 1.0;
     const speed = baseSpd * (shooter.traits.shotPower || 1.0) * (isOneTimer ? 1.04 : 1.0) * (isHadouken ? 1.28 : 1.0) * houseSoft;
 
     this.puck.ownerId = null;
@@ -1702,6 +1736,7 @@ export class HogsSim {
     this.puck.lastShooterId = shooter.id;
     this.puck.isOneTimer = !!isOneTimer;
     this.puck.hadouken = isHadouken;
+    this.puck.isDirtyDangle = !!(isHogs && shooter.dirtyDangleWindow > 0);
     this.puck.vx = Math.cos(angle) * speed;
     this.puck.vy = Math.sin(angle) * speed;
 
@@ -1741,6 +1776,7 @@ export class HogsSim {
       p.vx = owner.vx;
       p.vy = owner.vy;
       p.hadouken = false;
+      p.isDirtyDangle = false;
       if (p.trail.length) p.trail = [];
       return;
     }
@@ -2012,11 +2048,14 @@ export class HogsSim {
     this.spawnSparks(this.puck.x, this.puck.y, scoringTeam === "hogs" ? "#ef4444" : "#38bdf8", 22);
     // HD-22: goal-light screen-edge pulse (3 pulses / 900 ms) + net pixel burst + camera shake
     this.fx.goal = { team: scoringTeam, x: this.puck.x, y: this.puck.y, t0: this.fx.clock };
+    this.goalLightPulse = 0.22; // HD-24: Direction B arena lights pulse
     this.addShake(scoringTeam === "hogs" ? 4 : 3, scoringTeam === "hogs" ? 0.25 : 0.2, false);
     this.emitFx("goal", { team: scoringTeam });
 
     if (this.phase === "shootout") {
-      this.finishShootoutAttempt(true, "GOAL!");
+      const soLabel = (this.puck.isDirtyDangle && scoringTeam === "hogs") ? "DIRTY DANGLE!" : "GOAL!";
+      this.puck.isDirtyDangle = false;
+      this.finishShootoutAttempt(true, soLabel);
       return;
     }
 
@@ -2043,6 +2082,8 @@ export class HogsSim {
       title = "ONE-TIMER!";
     } else if (this.puck.hadouken) {
       title = "BLUE LINE BLAST!";
+    } else if (this.puck.isDirtyDangle && scoringTeam === "hogs") {
+      title = "DIRTY DANGLE!";
     }
     if (scorer) {
       scorer.animAction = "celly";

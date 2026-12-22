@@ -733,24 +733,27 @@ function updateHud(sim) {
     updateArcContext();
   }
 
+  const hudBar = $("game-hud");
+  if (hudBar) hudBar.classList.toggle("led-goal-flash", sim.phase === "goal");
+
   if (sim.mode === "skills_zamboni") {
     const z = sim.zamboni;
-    $("hud-left").innerHTML = `ZAMBONI #${z.jerseyNumber}`;
-    $("hud-center").innerHTML = `CLEARED: ${z.pctCleared.toFixed(1)}% • ${formatMs(z.timeMs)}`;
+    $("hud-left").innerHTML = `<span class="led-team">ZAMBONI</span> <span class="led-score led-amber">#${z.jerseyNumber}</span>`;
+    $("hud-center").innerHTML = `<span class="led-clock">${z.pctCleared.toFixed(1)}%</span> <span class="led-sep">•</span> <span class="led-per">${formatMs(z.timeMs)}</span>`;
   } else if (sim.mode === "skills_cones") {
-    $("hud-left").innerHTML = `COURSE ${sim.conesCourseNum}`;
-    $("hud-center").innerHTML = `CONES ${sim.conesNextIdx}/${sim.cones.length} • ${formatMs(sim.conesTimeMs)}`;
+    $("hud-left").innerHTML = `<span class="led-team">COURSE</span> <span class="led-score led-amber">${sim.conesCourseNum}</span>`;
+    $("hud-center").innerHTML = `<span class="led-per">CONES ${sim.conesNextIdx}/${sim.cones.length}</span> <span class="led-sep">•</span> <span class="led-clock">${formatMs(sim.conesTimeMs)}</span>`;
   } else if (sim.phase === "shootout") {
     const so = sim.shootout;
-    $("hud-left").innerHTML = `HOGS ${so.hogsGoals} - ${so.oppGoals} ${sim.rink.opponent.shortName}`;
-    $("hud-center").innerHTML = `SHOOTOUT RD ${so.round} • ${so.turn === "hogs" ? "YOUR SHOT" : "DEFEND"}`;
+    $("hud-left").innerHTML = `<span class="led-team">HOGS</span> <span class="led-score led-red">${so.hogsGoals}</span><span class="led-sep">-</span><span class="led-score">${so.oppGoals}</span> <span class="led-team">${sim.rink.opponent.shortName}</span>`;
+    $("hud-center").innerHTML = `<span class="led-per">SO RD ${so.round}</span> <span class="led-sep">•</span> <span class="led-clock">${so.turn === "hogs" ? "YOUR SHOT" : "DEFEND"}</span>`;
   } else {
     const perLabel = sim.period <= 3 ? `P${sim.period}` : sim.period === 4 ? "OT" : "SO";
     const ctrl = sim.skaters.find((s) => s.id === sim.controlledId);
     const stamPct = ctrl ? Math.round(ctrl.stamina * 100) : 100;
-    const stamColor = stamPct < 25 ? "#ef4444" : stamPct < 55 ? "#f59e0b" : "#22c55e";
-    $("hud-left").innerHTML = `HOGS ${sim.score.hogs} - ${sim.score.opp} ${sim.rink.opponent.shortName}`;
-    $("hud-center").innerHTML = `${perLabel} ${formatClock(sim.clock)} ${ctrl ? `• #${ctrl.number} <span class="hud-stamina-wrap"><span class="hud-stamina-fill" style="width:${stamPct}%;background:${stamColor}"></span></span>` : ""}`;
+    const stamColor = stamPct < 25 ? "#ff3b30" : stamPct < 55 ? "#ffb000" : "#22c55e";
+    $("hud-left").innerHTML = `<span class="led-team">HOGS</span> <span class="led-score led-red">${sim.score.hogs}</span><span class="led-sep">-</span><span class="led-score">${sim.score.opp}</span> <span class="led-team">${sim.rink.opponent.shortName}</span>`;
+    $("hud-center").innerHTML = `<span class="led-per">${perLabel}</span> <span class="led-clock">${formatClock(sim.clock)}</span>${ctrl ? ` <span class="led-sep">•</span> <span class="led-num">#${ctrl.number}</span><span class="hud-stamina-wrap"><span class="hud-stamina-fill" style="width:${stamPct}%;background:${stamColor}"></span></span>` : ""}`;
   }
 
   // Charge rings around SHOOT (and PASS on the 2-button arc)
@@ -1336,7 +1339,7 @@ function updateChargeRings(sim) {
   if (extra && ctl.layout === "arc3") {
     const isOff = arcShownCtx === "offense";
     const cdLeft = ctrl ? (isOff ? (ctrl.dekeCooldown || 0) : (ctrl.pokeCooldown || 0)) : 0;
-    const cdMax = isOff ? 0.55 : 0.40;
+    const cdMax = isOff ? 0.79 : 0.40;
     const frac = Math.max(0, Math.min(1, cdLeft / cdMax));
     const onCd = frac > 0.01;
     extra.classList.toggle("on-cooldown", onCd);

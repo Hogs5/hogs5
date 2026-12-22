@@ -1532,3 +1532,516 @@ html, body, #app {
 @media (prefers-reduced-motion: reduce) {
   .arc-extra.cd-shake, .arc-extra.poke-pulse .arc-poke-pulse, .player-card.card-pop { animation: none !important; }
 }
+
+
+/* =========================================================================
+   HD-24 — BLEND B ("6 AM ICE TIME") + BLEND C ("COACH'S BOARD") OVERHAUL
+   + Testy QA Polish (arc-extra crease clearance + Shootout DEKE auto-dock)
+   ========================================================================= */
+:root {
+  /* Coach's Board (Direction C) Chalkboard & Cloth Stick-Tape Tokens */
+  --chalk-bg: #24362D;
+  --chalk-deep: #18251F;
+  --chalk-board: #2B3D34;
+  --chalk-panel: #203129;
+  --chalk-cream: #F5F1E6;
+  --chalk-muted: #B8CBBF;
+  --chalk-line: rgba(245, 241, 230, 0.14);
+  --chalk-frame: #B8BEC6;
+  --chalk-tray: #8D6239;
+  --tape-white: #F3EFE3;
+  --tape-edge: #D9D2C0;
+  --tape-ink: #1A1F1C;
+  --tape-sub: #47524C;
+  --hogs-crimson-tape: #C81D25;
+  --hogs-crimson-hi: #E3323A;
+  --hogs-crimson-dk: #8E1218;
+  /* 6 AM Ice Time (Direction B) LED Scoreboard Tokens */
+  --led-housing: #0E1218;
+  --led-bezel: #27303D;
+  --led-amber: #FFB000;
+  --led-red: #FF3B30;
+  --led-white: #F4F8FC;
+}
+
+/* ---- DIRECTION C: COACH'S BOARD LOCKER-ROOM CHALKBOARD MENUS ---- */
+html, body, #app {
+  background: var(--chalk-deep);
+  color: var(--chalk-cream);
+}
+
+.screen {
+  background-color: var(--chalk-board);
+  background-image:
+    /* Faint chalk-drawn rink center circle & X/O playbook lines */
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360' viewBox='0 0 360 360'%3E%3Cg fill='none' stroke='%23F5F1E6' stroke-opacity='0.065' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='180' cy='180' r='74' stroke-dasharray='8 6'/%3E%3Cline x1='0' y1='180' x2='360' y2='180' stroke-dasharray='10 8'/%3E%3Cpath d='M56 76 Q115 44 162 96' stroke-dasharray='6 6'/%3E%3Cpath d='M154 96 L165 98 L161 86'/%3E%3Cpath d='M212 276 Q266 238 302 288' stroke-dasharray='6 6'/%3E%3Cpath d='M48 82 L64 98 M64 82 L48 98'/%3E%3Ccircle cx='298' cy='82' r='10'/%3E%3Cpath d='M72 280 L88 296 M88 280 L72 296'/%3E%3Ccircle cx='274' cy='252' r='9'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 50% 18%, rgba(245, 241, 230, 0.06) 0%, rgba(27, 40, 34, 0) 62%),
+    linear-gradient(180deg, #2B3D34 0%, #22332B 58%, #192620 100%);
+  background-size: 360px 360px, 100% 100%, 100% 100%;
+  color: var(--chalk-cream);
+}
+
+#screen-game {
+  background: #0D111A;
+  background-image: none;
+}
+
+.muted { color: var(--chalk-muted); }
+
+/* Splash Screen — Varsity Stitched Patch on Coach's Chalkboard */
+#screen-splash {
+  background-color: var(--chalk-deep);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360' viewBox='0 0 360 360'%3E%3Cg fill='none' stroke='%23F5F1E6' stroke-opacity='0.08' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='180' cy='180' r='86' stroke-dasharray='8 6'/%3E%3Cline x1='0' y1='180' x2='360' y2='180' stroke-dasharray='10 8'/%3E%3Cpath d='M52 72 L68 88 M68 72 L52 88'/%3E%3Ccircle cx='302' cy='84' r='10'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 50% 30%, rgba(200, 29, 37, 0.16) 0%, rgba(24, 37, 31, 0.94) 64%, #14201A 100%);
+  background-size: 360px 360px, 100% 100%;
+}
+.splash-card {
+  background: linear-gradient(180deg, #273A31 0%, #1C2B24 100%);
+  border: 4px solid var(--chalk-frame);
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 2px rgba(245, 241, 230, 0.18),
+    0 0 0 3px #111915,
+    0 10px 0 rgba(10, 16, 13, 0.82);
+}
+.crest-ring {
+  background: var(--hogs-crimson-tape);
+  border: 3px dashed var(--chalk-cream);
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 4px var(--hogs-crimson-dk),
+    0 0 0 6px #121A16,
+    4px 4px 0 rgba(10, 16, 13, 0.72);
+}
+.crest-num { color: var(--chalk-cream); text-shadow: 2px 2px 0 #121A16; }
+.splash-title {
+  color: var(--chalk-cream);
+  text-shadow: 3px 3px 0 #121A16, 0 0 1px var(--chalk-cream);
+}
+.splash-sub { color: #FDE68A; }
+.splash-tagline { color: var(--chalk-muted); }
+
+/* Chalkboard Aluminum Rail Top Bar */
+.top-bar {
+  background: linear-gradient(180deg, #1E2E26 0%, #16231D 100%);
+  border-bottom: 3px solid var(--chalk-frame);
+  box-shadow: 0 3px 0 rgba(10, 16, 13, 0.65);
+}
+.top-bar h3, .brand-text {
+  color: var(--chalk-cream);
+  text-shadow: 2px 2px 0 #0F1713;
+}
+.badge-red {
+  background: var(--hogs-crimson-tape);
+  color: var(--chalk-cream);
+  border: 2px dashed rgba(245, 241, 230, 0.85);
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px var(--hogs-crimson-dk), 2px 2px 0 #0F1713;
+}
+
+/* Cloth Stick-Tape Buttons (Primary = Hogs Crimson Tape, Secondary/Ghost = White Cloth Tape) */
+.btn {
+  border-radius: 3px;
+  border: 2px solid #151B18;
+  box-shadow: 0 3px 0 rgba(11, 17, 14, 0.82);
+  letter-spacing: 0.35px;
+}
+.btn-primary {
+  background:
+    repeating-linear-gradient(-45deg, rgba(255,255,255,0.06) 0 3px, transparent 3px 6px),
+    linear-gradient(180deg, var(--hogs-crimson-hi) 0%, var(--hogs-crimson-tape) 55%, var(--hogs-crimson-dk) 100%);
+  color: var(--chalk-cream);
+  border-color: #161011;
+  box-shadow: inset 0 1px 0 rgba(255, 235, 235, 0.35), 0 4px 0 #4B0A0D;
+  text-shadow: 1px 1px 0 rgba(20, 4, 6, 0.75);
+}
+.btn-ghost {
+  background:
+    repeating-linear-gradient(-45deg, rgba(26,31,28,0.04) 0 3px, transparent 3px 6px),
+    linear-gradient(180deg, #F8F5EC 0%, var(--tape-white) 70%, #E7E0CE 100%);
+  color: var(--tape-ink);
+  border-color: #1A221E;
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 3px 0 rgba(11, 17, 14, 0.75);
+  text-shadow: none;
+}
+.btn-danger {
+  background: linear-gradient(180deg, #9F1239 0%, #7F1D1D 100%);
+  color: var(--chalk-cream);
+  border-color: #161011;
+  box-shadow: 0 3px 0 #3B070B;
+}
+
+/* Main Menu Hero & Cloth Stick-Tape Navigation Tiles */
+.menu-hero h2 {
+  color: var(--chalk-cream);
+  text-shadow: 2px 2px 0 #111A15;
+}
+.menu-tile {
+  position: relative;
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(-45deg, rgba(26,31,28,0.035) 0 4px, transparent 4px 8px),
+    linear-gradient(180deg, #F7F4EA 0%, var(--tape-white) 78%, #E6DFCD 100%);
+  color: var(--tape-ink);
+  border: 2.5px solid #161E1A;
+  border-left: 7px solid var(--hogs-crimson-tape);
+  box-shadow:
+    inset 0 1px 0 #FFFFFF,
+    4px 4px 0 rgba(11, 18, 15, 0.72);
+}
+.menu-tile .tile-title {
+  color: var(--tape-ink);
+  text-shadow: none;
+}
+.menu-tile .tile-desc {
+  color: var(--tape-sub);
+  font-weight: 600;
+}
+.menu-tile.tile-red {
+  background:
+    repeating-linear-gradient(-45deg, rgba(255,255,255,0.06) 0 4px, transparent 4px 8px),
+    linear-gradient(180deg, var(--hogs-crimson-hi) 0%, var(--hogs-crimson-tape) 60%, var(--hogs-crimson-dk) 100%);
+  color: var(--chalk-cream);
+  border: 2.5px solid #180E0F;
+  border-left: 7px solid #FDE68A;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    4px 4px 0 rgba(11, 18, 15, 0.78);
+}
+.menu-tile.tile-red .tile-title {
+  color: var(--chalk-cream);
+  text-shadow: 1px 1px 0 rgba(20, 4, 6, 0.65);
+}
+.menu-tile.tile-red .tile-desc {
+  color: #FEE2E2;
+}
+
+/* Chalkboard Panels (Lineup, Quick Game, Season, Skills) */
+.panel {
+  background: rgba(25, 39, 32, 0.90);
+  border: 2.5px solid rgba(245, 241, 230, 0.28);
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 1px rgba(245, 241, 230, 0.08),
+    4px 4px 0 rgba(10, 17, 14, 0.68);
+}
+.panel h4 {
+  color: #FDE68A;
+  border-bottom: 2px dashed rgba(245, 241, 230, 0.22);
+  padding-bottom: 6px;
+  text-shadow: 1px 1px 0 #101915;
+}
+
+/* Pre-game Lineup Top Action Bar (Varsity Crimson Chalk Header) */
+.pregame-bar {
+  background:
+    repeating-linear-gradient(-45deg, rgba(255,255,255,0.03) 0 4px, transparent 4px 8px),
+    linear-gradient(180deg, #351F22 0%, #24181A 100%);
+  border: 2.5px solid var(--hogs-crimson-hi);
+  box-shadow: 4px 4px 0 rgba(10, 17, 14, 0.75);
+}
+.pregame-kicker { color: #FDE68A; }
+.pregame-sub { color: var(--chalk-cream); }
+
+/* Cloth Stick-Tape Difficulty Pills & Course Buttons */
+.pill, .course-btn, .skater-chip {
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(-45deg, rgba(26,31,28,0.035) 0 3px, transparent 3px 6px),
+    linear-gradient(180deg, #F7F4EA 0%, var(--tape-white) 100%);
+  color: var(--tape-ink);
+  border: 2px solid #161E1A;
+  box-shadow: 2px 2px 0 rgba(10, 17, 14, 0.65);
+}
+.pill.active, .course-btn.active, .skater-chip.active {
+  background:
+    repeating-linear-gradient(-45deg, rgba(255,255,255,0.07) 0 3px, transparent 3px 6px),
+    linear-gradient(180deg, var(--hogs-crimson-hi) 0%, var(--hogs-crimson-tape) 100%);
+  color: var(--chalk-cream);
+  border-color: #FDE68A;
+  box-shadow: 2px 2px 0 #3B070B;
+}
+
+/* Rink Cards, Roster Player Cards & Skill Cards — Stick-Tape Strips on Chalkboard */
+.rink-card, .player-card, .skill-card {
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(-45deg, rgba(26,31,28,0.03) 0 4px, transparent 4px 8px),
+    linear-gradient(180deg, #F7F4EA 0%, var(--tape-white) 80%, #E7E0CE 100%);
+  color: var(--tape-ink);
+  border: 2px solid #17201C;
+  box-shadow: 3px 3px 0 rgba(10, 17, 14, 0.68);
+}
+.rink-name, .player-name, .skill-card h4 { color: var(--tape-ink); text-shadow: none; }
+.rink-opp { color: var(--hogs-crimson-tape); font-weight: 800; }
+.rink-desc, .skill-card p, .rec-line { color: var(--tape-sub); }
+.player-num {
+  color: var(--hogs-crimson-tape);
+  text-shadow: none;
+}
+.rink-card.selected, .player-card.selected-swap {
+  background:
+    repeating-linear-gradient(-45deg, rgba(255,255,255,0.07) 0 4px, transparent 4px 8px),
+    linear-gradient(180deg, var(--hogs-crimson-hi) 0%, var(--hogs-crimson-tape) 100%);
+  color: var(--chalk-cream);
+  border-color: #FDE68A;
+  box-shadow: 0 0 0 2px #FDE68A, 3px 3px 0 #3B070B;
+}
+.rink-card.selected .rink-name,
+.rink-card.selected .rink-opp,
+.rink-card.selected .rink-desc,
+.player-card.selected-swap .player-num,
+.player-card.selected-swap .player-name {
+  color: var(--chalk-cream);
+}
+
+/* Season Standings, Schedule Rows, Resume Box & Action Bar */
+.standings-table th {
+  background: #16231D;
+  color: #FDE68A;
+  border-bottom: 2px solid var(--chalk-frame);
+}
+.standings-table td {
+  border-bottom: 1px dashed rgba(245, 241, 230, 0.18);
+  color: var(--chalk-cream);
+}
+.standings-table tr.is-hogs { background: rgba(200, 29, 37, 0.28); }
+.sched-row {
+  background: rgba(20, 32, 26, 0.78);
+  border: 1.5px solid rgba(245, 241, 230, 0.2);
+  color: var(--chalk-cream);
+}
+.resume-box {
+  background: rgba(53, 31, 34, 0.94);
+  border: 2.5px solid var(--hogs-crimson-hi);
+  border-radius: 4px;
+}
+.action-bar {
+  background: linear-gradient(180deg, #1E2E26 0%, #15211B 100%);
+  border-top: 3px solid var(--chalk-frame);
+}
+
+/* Chalkboard Modals (Controls, Pause, Post-Game Summary) */
+.modal-backdrop { background: rgba(12, 20, 16, 0.84); }
+.modal-card {
+  background: linear-gradient(180deg, #273A31 0%, #1B2A23 100%);
+  border: 3.5px solid var(--chalk-frame);
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 1px rgba(245, 241, 230, 0.15),
+    0 0 0 3px #111915,
+    6px 6px 0 rgba(8, 14, 11, 0.85);
+}
+.modal-card h3 { color: #FDE68A; text-shadow: 2px 2px 0 #101915; }
+.summary-body { color: var(--chalk-cream); }
+.opt-row { border-bottom-color: rgba(245, 241, 230, 0.16); }
+.opt-label { color: var(--chalk-cream); }
+.opt-label small { color: var(--chalk-muted); }
+.opt-btn, .opt-toggle {
+  background: var(--tape-white);
+  color: var(--tape-ink);
+  border: 2px solid #161E1A;
+  border-radius: 3px;
+  box-shadow: 2px 2px 0 rgba(10, 17, 14, 0.72);
+}
+.opt-btn.active, .opt-toggle[aria-pressed="true"] {
+  background: var(--hogs-crimson-tape);
+  color: var(--chalk-cream);
+  border-color: #FDE68A;
+}
+
+/* ---- DIRECTION B: PHYSICAL AMBER LED DOT-MATRIX ARENA SCOREBOARD HUD ---- */
+.hud-bar {
+  padding: 5px 7px;
+  gap: 5px;
+  background: transparent;
+}
+.hud-block {
+  background-color: var(--led-housing);
+  background-image:
+    radial-gradient(rgba(255, 176, 0, 0.09) 1px, transparent 1px),
+    linear-gradient(180deg, #161C26 0%, #0C1016 100%);
+  background-size: 4px 4px, 100% 100%;
+  border: 2px solid var(--led-bezel);
+  border-radius: 3px;
+  color: var(--led-amber);
+  padding: 4px 8px;
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 8px rgba(0, 0, 0, 0.8),
+    0 2px 0 #05070B,
+    0 4px 10px rgba(0, 0, 0, 0.45);
+  font-family: var(--font-arcade);
+  font-size: 11px;
+  letter-spacing: 0.4px;
+}
+.hud-center {
+  background-color: var(--led-housing);
+  color: var(--led-amber);
+}
+.hud-bar.led-goal-flash .hud-block {
+  border-color: var(--led-red);
+  box-shadow:
+    0 0 12px rgba(255, 59, 48, 0.55),
+    inset 0 0 10px rgba(255, 59, 48, 0.25),
+    0 2px 0 #05070B;
+}
+.led-team {
+  color: #CBD5E1;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+}
+.led-score {
+  color: var(--led-amber);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  text-shadow: 0 0 6px rgba(255, 176, 0, 0.55);
+}
+.led-score.led-red {
+  color: #FF4D42;
+  text-shadow: 0 0 7px rgba(255, 59, 48, 0.65);
+}
+.led-score.led-amber { color: var(--led-amber); }
+.led-per {
+  color: #FDE68A;
+  font-weight: 700;
+}
+.led-clock {
+  color: var(--led-amber);
+  font-family: var(--font-pixel);
+  font-size: 10.5px;
+  text-shadow: 0 0 6px rgba(255, 176, 0, 0.55);
+}
+.led-num { color: #93C5FD; font-size: 10px; }
+.led-sep { color: #475569; }
+
+.hud-actions {
+  background: var(--led-housing);
+  padding: 2px 3px;
+  gap: 4px;
+}
+.hud-btn {
+  width: 26px; height: 26px;
+  background: #171E29;
+  border: 1.5px solid #334155;
+  border-radius: 2px;
+  color: var(--led-amber);
+  font-size: 13px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+}
+.hud-stamina-wrap {
+  width: 48px; height: 8px;
+  background: #070A0F;
+  border: 1.5px solid #334155;
+  margin-left: 4px;
+}
+
+/* LED Arena Goal / Period Banner */
+.game-banner {
+  top: 56px;
+  background-color: var(--led-housing);
+  background-image: radial-gradient(rgba(255, 176, 0, 0.08) 1px, transparent 1px);
+  background-size: 4px 4px;
+  border: 3px solid var(--led-bezel);
+  border-radius: 4px;
+  padding: 8px 16px;
+  box-shadow:
+    0 0 0 2px var(--hogs-crimson-tape),
+    0 6px 16px rgba(0, 0, 0, 0.65);
+}
+.banner-title {
+  color: var(--led-amber);
+  text-shadow: 0 0 10px rgba(255, 176, 0, 0.55), 2px 2px 0 #05070B;
+}
+.banner-sub { color: #F8FAFC; }
+
+/* ---- DIRECTION B: FROSTED-GLASS TOUCH DISCS + TESTY ARC-EXTRA POLISH ---- */
+.arc-face {
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  background:
+    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.06) 44%, transparent 72%),
+    color-mix(in srgb, var(--role) calc(var(--face-a, 0.4) * 100%), rgba(14, 20, 32, 0.16));
+  box-shadow:
+    0 3px 10px rgba(5, 8, 16, 0.36),
+    inset 0 0 0 2.5px rgba(7, 10, 18, 0.78),
+    inset 0 2px 2px rgba(255, 255, 255, 0.58),
+    inset 0 -2px 3px color-mix(in srgb, var(--role-dk) 75%, transparent);
+}
+
+#controls-hockey .stick-base {
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.22) 0%, rgba(15, 23, 42, 0.18) 70%);
+  border: 2.5px solid rgba(226, 232, 240, 0.46);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.45),
+    0 3px 8px rgba(0, 0, 0, 0.28);
+}
+
+/* HD-24 Testy P2 #3 Fix: Tuck arc-extra toward the right rail so it completely clears #75 Logan's crease (x > 250 on 390px RH) */
+.arc-extra {
+  right: calc(env(safe-area-inset-right, 0px) + 70px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 199px);
+}
+.left-handed .arc-extra {
+  right: auto;
+  left: calc(env(safe-area-inset-left, 0px) + 70px);
+}
+
+/* HD-24 Testy P2 #3 Fix: Auto-dock DEKE into the PASS slot right beside SHOOT during Shootout (only-shoot) */
+.layout-arc3 .arc-zone.only-shoot .arc-extra {
+  display: block !important;
+  right: calc(env(safe-area-inset-right, 0px) + 92px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 121px);
+}
+.left-handed.layout-arc3 .arc-zone.only-shoot .arc-extra {
+  right: auto;
+  left: calc(env(safe-area-inset-left, 0px) + 92px);
+}
+
+@media (max-width: 430px) {
+  .hud-block { font-size: 9.5px; padding: 3px 6px; min-height: 28px; }
+  .led-score, .led-clock { font-size: 9.5px; }
+  .hud-stamina-wrap { width: 38px; }
+  .game-banner { top: 46px; padding: 6px 12px; }
+  .banner-title { font-size: 14px; }
+  .banner-sub { font-size: 10.5px; }
+}
+
+
+/* HD-24 Visual Polish Fixes (verified via mobile 390x844 screenshot inspection) */
+#nav-lineup.menu-tile {
+  background:
+    repeating-linear-gradient(-45deg, rgba(26,31,28,0.035) 0 4px, transparent 4px 8px),
+    linear-gradient(180deg, #F7F4EA 0%, var(--tape-white) 78%, #E6DFCD 100%);
+  color: var(--tape-ink);
+  border: 2.5px solid #161E1A;
+  border-left: 7px solid var(--hogs-crimson-tape);
+  box-shadow: inset 0 1px 0 #FFFFFF, 4px 4px 0 rgba(11, 18, 15, 0.72);
+}
+#nav-lineup.menu-tile .tile-title { color: var(--tape-ink); text-shadow: none; }
+#nav-lineup.menu-tile .tile-desc { color: var(--tape-sub); }
+
+@media (max-width: 430px) {
+  .top-bar { padding: 8px 10px; gap: 6px; }
+  .brand-mini { gap: 6px; min-width: 0; }
+  .brand-text { font-size: 11px; white-space: nowrap; }
+  .badge-red { font-size: 9px; padding: 3px 5px; }
+  .top-bar-actions { gap: 5px; flex-shrink: 0; }
+  .top-bar .btn-sm { padding: 6px 8px; font-size: 10px; white-space: nowrap; }
+  .hud-bar { padding: 4px 5px; gap: 4px; flex-wrap: nowrap; }
+  .hud-block { font-size: 9px; padding: 3px 5px; min-height: 26px; gap: 3px; white-space: nowrap; }
+  .led-team { font-size: 8.5px; letter-spacing: 0.2px; }
+  .led-score, .led-clock { font-size: 8.5px; }
+  .led-num { font-size: 8.5px; }
+  .hud-stamina-wrap { width: 28px; height: 7px; margin-left: 2px; }
+  .hud-actions { padding: 2px; gap: 3px; flex-shrink: 0; }
+  .hud-btn { width: 24px; height: 24px; font-size: 12px; }
+}
