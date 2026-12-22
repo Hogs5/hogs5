@@ -1131,3 +1131,249 @@ html, body, #app {
 
 /* HD-21: Zamboni start banner sits over center ice so the north doors + exiting Zamboni stay visible */
 .game-banner.zam-start-banner { top: 34%; }
+
+/* =========================================================================
+   HD-22 — Mobile controls redesign (Artsy spec): floating left-thumb stick +
+   2-button context-sensitive right-thumb arc, 4-button classic fallback,
+   left-handed mirror, press glow / charge ring, Controls settings modal.
+   Baseline 390x844 portrait; all anchors use env(safe-area-inset-*).
+   ========================================================================= */
+:root {
+  --hogs-crimson: #CF072C; --crimson-hi: #F03A41; --crimson-dk: #7A061A;
+  --pass-green: #16A34A; --pass-green-hi: #4ADE80; --pass-green-dk: #0E5C2C;
+  --check-orange: #EA7808; --check-orange-hi: #FBB03B; --check-orange-dk: #8C4204;
+  --switch-blue: #2563EB; --switch-blue-hi: #60A5FA; --switch-blue-dk: #17378C;
+  --ctl-ink: #070A12; --ctl-cream: #F7EFDC; --ctl-gold: #FACC15;
+}
+.top-bar-actions { display: flex; gap: 6px; align-items: center; }
+
+/* ---- Floating stick zone: left 45% x bottom 40% ---- */
+#controls-hockey .stick-zone {
+  position: absolute; left: 0; bottom: 0; width: 45%; height: 40%;
+  pointer-events: auto; display: block;
+  touch-action: none; -webkit-user-select: none; user-select: none;
+}
+#controls-hockey .stick-float {
+  position: absolute; left: 0; top: 0; width: 112px; height: 112px;
+  margin-left: -56px; margin-top: -56px;
+  pointer-events: none;
+  transition: opacity 150ms ease-out;
+}
+#controls-hockey .stick-base {
+  width: 112px; height: 112px; border-radius: 50%;
+  background: rgba(15, 23, 42, 0.16);
+  border: 3px solid rgba(7, 10, 18, 0.34);
+  box-shadow: inset 0 0 0 2px rgba(226, 232, 240, 0.34), 3px 3px 0 rgba(0, 0, 0, 0.25);
+  position: relative;
+  transition: background 400ms linear, border-color 400ms linear, box-shadow 400ms linear;
+}
+#controls-hockey .stick-knob {
+  width: 42px; height: 42px; border-radius: 50%;
+  background: #cbd5e1; border: 3px solid var(--ctl-ink);
+  position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0.4;
+  box-shadow: inset 2px 2px 0 #ffffff, inset -2px -2px 0 #64748b, 2px 2px 0 rgba(0,0,0,0.65);
+  transition: opacity 400ms linear;
+}
+.stick-tick { position: absolute; background: rgba(247, 239, 220, 0.55); }
+.tick-n, .tick-s { width: 2.5px; height: 6px; left: calc(50% - 1.25px); }
+.tick-n { top: 3px; } .tick-s { bottom: 3px; }
+.tick-e, .tick-w { height: 2.5px; width: 6px; top: calc(50% - 1.25px); }
+.tick-e { right: 3px; } .tick-w { left: 3px; }
+.stick-max {
+  position: absolute; left: 50%; top: 50%; width: 100px; height: 100px; margin: -50px 0 0 -50px;
+  border-radius: 50%; border: 2px dashed rgba(250, 204, 21, 0.0); pointer-events: none;
+}
+#controls-hockey .stick-float.idle-dim .stick-base {
+  background: rgba(15, 23, 42, 0.07);
+  border-color: rgba(7, 10, 18, 0.16);
+  box-shadow: inset 0 0 0 2px rgba(226, 232, 240, 0.16), 3px 3px 0 rgba(0, 0, 0, 0.12);
+}
+#controls-hockey .stick-float.idle-dim .stick-knob { opacity: 0.18; }
+#controls-hockey .stick-float.active .stick-base {
+  background: rgba(15, 23, 42, 0.45);
+  border-color: rgba(7, 10, 18, 0.78);
+  box-shadow: inset 0 0 0 2px rgba(226, 232, 240, 0.78), 3px 3px 0 rgba(0, 0, 0, 0.45);
+}
+#controls-hockey .stick-float.active .stick-knob { opacity: 0.9; }
+#controls-hockey .stick-float.active .stick-max { border-color: rgba(250, 204, 21, 0.55); }
+
+/* ---- 2-button context arc ---- */
+.arc-zone { position: absolute; inset: 0; pointer-events: none; }
+.layout-classic .arc-zone { display: none; }
+.layout-arc .buttons-zone { display: none; }
+.arc-btn {
+  position: absolute; pointer-events: auto; border-radius: 50%;
+  border: 0; padding: 0; background: transparent; color: #fff;
+  font-family: var(--font-arcade); font-weight: 700;
+  touch-action: none; -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+/* invisible hit target: visual circle + 6 px radius */
+.arc-btn::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
+.arc-primary { width: 84px; height: 84px; right: calc(env(safe-area-inset-right, 0px) + 22px); bottom: calc(env(safe-area-inset-bottom, 0px) + 34px); }
+.arc-secondary { width: 72px; height: 72px; right: calc(env(safe-area-inset-right, 0px) + 84px); bottom: calc(env(safe-area-inset-bottom, 0px) + 113px); }
+.arc-extra { width: 56px; height: 56px; right: calc(env(safe-area-inset-right, 0px) + 139.5px); bottom: calc(env(safe-area-inset-bottom, 0px) + 182.9px); }
+
+.arc-face {
+  position: absolute; inset: 0; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  transition: opacity 110ms ease-out;
+  box-shadow:
+    2.5px 2.5px 0 rgba(5, 8, 16, 0.45),
+    inset 0 0 0 3px color-mix(in srgb, var(--ctl-ink) 87%, transparent),
+    inset 0 0 0 4.5px color-mix(in srgb, var(--role-hi) 62%, transparent),
+    inset 3px 3px 0 var(--role-hi),
+    inset -3px -3px 0 var(--role-dk);
+  background: color-mix(in srgb, var(--role) calc(var(--face-a, 0.4) * 100%), transparent);
+  opacity: 1;
+  visibility: visible;
+}
+.arc-face.face-def { --face-a: 0; visibility: hidden; transition: opacity 110ms ease-out, transform 80ms steps(2, end), visibility 0s linear 110ms; }
+.arc-zone[data-ctx="defense"] .arc-primary .face-off,
+.arc-zone[data-ctx="defense"] .arc-secondary .face-off { --face-a: 0; visibility: hidden; transition: opacity 110ms ease-out, transform 80ms steps(2, end), visibility 0s linear 110ms; }
+.arc-zone[data-ctx="defense"] .arc-primary .face-def,
+.arc-zone[data-ctx="defense"] .arc-secondary .face-def { --face-a: 0.4; visibility: visible; transition-delay: 0s; }
+.arc-extra .arc-face { opacity: 1; background: rgba(37, 99, 235, 0.28); box-shadow: none; border: 2.5px dashed rgba(247, 239, 220, 0.75); outline: 2px dashed rgba(37, 99, 235, 0.9); outline-offset: 1px; }
+
+.face-off { }
+.arc-primary .face-off { --role: #CF072C; --role-hi: #F03A41; --role-dk: #7A061A; }
+.arc-secondary .face-off { --role: #16A34A; --role-hi: #4ADE80; --role-dk: #0E5C2C; }
+.arc-primary .face-def { --role: #EA7808; --role-hi: #FBB03B; --role-dk: #8C4204; }
+.arc-secondary .face-def, .arc-extra .face-def { --role: #2563EB; --role-hi: #60A5FA; --role-dk: #17378C; }
+
+.arc-label {
+  position: relative; z-index: 2;
+  font-size: 14px; line-height: 1; letter-spacing: 0.2px; color: #fff;
+  opacity: 0.96;
+  -webkit-text-stroke: 1.2px var(--ctl-ink);
+  paint-order: stroke fill;
+  text-shadow: 1px 1px 0 var(--ctl-ink), -1px 1px 0 var(--ctl-ink), 1px -1px 0 var(--ctl-ink), -1px -1px 0 var(--ctl-ink);
+}
+.arc-extra .arc-label { font-size: 11px; }
+.arc-icon { position: relative; z-index: 2; display: block; width: 18px; height: 8px; opacity: 0.96; image-rendering: pixelated; }
+.arc-primary .arc-icon { width: 20px; height: 9px; }
+.icon-shoot { background: linear-gradient(90deg, #fff 0 12px, transparent 12px 14px, #111 14px 20px); box-shadow: 0 0 0 1px var(--ctl-ink); height: 6px; }
+.icon-pass { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 12px solid #fff; filter: drop-shadow(1px 0 0 var(--ctl-ink)); }
+.icon-check { width: 14px; height: 14px; background:
+  linear-gradient(#fff, #fff) center/14px 3px no-repeat,
+  linear-gradient(#fff, #fff) center/3px 14px no-repeat,
+  linear-gradient(45deg, transparent 40%, #fff 40% 60%, transparent 60%) center/14px 14px no-repeat; }
+.icon-switch { width: 16px; height: 10px; background:
+  linear-gradient(#fff, #fff) left 2px top 1px/12px 2.5px no-repeat,
+  linear-gradient(#fff, #fff) left 2px bottom 1px/12px 2.5px no-repeat; }
+
+/* Pressed: 80% fill + stepped outer bloom visible past the thumb + 0.96 detent (80 ms) */
+.arc-btn.pressed .arc-face { }
+.arc-btn.pressed .face-off, .arc-btn.pressed .face-def { }
+.arc-zone[data-ctx="offense"] .arc-btn.pressed .face-off,
+.arc-zone[data-ctx="defense"] .arc-btn.pressed .face-def,
+.arc-btn.arc-extra.pressed .arc-face { --face-a: 0.8; }
+.arc-btn.pressed { }
+.arc-glow {
+  position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  opacity: 0; transition: opacity 120ms ease-out;
+  --glow: #F03A41;
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--glow) 59%, transparent),
+    0 0 0 6px color-mix(in srgb, var(--glow) 50%, transparent),
+    0 0 0 9px color-mix(in srgb, var(--glow) 41%, transparent),
+    0 0 0 12px color-mix(in srgb, var(--glow) 33%, transparent),
+    0 0 0 15px color-mix(in srgb, var(--glow) 25%, transparent),
+    0 0 0 19px color-mix(in srgb, var(--glow) 16%, transparent),
+    0 0 0 24px color-mix(in srgb, var(--glow) 8%, transparent);
+}
+.arc-zone[data-ctx="offense"] .arc-primary .arc-glow { --glow: #F03A41; }
+.arc-zone[data-ctx="offense"] .arc-secondary .arc-glow { --glow: #4ADE80; }
+.arc-zone[data-ctx="defense"] .arc-primary .arc-glow { --glow: #FBB03B; }
+.arc-zone[data-ctx="defense"] .arc-secondary .arc-glow, .arc-extra .arc-glow { --glow: #60A5FA; }
+.arc-btn.pressed .arc-glow { opacity: 1; transition: opacity 0ms; }
+.arc-btn.detent .arc-face { transform: scale(0.96); }
+.arc-face { transition: opacity 110ms ease-out, transform 80ms steps(2, end); }
+.arc-btn.full-charge .arc-glow { --glow: #F7EFDC; }
+
+/* Charge ring: 8 px, gold -> cream at full charge */
+.arc-charge { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-90deg); pointer-events: none; overflow: visible; opacity: 0; transition: opacity 120ms ease-out; }
+.arc-primary .arc-charge { width: 140px; height: 140px; }
+.arc-secondary .arc-charge { width: 124px; height: 124px; }
+.arc-charge.charging { opacity: 1; transition: opacity 0ms; }
+.arc-charge-track { fill: none; stroke: #070A12; stroke-width: 11; }
+.arc-charge-bg { fill: none; stroke: rgba(255, 255, 255, 0.24); stroke-width: 8; }
+.arc-charge-fg { fill: none; stroke: #FACC15; stroke-width: 8; stroke-linecap: butt; }
+.arc-charge-halo { fill: none; stroke: #FACC15; stroke-width: 2.5; opacity: 0; }
+.arc-charge-ticks line { stroke: #F7EFDC; stroke-width: 2.5; opacity: 0; }
+.arc-charge.full .arc-charge-fg { stroke: #F7EFDC; }
+.arc-charge.full .arc-charge-halo { opacity: 1; }
+.arc-charge.full .arc-charge-ticks line { opacity: 1; }
+.arc-charge.full { animation: hd22-charge-pulse 120ms steps(3, end); }
+@keyframes hd22-charge-pulse { 0% { scale: 1; } 50% { scale: 1.06; } 100% { scale: 1; } }
+.arc-charge.blue-spark .arc-charge-fg { stroke: #38bdf8; }
+
+/* OFF / DEF pip beside the secondary button */
+.arc-pip {
+  position: absolute; pointer-events: none;
+  right: calc(env(safe-area-inset-right, 0px) + 128px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 176px);
+  font-family: var(--font-pixel); font-size: 7px; color: #fff;
+  padding: 3px 4px 2px; background: #0E5C2C; border: 2px solid var(--ctl-ink);
+  transition: background 110ms ease-out;
+}
+.arc-zone[data-ctx="defense"] .arc-pip { background: #17378C; }
+.arc-zone.mode-limited .arc-pip { display: none; }
+
+/* Skills Shootout / cones: only SHOOT (primary) stays, secondary hidden */
+.arc-zone.only-shoot .arc-secondary, .arc-zone.only-shoot .arc-extra, .arc-zone.only-shoot .arc-pip { display: none !important; }
+
+/* ---- Left-handed mirror ---- */
+.left-handed #controls-hockey .stick-zone { left: auto; right: 0; }
+.left-handed .arc-primary { right: auto; left: calc(env(safe-area-inset-left, 0px) + 22px); }
+.left-handed .arc-secondary { right: auto; left: calc(env(safe-area-inset-left, 0px) + 84px); }
+.left-handed .arc-extra { right: auto; left: calc(env(safe-area-inset-left, 0px) + 139.5px); }
+.left-handed .arc-pip { right: auto; left: calc(env(safe-area-inset-left, 0px) + 128px); }
+.left-handed .arc-icon { transform: scaleX(-1); }
+
+/* ---- 4-Button Classic fallback: same big primary/secondary, + SWITCH & CHECK on the arc ---- */
+.layout-classic .buttons-zone {
+  position: absolute; left: 0; top: 0; right: auto; bottom: auto; width: 100%; height: 100%;
+  pointer-events: none; background: none;
+}
+.layout-classic .buttons-zone .ctrl-btn { pointer-events: auto; opacity: 0.72; touch-action: none; }
+.layout-classic .buttons-zone .ctrl-btn.pressed { opacity: 0.95; }
+.layout-classic .ctrl-shoot { width: 84px !important; height: 84px !important; right: calc(env(safe-area-inset-right, 0px) + 22px) !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 34px) !important; left: auto !important; top: auto !important; font-size: 14px !important; background: #CF072C; }
+.layout-classic .ctrl-pass { width: 72px !important; height: 72px !important; right: calc(env(safe-area-inset-right, 0px) + 84px) !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 113px) !important; left: auto !important; top: auto !important; font-size: 14px !important; }
+.layout-classic .ctrl-switch { width: 56px !important; height: 56px !important; right: calc(env(safe-area-inset-right, 0px) + 139.5px) !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 182.9px) !important; left: auto !important; top: auto !important; font-size: 9px !important; letter-spacing: -0.2px; }
+.layout-classic .ctrl-hit { width: 56px !important; height: 56px !important; right: calc(env(safe-area-inset-right, 0px) + 130px) !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 48px) !important; left: auto !important; top: auto !important; font-size: 10px !important; }
+.layout-classic.left-handed .ctrl-shoot { right: auto !important; left: calc(env(safe-area-inset-left, 0px) + 22px) !important; }
+.layout-classic.left-handed .ctrl-pass { right: auto !important; left: calc(env(safe-area-inset-left, 0px) + 84px) !important; }
+.layout-classic.left-handed .ctrl-switch { right: auto !important; left: calc(env(safe-area-inset-left, 0px) + 139.5px) !important; }
+.layout-classic.left-handed .ctrl-hit { right: auto !important; left: calc(env(safe-area-inset-left, 0px) + 130px) !important; }
+
+/* ---- Controls settings modal ---- */
+.controls-card { text-align: left; max-width: 380px; }
+.controls-card h3 { text-align: center; }
+.opt-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 2px solid rgba(148, 163, 184, 0.18); }
+.opt-label { font-family: var(--font-arcade); font-weight: 700; font-size: 13px; color: #f1f5f9; display: flex; flex-direction: column; gap: 2px; }
+.opt-label small { font-size: 10.5px; color: #94a3b8; font-weight: 400; }
+.opt-seg { display: flex; gap: 4px; }
+.opt-btn, .opt-toggle {
+  font-family: var(--font-arcade); font-weight: 700; font-size: 11px; color: #e2e8f0;
+  background: #1e293b; border: 2px solid var(--border-dark); padding: 7px 9px; cursor: pointer;
+  box-shadow: 2px 2px 0 #05070b;
+}
+.opt-btn.active, .opt-toggle[aria-pressed="true"] { background: #CF072C; color: #fff; border-color: #f03a41; }
+.opt-toggle { min-width: 52px; }
+.controls-card .modal-actions { margin-top: 14px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .arc-face, .arc-glow, .arc-charge, #controls-hockey .stick-float { transition: none !important; animation: none !important; }
+  .arc-btn.detent .arc-face { transform: none; }
+}
+
+/* HD-22: Cones drill hides the action buttons */
+.arc-zone.no-actions .arc-btn, .arc-zone.no-actions .arc-pip { display: none !important; }
+
+@property --face-a { syntax: "<number>"; inherits: false; initial-value: 0.4; }
+.arc-face { transition: --face-a 110ms ease-out, transform 80ms steps(2, end), visibility 0s linear 0s; }
+.arc-extra .arc-face.face-def { visibility: visible; --face-a: 0.4; }

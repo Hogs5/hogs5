@@ -606,6 +606,16 @@ function configureControlsForMode(mode) {
   $("btn-pass").classList.toggle("hidden", isCones || isSO);
   $("btn-hit").classList.toggle("hidden", isCones || isSO);
   $("btn-switch").classList.toggle("hidden", isCones || isSO);
+  applyArcModeVisibility(isCones, isSO);
+}
+
+// HD-22: 2-button arc — Cones hides both action buttons; Shootout keeps only SHOOT.
+function applyArcModeVisibility(isCones, isSO) {
+  const zone = $("arc-zone");
+  zone.classList.toggle("no-actions", isCones);
+  $("arc-primary").classList.toggle("hidden", isCones);
+  zone.classList.toggle("only-shoot", isSO);
+  if (stickPointerId === null && !stickIdleTimer) resetStickVisual();
 }
 
 function resizeCanvas() {
@@ -625,6 +635,7 @@ function startLoop() {
     if (state.sim) {
       applyKeyboardToSim(dt);
       state.sim.step(dt);
+      drainFxEvents(state.sim);
       const canvas = $("game-canvas");
       const ctx = canvas.getContext("2d");
       drawGame(ctx, canvas, state.sim);
@@ -656,6 +667,8 @@ function updateHud(sim) {
     $("btn-pass").classList.toggle("hidden", isCones || isSO);
     $("btn-hit").classList.toggle("hidden", isCones || isSO);
     $("btn-switch").classList.toggle("hidden", isCones || isSO);
+    applyArcModeVisibility(isCones, isSO);
+    updateArcContext();
   }
 
   if (sim.mode === "skills_zamboni") {
@@ -678,15 +691,8 @@ function updateHud(sim) {
     $("hud-center").innerHTML = `${perLabel} ${formatClock(sim.clock)} ${ctrl ? `• #${ctrl.number} <span class="hud-stamina-wrap"><span class="hud-stamina-fill" style="width:${stamPct}%;background:${stamColor}"></span></span>` : ""}`;
   }
 
-  // Charge ring around red Shoot button
-  const ctrl = sim.skaters?.find((s) => s.id === sim.controlledId);
-  const charge = ctrl ? ctrl.charge : 0;
-  const ring = $("charge-ring");
-  if (ring) {
-    const circ = 276.46;
-    ring.style.strokeDashoffset = String(circ * (1 - charge));
-    ring.classList.toggle("blue-spark", !!(ctrl && ctrl.blueSparkActive));
-  }
+  // Charge rings around SHOOT (and PASS on the 2-button arc)
+  updateChargeRings(sim);
 
   // Center Banner
   const bEl = $("game-banner");
@@ -783,7 +789,9 @@ function handleGameFinish(res) {
 }
 
 // =========================================================================
-// INPUT: VIRTUAL ANALOG STICK + 4 XBOX BUTTONS + ZAMBONI WHEEL + KEYBOARD
+// =========================================================================
+// INPUT: FLOATING STICK + 2-BUTTON CONTEXT ARC (4-BUTTON CLASSIC FALLBACK) + ZAMBONI WHEEL + KEYBOARD
+// HD-22
 // =========================================================================
 const keys = new Set();
 let stickPointerId = null;
@@ -795,6 +803,52 @@ let wheelValue = 0;
 let zamPadSteer = 0; // -1 = holding ◀ pad, +1 = holding ▶ pad
 // Radians of wheel spin that equal full steering lock (~72°)
 const WHEEL_FULL_LOCK_RAD = 1.25;
+
+// ---- HD-22 control preferences (persisted in localStorage through prefs) ----
+const HAPTICS_SUPPORTED = typeof navigator !== "undefined" && typeof navigator.vibrate === "function";
+const ctl = {
+  layout: state.prefs.controlsLayout === "classic" ? "classic" : "arc",
+  lefty: !!state.prefs.leftHanded,
+  offSwitch: !!state.prefs.offenseSwitch,
+  haptics: state.prefs.haptics !== false, // Hybrid ON by default (Android)
+  edge: !!state.prefs.edgeTicks, // Button-edge ticks OFF by default
+};
+
+function applyControlPrefs() {
+  const layer = $("controls-hockey");
+  layer.classList.toggle("layout-arc", ctl.layout === "arc");
+  layer.classList.toggle("layout-classic", ctl.layout === "classic");
+  layer.classList.toggle("left-handed", ctl.lefty);
+  document.body.classList.toggle("left-handed", ctl.lefty);
+  document.body.classList.toggle("layout-classic", ctl.layout === "classic");
+  resetStickVisual();
+  refreshArcExtra();
+  syncControlsSettingsUi();
+}
+
+function persistControlPrefs() {
+  state.prefs = savePrefs({
+    controlsLayout: ctl.layout,
+    leftHanded: ctl.lefty,
+    offenseSwitch: ctl.offSwitch,
+    haptics: ctl.haptics,
+    edgeTicks: ctl.edge,
+  });
+}
+
+// ---- HD-22 Android Hybrid haptics (max 1 pulse / 90 ms; iOS Safari has no navigator.vibrate) ----
+const hapticLog = [];
+let lastHapticAt = -1e9;
+function haptic(kind) {
+  if (!HAPTICS_SUPPORTED || !ctl.haptics) return;
+  if (kind === "edge" && !ctl.edge) return;
+  const now = performance.now();
+  if (now - lastHapticAt < 90) return;
+  lastHapticAt = now;
+  const pattern = kind === "press" ? 10 : kind === "impact" ? 30 : kind === "goal" ? [40, 50, 60] : kind === "goalAgainst" ? [25, 40, 25] : kind === "edge" ? 8 : 10;
+  try { navigator.vibrate(pattern); hapticLog.push({ kind, pattern, t: Math.round(now) }); } catch {}
+  if (hapticLog.length > 50) hapticLog.shift();
+}
 
 function markManualInput() {
   if (state.sim) state.sim.input.lastManualInputAt = state.sim.elapsed;
@@ -862,31 +916,107 @@ window.addEventListener("keyup", (e) => {
   if (e.code === "KeyK" || e.code === "ShiftLeft" || e.code === "ShiftRight") state.sim.input.passHeld = false;
 });
 
-// Virtual Analog Stick (touch + mouse pointer events)
+// ---- Floating left-thumb virtual stick (HD-22) ----
+// Origin spawns wherever the thumb lands inside the bottom-left 45% x 40% zone (mirrored when left-handed).
+const STICK_MAX_TRAVEL = 50;
+const STICK_DEADZONE = 5.5;
+const STICK_RING_R = 56;
+let stickOrigin = { x: 0, y: 0 };
+let stickIdleTimer = null;
+
+function stickRestCenter() {
+  const layer = $("controls-hockey");
+  const W = layer.clientWidth || window.innerWidth;
+  const H = layer.clientHeight || window.innerHeight;
+  const cs = getComputedStyle(layer);
+  const sb = parseFloat(cs.getPropertyValue("--sab")) || 0;
+  const y = H - sb - 110;
+  return ctl.lefty ? { x: W - 72, y } : { x: 72, y };
+}
+
+function placeStickVisual(x, y) {
+  const f = $("stick-float");
+  if (!f) return;
+  f.style.left = `${x}px`;
+  f.style.top = `${y}px`;
+}
+
+function resetStickVisual() {
+  const f = $("stick-float");
+  const knob = $("stick-knob");
+  if (!f) return;
+  const c = stickRestCenter();
+  placeStickVisual(c.x, c.y);
+  f.classList.remove("active");
+  if (knob) knob.style.transform = "translate(-50%, -50%)";
+  armStickIdleFade();
+}
+
+function armStickIdleFade() {
+  const f = $("stick-float");
+  if (!f) return;
+  f.classList.remove("idle-dim");
+  if (stickIdleTimer) clearTimeout(stickIdleTimer);
+  stickIdleTimer = setTimeout(() => { if (stickPointerId === null) f.classList.add("idle-dim"); }, 3000);
+}
+
 function setupAnalogStick() {
   const zone = $("stick-zone");
   const knob = $("stick-knob");
-  const maxR = 42;
+  const layer = $("controls-hockey");
+
+  const clampStickOrigin = () => {
+    const lr = layer.getBoundingClientRect();
+    const zr = zone.getBoundingClientRect();
+    const m = STICK_RING_R * 0.55;
+    stickOrigin.x = Math.max(zr.left - lr.left + m, Math.min(zr.right - lr.left - m, stickOrigin.x));
+    stickOrigin.y = Math.max(zr.top - lr.top + m, Math.min(lr.height - STICK_RING_R * 0.6, stickOrigin.y));
+    stickOrigin.x = Math.max(12 + STICK_RING_R * 0.5, Math.min(lr.width - 12 - STICK_RING_R * 0.5, stickOrigin.x));
+  };
 
   const updateStick = (clientX, clientY) => {
-    const rect = zone.getBoundingClientRect();
-    const cx = rect.left + rect.width * 0.5;
-    const cy = rect.top + rect.height * 0.5;
-    let dx = clientX - cx;
-    let dy = clientY - cy;
-    const dist = Math.hypot(dx, dy);
-    if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
-    stickVec.x = dx / maxR;
-    stickVec.y = dy / maxR;
-    knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    let dx = clientX - (stickOrigin.x + layer.getBoundingClientRect().left);
+    let dy = clientY - (stickOrigin.y + layer.getBoundingClientRect().top);
+    let dist = Math.hypot(dx, dy);
+    // Optional re-centre when the thumb pulls well past max travel
+    if (dist > STICK_MAX_TRAVEL * 1.5) {
+      const pull = dist - STICK_MAX_TRAVEL;
+      stickOrigin.x += (dx / dist) * pull;
+      stickOrigin.y += (dy / dist) * pull;
+      clampStickOrigin();
+      const lr = layer.getBoundingClientRect();
+      dx = clientX - (stickOrigin.x + lr.left);
+      dy = clientY - (stickOrigin.y + lr.top);
+      dist = Math.hypot(dx, dy);
+      placeStickVisual(stickOrigin.x, stickOrigin.y);
+    }
+    let kx = dx, ky = dy;
+    if (dist > STICK_MAX_TRAVEL) { kx = (dx / dist) * STICK_MAX_TRAVEL; ky = (dy / dist) * STICK_MAX_TRAVEL; }
+    knob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
+    if (dist <= STICK_DEADZONE) {
+      stickVec.x = 0; stickVec.y = 0;
+    } else {
+      const mag = Math.min(1, (Math.min(dist, STICK_MAX_TRAVEL) - STICK_DEADZONE) / (STICK_MAX_TRAVEL - STICK_DEADZONE));
+      stickVec.x = (dx / dist) * mag;
+      stickVec.y = (dy / dist) * mag;
+    }
     markManualInput();
   };
 
   zone.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     sound.unlock();
+    if (stickPointerId !== null) return; // ignore extra touches while a stick pointer is active
     stickPointerId = e.pointerId;
-    zone.setPointerCapture(e.pointerId);
+    try { zone.setPointerCapture(e.pointerId); } catch {}
+    const lr = layer.getBoundingClientRect();
+    stickOrigin = { x: e.clientX - lr.left, y: e.clientY - lr.top };
+    clampStickOrigin();
+    placeStickVisual(stickOrigin.x, stickOrigin.y);
+    const f = $("stick-float");
+    f.classList.add("active");
+    f.classList.remove("idle-dim");
+    if (stickIdleTimer) clearTimeout(stickIdleTimer);
     updateStick(e.clientX, e.clientY);
   });
   zone.addEventListener("pointermove", (e) => {
@@ -897,56 +1027,254 @@ function setupAnalogStick() {
     if (e.pointerId !== stickPointerId) return;
     stickPointerId = null;
     stickVec.x = 0; stickVec.y = 0;
-    knob.style.transform = "translate(-50%, -50%)";
+    if (state.sim) { state.sim.input.moveX = 0; state.sim.input.moveY = 0; }
+    resetStickVisual();
   };
   zone.addEventListener("pointerup", endStick);
   zone.addEventListener("pointercancel", endStick);
+  zone.addEventListener("lostpointercapture", endStick);
+  window.addEventListener("resize", () => { if (stickPointerId === null) resetStickVisual(); });
+  resetStickVisual();
 }
 
-// 4 Xbox-Style Action Buttons
+// ---- Action buttons ----
+// Press feedback shared by every action button: glow + 0.96 detent for 80 ms + light haptic tick.
+function pressFeedback(el) {
+  el.classList.add("pressed");
+  el.classList.add("detent");
+  setTimeout(() => el.classList.remove("detent"), 80);
+  haptic("press");
+}
+
+// Hold buttons (SHOOT / PASS): fire on pointerup; pointercancel aborts without firing.
+function bindHold(el, field) {
+  let heldPointerId = null;
+  const cancelField = field === "shootHeld" ? "shootCancel" : "passCancel";
+  el.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    sound.unlock();
+    if (heldPointerId !== null) return;
+    heldPointerId = e.pointerId;
+    try { el.setPointerCapture(e.pointerId); } catch {}
+    pressFeedback(el);
+    if (state.sim) { state.sim.input[field] = true; markManualInput(); }
+  });
+  const finish = (e, cancelled) => {
+    if (heldPointerId === null) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== heldPointerId) return;
+    heldPointerId = null;
+    el.classList.remove("pressed");
+    if (state.sim) {
+      if (cancelled) state.sim.input[cancelField] = true;
+      state.sim.input[field] = false;
+    }
+  };
+  el.addEventListener("pointerup", (e) => finish(e, false));
+  el.addEventListener("pointercancel", (e) => finish(e, true));
+  el.addEventListener("lostpointercapture", (e) => finish(e, false));
+}
+
+// Tap buttons (CHECK / SWITCH): fire on pointerdown.
+function bindTap(el, field) {
+  el.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    sound.unlock();
+    try { el.setPointerCapture(e.pointerId); } catch {}
+    pressFeedback(el);
+    if (state.sim) { state.sim.input[field] = true; markManualInput(); }
+  });
+  const up = () => el.classList.remove("pressed");
+  el.addEventListener("pointerup", up);
+  el.addEventListener("pointercancel", up);
+}
+
+// ---- 2-button context arc ----
+// Each arc button locks its role at pointerdown. If possession flips mid-hold the held action keeps
+// its original role until release, so a held SHOOT is never reinterpreted as CHECK.
+const arcLocks = { primary: null, secondary: null };
+let arcShownCtx = "offense";
+
+function currentArcContext() {
+  const sim = state.sim;
+  if (!sim || typeof sim.getControlContext !== "function") return "offense";
+  if (sim.mode === "skills_shootout" || sim.phase === "shootout" || sim.mode === "skills_cones") return "offense";
+  return sim.getControlContext();
+}
+
+function roleFor(which, ctx) {
+  if (ctx === "offense") return which === "primary" ? "shoot" : "pass";
+  return which === "primary" ? "check" : "switch";
+}
+
+function refreshArcExtra() {
+  const extra = $("arc-extra");
+  const zone = $("arc-zone");
+  if (!extra || !zone) return;
+  const show = ctl.layout === "arc" && ctl.offSwitch && arcShownCtx === "offense" && !zone.classList.contains("only-shoot") && !zone.classList.contains("no-actions");
+  extra.classList.toggle("hidden", !show);
+}
+
+function updateArcContext() {
+  const zone = $("arc-zone");
+  if (!zone) return;
+  const ctx = currentArcContext();
+  if (zone.dataset.ctx !== ctx) {
+    zone.dataset.ctx = ctx;
+    $("arc-pip").textContent = ctx === "offense" ? "OFF" : "DEF";
+  }
+  arcShownCtx = ctx;
+  refreshArcExtra();
+}
+
+function bindArcButton(id, which) {
+  const el = $(id);
+  let pid = null;
+  let role = null;
+  el.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    sound.unlock();
+    if (pid !== null) return;
+    pid = e.pointerId;
+    try { el.setPointerCapture(e.pointerId); } catch {}
+    role = which === "extra" ? "switch" : roleFor(which, currentArcContext());
+    if (which !== "extra") arcLocks[which] = role;
+    pressFeedback(el);
+    markManualInput();
+    if (!state.sim) return;
+    if (role === "shoot") state.sim.input.shootHeld = true;
+    else if (role === "pass") state.sim.input.passHeld = true;
+    else if (role === "check") state.sim.input.hitPressed = true;
+    else if (role === "switch") state.sim.input.switchPressed = true;
+  });
+  const finish = (e, cancelled) => {
+    if (pid === null) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== pid) return;
+    pid = null;
+    el.classList.remove("pressed");
+    if (state.sim) {
+      if (role === "shoot") { if (cancelled) state.sim.input.shootCancel = true; state.sim.input.shootHeld = false; }
+      else if (role === "pass") { if (cancelled) state.sim.input.passCancel = true; state.sim.input.passHeld = false; }
+    }
+    if (which !== "extra") arcLocks[which] = null;
+    role = null;
+  };
+  el.addEventListener("pointerup", (e) => finish(e, false));
+  el.addEventListener("pointercancel", (e) => finish(e, true));
+  el.addEventListener("lostpointercapture", (e) => finish(e, false));
+
+  // Optional Button-edge tick (Android, off by default): tick when a sliding thumb enters the button.
+  el.addEventListener("pointerenter", (e) => {
+    if (e.pointerType === "touch" && e.buttons) haptic("edge");
+  });
+}
+
 function setupActionButtons() {
-  const bindHold = (id, field) => {
-    const el = $(id);
-    let heldPointerId = null;
-    el.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      sound.unlock();
-      // HD-21: capture the pointer so a slight thumb slide off SHOOT / PASS keeps charging
-      // instead of firing an early shot/pass.
-      heldPointerId = e.pointerId;
-      try { el.setPointerCapture(e.pointerId); } catch {}
-      el.classList.add("pressed");
-      if (state.sim) { state.sim.input[field] = true; markManualInput(); }
-    });
-    const up = (e) => {
-      if (e && heldPointerId !== null && e.pointerId !== undefined && e.pointerId !== heldPointerId) return;
-      heldPointerId = null;
-      el.classList.remove("pressed");
-      if (state.sim) state.sim.input[field] = false;
-    };
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
-    el.addEventListener("lostpointercapture", up);
-  };
+  // 4-button classic fallback keeps its fixed mapping
+  bindHold($("btn-shoot"), "shootHeld");
+  bindHold($("btn-pass"), "passHeld");
+  bindTap($("btn-hit"), "hitPressed");
+  bindTap($("btn-switch"), "switchPressed");
+  // 2-button context arc
+  bindArcButton("arc-primary", "primary");
+  bindArcButton("arc-secondary", "secondary");
+  bindArcButton("arc-extra", "extra");
+  // Build the 12 cream halo ticks for full-charge rings
+  document.querySelectorAll(".arc-charge").forEach((svg) => {
+    const g = svg.querySelector(".arc-charge-ticks");
+    const c = Number(svg.getAttribute("viewBox").split(" ")[2]) / 2;
+    const r0 = c - 12, r1 = c - 5;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const ln = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      ln.setAttribute("x1", (c + Math.cos(a) * r0).toFixed(1));
+      ln.setAttribute("y1", (c + Math.sin(a) * r0).toFixed(1));
+      ln.setAttribute("x2", (c + Math.cos(a) * r1).toFixed(1));
+      ln.setAttribute("y2", (c + Math.sin(a) * r1).toFixed(1));
+      g.appendChild(ln);
+    }
+    const fg = svg.querySelector(".arc-charge-fg");
+    const rr = Number(fg.getAttribute("r"));
+    const circ = 2 * Math.PI * rr;
+    fg.style.strokeDasharray = String(circ);
+    fg.style.strokeDashoffset = String(circ);
+  });
+}
 
-  const bindTap = (id, field) => {
-    const el = $(id);
-    el.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      sound.unlock();
-      try { el.setPointerCapture(e.pointerId); } catch {}
-      el.classList.add("pressed");
-      if (state.sim) { state.sim.input[field] = true; markManualInput(); }
-    });
-    const up = () => el.classList.remove("pressed");
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
+// Charge rings: SHOOT uses shot charge, PASS uses pass charge.
+function updateChargeRings(sim) {
+  const ctrl = sim.skaters?.find((s) => s.id === sim.controlledId);
+  const shotCharge = ctrl ? ctrl.charge || 0 : 0;
+  const passCharge = ctrl ? ctrl.passCharge || 0 : 0;
+  const spark = !!(ctrl && ctrl.blueSparkActive);
+  const ring = $("charge-ring");
+  if (ring) {
+    const circ = 276.46;
+    ring.style.strokeDashoffset = String(circ * (1 - shotCharge));
+    ring.classList.toggle("blue-spark", spark);
+  }
+  const setArc = (btnId, lockedRole, liveRole) => {
+    const btn = $(btnId);
+    if (!btn) return;
+    const svg = btn.querySelector(".arc-charge");
+    const fg = svg.querySelector(".arc-charge-fg");
+    const role = lockedRole || liveRole;
+    const charge = role === "shoot" ? shotCharge : role === "pass" ? passCharge : 0;
+    const rr = Number(fg.getAttribute("r"));
+    const circ = 2 * Math.PI * rr;
+    fg.style.strokeDashoffset = String(circ * (1 - charge));
+    svg.classList.toggle("charging", charge > 0.01);
+    const full = charge >= 0.999;
+    svg.classList.toggle("full", full);
+    btn.classList.toggle("full-charge", full);
+    svg.classList.toggle("blue-spark", spark && role === "shoot");
   };
+  setArc("arc-primary", arcLocks.primary, roleFor("primary", arcShownCtx));
+  setArc("arc-secondary", arcLocks.secondary, roleFor("secondary", arcShownCtx));
+}
 
-  bindHold("btn-shoot", "shootHeld");
-  bindHold("btn-pass", "passHeld");
-  bindTap("btn-hit", "hitPressed");
-  bindTap("btn-switch", "switchPressed");
+// Drain sim feedback events -> Android haptics (visuals are drawn by draw.js regardless)
+function drainFxEvents(sim) {
+  if (!sim.fxEvents || sim.fxEvents.length === 0) return;
+  const evs = sim.fxEvents.splice(0, sim.fxEvents.length);
+  for (const ev of evs) {
+    if (ev.type === "check" || ev.type === "post") haptic("impact");
+    else if (ev.type === "save" && ev.speed >= 380) haptic("impact");
+    else if (ev.type === "goal") haptic(ev.team === "hogs" ? "goal" : "goalAgainst");
+  }
+}
+
+// ---- Controls settings modal ----
+function syncControlsSettingsUi() {
+  document.querySelectorAll("#opt-layout .opt-btn").forEach((b) => b.classList.toggle("active", b.dataset.layout === ctl.layout));
+  const setT = (id, on) => { const b = $(id); b.setAttribute("aria-pressed", on ? "true" : "false"); b.textContent = on ? "ON" : "OFF"; };
+  setT("opt-lefty", ctl.lefty);
+  setT("opt-offswitch", ctl.offSwitch);
+  setT("opt-haptics", ctl.haptics);
+  setT("opt-edge", ctl.edge);
+  $("opt-haptics-row").classList.toggle("hidden", !HAPTICS_SUPPORTED);
+  $("opt-edge-row").classList.toggle("hidden", !HAPTICS_SUPPORTED);
+}
+
+function openControlsSettings() {
+  syncControlsSettingsUi();
+  $("overlay-controls").classList.remove("hidden");
+}
+function closeControlsSettings() {
+  $("overlay-controls").classList.add("hidden");
+}
+function setupControlsSettings() {
+  $("btn-menu-controls").onclick = () => { sound.unlock(); openControlsSettings(); };
+  $("btn-pause-controls").onclick = () => { sound.unlock(); openControlsSettings(); };
+  $("btn-controls-close").onclick = closeControlsSettings;
+  $("overlay-controls").addEventListener("pointerdown", (e) => { if (e.target === $("overlay-controls")) closeControlsSettings(); });
+  document.querySelectorAll("#opt-layout .opt-btn").forEach((b) => {
+    b.onclick = () => { ctl.layout = b.dataset.layout === "classic" ? "classic" : "arc"; persistControlPrefs(); applyControlPrefs(); };
+  });
+  $("opt-lefty").onclick = () => { ctl.lefty = !ctl.lefty; persistControlPrefs(); applyControlPrefs(); };
+  $("opt-offswitch").onclick = () => { ctl.offSwitch = !ctl.offSwitch; persistControlPrefs(); applyControlPrefs(); };
+  $("opt-haptics").onclick = () => { ctl.haptics = !ctl.haptics; persistControlPrefs(); syncControlsSettingsUi(); if (ctl.haptics) haptic("press"); };
+  $("opt-edge").onclick = () => { ctl.edge = !ctl.edge; persistControlPrefs(); syncControlsSettingsUi(); };
+  applyControlPrefs();
 }
 
 // Zamboni Steering Wheel (snaps back to center when released!)
@@ -1086,6 +1414,7 @@ $("btn-quit").onclick = () => {
 
 setupAnalogStick();
 setupActionButtons();
+setupControlsSettings();
 setupZamboniWheel();
 
 // Lightweight verification hook
@@ -1103,6 +1432,9 @@ window.__HOGS5__ = {
   loadBanners,
   clearActiveGameForSlot,
   registerCenterLogo,
+  controls: ctl,
+  hapticLog, // HD-22 verification: recorded vibration requests
+  arcLocks,
 };
 
 // Auto-save active 5v5 game state when pausing, switching apps, or closing tab

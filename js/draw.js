@@ -326,6 +326,9 @@ export function drawGame(ctx, canvas, sim) {
   const bufZoom = zoom * (cw / Math.max(1, viewW));
 
   g.translate(Math.round(bufW * 0.5), Math.round(bufH * 0.5));
+  // HD-22: camera nudge / shake (checks 3 px stepped, goals 4 px)
+  const shakeOff = microShakeOffset(sim);
+  if (shakeOff.x || shakeOff.y) g.translate(Math.round(shakeOff.x * (cw / Math.max(1, viewW))), Math.round(shakeOff.y * (cw / Math.max(1, viewW))));
   g.scale(bufZoom, bufZoom);
   g.translate(-Math.round(cam.x), -Math.round(cam.y));
 
@@ -391,6 +394,9 @@ export function drawGame(ctx, canvas, sim) {
   }
   g.globalAlpha = 1;
 
+  // 7b. HD-22 pixel shockwaves at check impacts & post clangs (world space)
+  drawMicroShockwaves(g, sim);
+
   g.restore();
 
   // 8. Quiet bench yells & crowd speech bubbles (screen-space, big & readable on phones)
@@ -412,6 +418,146 @@ export function drawGame(ctx, canvas, sim) {
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, cw, ch);
   ctx.drawImage(gbaCanvas, 0, 0, bufW, bufH, 0, 0, cw, ch);
+  ctx.restore();
+
+  // HD-22: screen-space rink-edge flashes (checks / posts) + goal-light edge pulse + goal net burst
+  drawMicroScreenFx(ctx, sim, { cw, ch, dpr, bufZoom, camX: cam.x, camY: cam.y, bufW, bufH });
+}
+
+// =========================================================================
+// HD-22 — iOS-friendly visual micro-feedback (Artsy panels A–C)
+// =========================================================================
+const REDUCED_MOTION = typeof window !== "undefined" && window.matchMedia
+  ? window.matchMedia("(prefers-reduced-motion: reduce)")
+  : { matches: false };
+
+function microShakeOffset(sim) {
+  const sh = sim.fx && sim.fx.shake;
+  if (!sh || REDUCED_MOTION.matches) return { x: 0, y: 0 };
+  const t = sim.fx.clock - sh.t0;
+  if (t < 0 || t >= sh.dur) return { x: 0, y: 0 };
+  const k = 1 - t / sh.dur;
+  if (sh.stepped) {
+    // 8-frame stepped nudge
+    const frame = Math.floor((t / sh.dur) * 8);
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [-1, 1], [1, -1], [1, 1], [-1, -1]];
+    const d = dirs[frame % dirs.length];
+    return { x: d[0] * sh.amp * k, y: d[1] * sh.amp * k };
+  }
+  return { x: Math.sin(t * 90) * sh.amp * k, y: Math.cos(t * 70) * sh.amp * k };
+}
+
+// Stepped pixel ring: square pixels laid around a circle (16-bit, no blur)
+function pixelRing(g, cx, cy, radius, px, color, alpha, count) {
+  g.globalAlpha = alpha;
+  g.fillStyle = color;
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    const x = Math.round((cx + Math.cos(a) * radius) / px) * px;
+    const y = Math.round((cy + Math.sin(a) * radius) / px) * px;
+    g.fillRect(x - px / 2, y - px / 2, px, px);
+  }
+  g.globalAlpha = 1;
+}
+
+function drawMicroShockwaves(g, sim) {
+  const fx = sim.fx;
+  if (!fx) return;
+  for (const w of fx.shockwaves) {
+    const t = fx.clock - w.t0;
+    const dur = w.kind === "post" ? 0.18 : 0.24;
+    if (t < 0 || t > dur) continue;
+    if (w.kind === "post") {
+      // Amber 4-spark burst on the post
+      const k = t / dur;
+      g.fillStyle = "#FBBF24";
+      for (let i = 0; i < 4; i++) {
+        const a = Math.PI / 4 + (i * Math.PI) / 2;
+        const r = 4 + k * 16;
+        g.globalAlpha = 1 - k * 0.7;
+        g.fillRect(Math.round(w.x + Math.cos(a) * r) - 2, Math.round(w.y + Math.sin(a) * r) - 2, 4, 4);
+      }
+      pixelRing(g, w.x, w.y, 5 + k * 14, 3, "#FDE68A", (1 - k) * 0.9, 10);
+      g.globalAlpha = 1;
+    } else {
+      // 3-step white/cream pixel shockwave, scale 0.8 -> 1.9
+      const step = Math.min(2, Math.floor((t / dur) * 3));
+      const scale = [0.8, 1.35, 1.9][step];
+      const alpha = [0.95, 0.75, 0.45][step];
+      const base = w.big ? 16 : 12;
+      pixelRing(g, w.x, w.y, base * scale, 3, step === 0 ? "#FFFFFF" : "#F7EFDC", alpha, 12 + step * 4);
+      if (step === 0) {
+        g.fillStyle = "#FFFFFF";
+        g.fillRect(Math.round(w.x) - 3, Math.round(w.y) - 3, 6, 6);
+      }
+    }
+  }
+}
+
+function drawMicroScreenFx(ctx, sim, v) {
+  const fx = sim.fx;
+  if (!fx) return;
+  const W = v.cw / v.dpr;
+  const H = v.ch / v.dpr;
+  ctx.save();
+  ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
+
+  // Rink-edge frame flash: white 90 ms on checks, amber 180 ms on post clangs
+  if (fx.edge) {
+    const t = fx.clock - fx.edge.t0;
+    if (t >= 0 && t < fx.edge.dur) {
+      const a = 1 - t / fx.edge.dur;
+      ctx.globalAlpha = 0.35 + 0.6 * a;
+      ctx.strokeStyle = fx.edge.color;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, W - 6, H - 6);
+      ctx.globalAlpha = 0.25 + 0.35 * a;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(10, 10, W - 20, H - 20);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Goal: 3-pulse 900 ms screen-edge goal-light pulse + pixel burst from the net
+  if (fx.goal) {
+    const t = fx.clock - fx.goal.t0;
+    if (t >= 0 && t < 0.9) {
+      const hogs = fx.goal.team === "hogs";
+      const on = Math.floor(t / 0.15) % 2 === 0; // stepped on/off 150 ms
+      if (on) {
+        ctx.globalAlpha = 0.95;
+        ctx.strokeStyle = hogs ? "#CF072C" : "#94A3B8";
+        ctx.lineWidth = 8;
+        ctx.strokeRect(4, 4, W - 8, H - 8);
+        if (hogs) {
+          ctx.strokeStyle = "#FACC15";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(11, 11, W - 22, H - 22);
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+    if (t >= 0 && t < 0.7) {
+      const hogs = fx.goal.team === "hogs";
+      const cols = hogs ? ["#CF072C", "#FACC15", "#F7EFDC", "#F03A41"] : ["#94A3B8", "#CBD5E1", "#64748B"];
+      // world -> screen
+      const sx = W * 0.5 + (fx.goal.x - v.camX) * (v.bufZoom / v.dpr);
+      const sy = H * 0.5 + (fx.goal.y - v.camY) * (v.bufZoom / v.dpr);
+      const k = t / 0.7;
+      const N = 26;
+      for (let i = 0; i < N; i++) {
+        const a = (i / N) * Math.PI * 2 + (i % 3) * 0.21;
+        const spd = 70 + ((i * 37) % 90);
+        const x = sx + Math.cos(a) * spd * k;
+        const y = sy + Math.sin(a) * spd * k + 60 * k * k; // slight pixel gravity
+        const sz = i % 2 === 0 ? 6 : 4;
+        ctx.globalAlpha = 1 - k * 0.8;
+        ctx.fillStyle = cols[i % cols.length];
+        ctx.fillRect(Math.round(x / 2) * 2, Math.round(y / 2) * 2, sz, sz);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
   ctx.restore();
 }
 

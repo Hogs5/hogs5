@@ -35,7 +35,10 @@
           <span class="badge-red">HOGS</span>
           <span class="brand-text">HOGS FIVE</span>
         </div>
-        <button id="btn-menu-mute" class="btn btn-ghost btn-sm" aria-label="Toggle Sound">SFX: ON</button>
+        <div class="top-bar-actions">
+          <button id="btn-menu-controls" class="btn btn-ghost btn-sm" aria-label="Controls &amp; Feedback Settings">Controls</button>
+          <button id="btn-menu-mute" class="btn btn-ghost btn-sm" aria-label="Toggle Sound">SFX: ON</button>
+        </div>
       </header>
       <div class="menu-wrap">
         <div class="menu-hero">
@@ -200,17 +203,53 @@
         <div id="game-banner-sub" class="banner-sub"></div>
       </div>
 
-      <!-- Mobile Controls Overlay: Left Analog Stick + Right 4 Xbox-Style Buttons -->
-      <div id="controls-hockey" class="controls-layer">
-        <div id="stick-zone" class="stick-zone">
-          <div class="stick-base">
-            <div id="stick-knob" class="stick-knob"></div>
+      <!-- Mobile Controls Overlay (HD-22): Floating Left-Thumb Stick + 2-Button Context Arc (SHOOT/PASS <-> CHECK/SWITCH), 4-Button Classic fallback in Controls settings -->
+      <div id="controls-hockey" class="controls-layer layout-arc">
+          <div id="stick-float" class="stick-float">
+            <div class="stick-base">
+              <span class="stick-tick tick-n"></span><span class="stick-tick tick-s"></span><span class="stick-tick tick-e"></span><span class="stick-tick tick-w"></span>
+              <div class="stick-max"></div>
+              <div id="stick-knob" class="stick-knob"></div>
+            </div>
           </div>
+        <div id="stick-zone" class="stick-zone" aria-label="Move">
+        </div>
+
+        <div id="arc-zone" class="arc-zone" data-ctx="offense">
+          <button id="arc-primary" class="arc-btn arc-primary" type="button" aria-label="Shoot or Check">
+            <span class="arc-glow" aria-hidden="true"></span>
+            <svg class="arc-charge" viewBox="0 0 140 140" aria-hidden="true">
+              <circle class="arc-charge-track" cx="70" cy="70" r="51" />
+              <circle class="arc-charge-bg" cx="70" cy="70" r="51" />
+              <circle class="arc-charge-fg" cx="70" cy="70" r="51" />
+              <circle class="arc-charge-halo" cx="70" cy="70" r="58" />
+              <g class="arc-charge-ticks"></g>
+            </svg>
+            <span class="arc-face face-off"><span class="arc-icon icon-shoot" aria-hidden="true"></span><span class="arc-label">SHOOT</span></span>
+            <span class="arc-face face-def"><span class="arc-icon icon-check" aria-hidden="true"></span><span class="arc-label">CHECK</span></span>
+          </button>
+          <button id="arc-secondary" class="arc-btn arc-secondary" type="button" aria-label="Pass or Switch">
+            <span class="arc-glow" aria-hidden="true"></span>
+            <svg class="arc-charge" viewBox="0 0 124 124" aria-hidden="true">
+              <circle class="arc-charge-track" cx="62" cy="62" r="45" />
+              <circle class="arc-charge-bg" cx="62" cy="62" r="45" />
+              <circle class="arc-charge-fg" cx="62" cy="62" r="45" />
+              <circle class="arc-charge-halo" cx="62" cy="62" r="52" />
+              <g class="arc-charge-ticks"></g>
+            </svg>
+            <span class="arc-face face-off"><span class="arc-icon icon-pass" aria-hidden="true"></span><span class="arc-label">PASS</span></span>
+            <span class="arc-face face-def"><span class="arc-icon icon-switch" aria-hidden="true"></span><span class="arc-label">SWITCH</span></span>
+          </button>
+          <button id="arc-extra" class="arc-btn arc-extra hidden" type="button" aria-label="Switch skater">
+            <span class="arc-glow" aria-hidden="true"></span>
+            <span class="arc-face face-def"><span class="arc-label">SWITCH</span></span>
+          </button>
+          <span id="arc-pip" class="arc-pip" aria-hidden="true">OFF</span>
         </div>
 
         <div id="buttons-zone" class="buttons-zone">
           <button id="btn-switch" class="ctrl-btn ctrl-switch" data-action="switch">SWITCH</button>
-          <button id="btn-hit" class="ctrl-btn ctrl-hit" data-action="hit">HIT<br/>POKE</button>
+          <button id="btn-hit" class="ctrl-btn ctrl-hit" data-action="hit">CHECK</button>
           <button id="btn-pass" class="ctrl-btn ctrl-pass" data-action="pass">PASS</button>
           <button id="btn-shoot" class="ctrl-btn ctrl-shoot" data-action="shoot">
             <svg class="charge-svg" viewBox="0 0 100 100">
@@ -245,6 +284,7 @@
           <p class="muted" style="font-size:12px;">Keyboard: WASD/Arrows • Space/J Shoot • K/Shift Pass • L/E Hit • Q/Tab Switch • M Mute</p>
           <div class="modal-actions">
             <button id="btn-resume" class="btn btn-primary">Resume</button>
+            <button id="btn-pause-controls" class="btn btn-ghost">Controls &amp; Feedback</button>
             <button id="btn-restart" class="btn btn-ghost">Restart</button>
             <button id="btn-quit" class="btn btn-danger">Exit to Menu</button>
           </div>
@@ -260,6 +300,39 @@
         </div>
       </div>
     </section>
+  </div>
+
+  <!-- HD-22 Controls & Feedback settings (persisted in localStorage via prefs) -->
+  <div id="overlay-controls" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="controls-title">
+    <div class="modal-card controls-card">
+      <h3 id="controls-title">Controls</h3>
+      <div class="opt-row">
+        <div class="opt-label">Layout</div>
+        <div class="opt-seg" id="opt-layout">
+          <button type="button" class="opt-btn" data-layout="arc">2-Button Arc</button>
+          <button type="button" class="opt-btn" data-layout="classic">4-Button Classic</button>
+        </div>
+      </div>
+      <div class="opt-row">
+        <div class="opt-label">Left-Handed<small>Stick right, buttons left</small></div>
+        <button type="button" class="opt-toggle" id="opt-lefty" aria-pressed="false">OFF</button>
+      </div>
+      <div class="opt-row">
+        <div class="opt-label">Offense SWITCH<small>Small extra button on offense</small></div>
+        <button type="button" class="opt-toggle" id="opt-offswitch" aria-pressed="false">OFF</button>
+      </div>
+      <div class="opt-row" id="opt-haptics-row">
+        <div class="opt-label">Vibration<small>Press tick, hits, posts, saves, goals</small></div>
+        <button type="button" class="opt-toggle" id="opt-haptics" aria-pressed="true">ON</button>
+      </div>
+      <div class="opt-row" id="opt-edge-row">
+        <div class="opt-label">Button-Edge Ticks<small>Tiny tick sliding onto a button</small></div>
+        <button type="button" class="opt-toggle" id="opt-edge" aria-pressed="false">OFF</button>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-controls-close" class="btn btn-primary">Done</button>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="js/main.js"></script>

@@ -18,6 +18,10 @@ import { sound } from "./audio.js";
 
 // HD-20: kids skate ~14% faster everywhere (5v5, 3v3, OT, Skills). Relative HOG_TRAITS preserved.
 const SKATE_SPEED_SCALE = 1.14;
+// HD-22: HD-20 made skaters 14% faster, so pass/shot launch speeds scale by the same 1.14
+// to restore the NHL '94 / NHL 2002 GBA puck-to-skater ratios (tap pass ~1.76x, full pass ~2.14x,
+// wrist ~2.24x, slap ~3.24x, one-timer slap ~3.37x of the ~285 px/s default skater).
+const PUCK_SPEED_SCALE = 1.14;
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const hypot = (x, y) => Math.hypot(x, y);
@@ -76,6 +80,9 @@ export class HogsSim {
     this.crowdBubbles = [];
     this.benchYells = [];
     this.sparks = [];
+    // HD-22: iOS-friendly visual micro-feedback (checks, post clangs, goals) + haptic event queue
+    this.fx = { clock: 0, shockwaves: [], edge: null, shake: null, goal: null, hitPause: 0 };
+    this.fxEvents = [];
     this.bannerText = "";
     this.bannerSub = "";
     this.bannerTimer = 0;
@@ -90,6 +97,8 @@ export class HogsSim {
       passHeld: false,
       hitPressed: false,
       switchPressed: false,
+      shootCancel: false, // HD-22: pointercancel aborts a held shot without firing
+      passCancel: false,
       wheelAngle: 0, // -1..1 for Zamboni
       lastManualInputAt: 0,
     };
@@ -685,6 +694,13 @@ export class HogsSim {
   step(dt) {
     if (this.paused || this.finished) return;
     dt = Math.min(dt, 0.05);
+    this.fx.clock += dt;
+    if (this.fx.hitPause > 0) {
+      // HD-22: 60 ms hit-pause on big checks / big post clangs (visual timers keep running)
+      this.fx.hitPause = Math.max(0, this.fx.hitPause - dt);
+      this.updateEffects(dt);
+      return;
+    }
     this.updateLaneHeater(dt);
     this.elapsed += dt;
 
@@ -748,6 +764,39 @@ export class HogsSim {
     const x = this.rinkRight - 52;
     this.benchYells.push({ text, x, y, ttl: 2.1 });
     if (this.benchYells.length > 2) this.benchYells.shift();
+  }
+
+  // HD-22 micro-feedback helpers -------------------------------------------------
+  emitFx(type, extra = {}) {
+    this.fxEvents.push({ type, at: this.fx.clock, ...extra });
+    if (this.fxEvents.length > 32) this.fxEvents.shift();
+  }
+
+  addShockwave(x, y, kind, big = false) {
+    this.fx.shockwaves.push({ x, y, kind, big, t0: this.fx.clock });
+    if (this.fx.shockwaves.length > 12) this.fx.shockwaves.shift();
+  }
+
+  addShake(amp, dur, stepped = false) {
+    const cur = this.fx.shake;
+    if (cur && this.fx.clock - cur.t0 < cur.dur && cur.amp > amp) return;
+    this.fx.shake = { amp, dur, t0: this.fx.clock, stepped };
+  }
+
+  addEdgeFlash(color, dur, accent = null) {
+    this.fx.edge = { color, dur, accent, t0: this.fx.clock };
+  }
+
+  // Offense = Hogs control the puck OR a Hogs pass is in flight (so one-timers still hit SHOOT).
+  getControlContext() {
+    if (this.mode === "skills_shootout" || this.phase === "shootout") return "offense";
+    const owner = this.getPuckOwner();
+    if (owner) return owner.team === "hogs" ? "offense" : "defense";
+    const pk = this.puck;
+    if (pk && pk.lastTeam === "hogs" && this.skaters.some((t) => t.team === "hogs" && t.role === "skater" && t.oneTimerWindow > 0)) {
+      return "offense";
+    }
+    return "defense";
   }
 
   spawnSparks(x, y, color, count = 8) {
@@ -993,6 +1042,14 @@ export class HogsSim {
     const hasPuck = this.puck.ownerId === s.id;
 
     // Shoot button (hold to charge, release to shoot)
+    if (this.input.shootCancel) {
+      this.input.shootCancel = false;
+      s.charge = 0;
+    }
+    if (this.input.passCancel) {
+      this.input.passCancel = false;
+      s.passCharge = 0;
+    }
     if (this.input.shootHeld) {
       if (hasPuck) {
         // #47 Benjamin charges ~4x faster on the blue line!
@@ -1252,7 +1309,15 @@ export class HogsSim {
         const directAngle = dot > 0.82;
         const bigHit = power > 1.2 || attacker.traits.bigHitQueen;
         sound.hit(bigHit);
-        this.spawnSparks((attacker.x + target.x) * 0.5, (attacker.y + target.y) * 0.5, "#f8fafc", bigHit ? 10 : 5);
+        const hx = (attacker.x + target.x) * 0.5;
+        const hy = (attacker.y + target.y) * 0.5;
+        this.spawnSparks(hx, hy, "#f8fafc", bigHit ? 10 : 5);
+        // HD-22: pixel shockwave + 3 px camera nudge + 90 ms white rink-edge frame; 60 ms hit-pause on big checks
+        this.addShockwave(hx, hy, "check", bigHit);
+        this.addShake(3, 0.13, true);
+        this.addEdgeFlash("#ffffff", 0.09);
+        if (bigHit) this.fx.hitPause = Math.max(this.fx.hitPause, 0.06);
+        this.emitFx("check", { big: !!bigHit });
 
         // #74 Karen special hit crowd lines!
         if (attacker.traits.bigHitQueen) {
@@ -1310,7 +1375,8 @@ export class HogsSim {
       best.oneTimerWindow = 0.85; // Enables crisp one-timer if user hits Shoot!
     }
     // NHL 2002 GBA pass curve: tap ~1.85x skater speed (238 px/s), full charge capped ~2.25x
-    const speed = 440 + charge * 96;
+    // NHL 2002 GBA pass curve: tap ~1.85x, full charge ~2.25x of the pre-HD-20 238 px/s skater (= ~1.76x / ~2.14x of 285 px/s)
+    const speed = (440 + charge * 96) * PUCK_SPEED_SCALE;
     this.puck.ownerId = null;
     this.puck.pickupLock = 0.14;
     this.puck.lastTeam = passer.team;
@@ -1349,7 +1415,8 @@ export class HogsSim {
 
     const isHadouken = !!(shooter.blueSparkActive && charge >= 0.45);
     // NHL 2002 GBA shot curve: wrist ~2.35x, slapshot ~3.4x skater speed (238 px/s)
-    const baseSpd = 560 + charge * 250;
+    // NHL 2002 GBA shot curve: wrist ~2.35x, slapshot ~3.4x of the pre-HD-20 238 px/s skater (= ~2.24x / ~3.24x of 285 px/s)
+    const baseSpd = (560 + charge * 250) * PUCK_SPEED_SCALE;
     // One-timers ~3.45x (full charge ~3.55x); goalies instead get reduced reach vs one-timers
     const speed = baseSpd * (shooter.traits.shotPower || 1.0) * (isOneTimer ? 1.04 : 1.0) * (isHadouken ? 1.28 : 1.0);
 
@@ -1482,6 +1549,7 @@ export class HogsSim {
               this.spawnCrowdBubble(getCrowdLineForPlayer(s, "goalieSave"), "left");
             }
             sound.save();
+            this.emitFx("save", { speed: Math.round(spd) });
             p.hadouken = false;
             p.isOneTimer = false;
             if (this.phase === "shootout") {
@@ -1608,6 +1676,13 @@ export class HogsSim {
           p.vy -= 1.85 * dot * ny;
         }
         sound.post();
+        // HD-22: amber spark burst + amber edge frame (180 ms); 60 ms hit-pause on big clangs
+        const clangSpd = hypot(p.vx, p.vy);
+        this.addShockwave(px, postY, "post", clangSpd > 520);
+        this.addEdgeFlash("#FBBF24", 0.18);
+        this.addShake(2, 0.1, true);
+        if (clangSpd > 520) this.fx.hitPause = Math.max(this.fx.hitPause, 0.06);
+        this.emitFx("post");
         p.isOneTimer = false;
         p.hadouken = false;
         return true;
@@ -1646,6 +1721,10 @@ export class HogsSim {
   onGoalScored(scoringTeam) {
     sound.goal();
     this.spawnSparks(this.puck.x, this.puck.y, scoringTeam === "hogs" ? "#ef4444" : "#38bdf8", 22);
+    // HD-22: goal-light screen-edge pulse (3 pulses / 900 ms) + net pixel burst + camera shake
+    this.fx.goal = { team: scoringTeam, x: this.puck.x, y: this.puck.y, t0: this.fx.clock };
+    this.addShake(scoringTeam === "hogs" ? 4 : 3, scoringTeam === "hogs" ? 0.25 : 0.2, false);
+    this.emitFx("goal", { team: scoringTeam });
 
     if (this.phase === "shootout") {
       this.finishShootoutAttempt(true, "GOAL!");
