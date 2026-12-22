@@ -640,7 +640,7 @@ export const DIFFICULTIES = {
     baseScale: 0.025,
     aiSpeed: 0.80,
     aiShotAcc: 0.14,      // wide/random shots
-    aiShotFreq: 0.018,
+    aiShotFreq: 0.003,    // HD-21: fewer House shots so opponents stay near ~0 goals/game after the +14% speed boost
     aiPassChance: 0.22,
     aiAggression: 0.42,
     aiRandomness: 0.42,

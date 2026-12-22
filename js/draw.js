@@ -2958,10 +2958,12 @@ function drawZamboniTunnelAndMachine(ctx, sim) {
   ctx.fill();
 
   ctx.fillStyle = "#cbd5e1";
-  ctx.fillRect(-hl - 15, -hw - 5, 10, z.width + 10);
+  // HD-21: rear conditioner blade drawn at the swept width so the machine matches its trail
+  const bladeW = sim.zamCondW || z.width + 10;
+  ctx.fillRect(-hl - 15, -bladeW / 2, 10, bladeW);
   ctx.strokeStyle = "#475569";
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(-hl - 15, -hw - 5, 10, z.width + 10);
+  ctx.strokeRect(-hl - 15, -bladeW / 2, 10, bladeW);
 
   ctx.fillStyle = "#334155";
   roundRectPath(ctx, -hl - 8, -hw - 6, 12, z.width + 12, 3);

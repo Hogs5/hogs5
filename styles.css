@@ -518,14 +518,42 @@ html, body, #app {
 }
 .charge-fg.blue-spark { stroke: #38bdf8; }
 
+/* HD-21: keep mobile drags on game controls from being hijacked as pans / back-swipes
+   (touch-action is not inherited, so each touch target needs it explicitly). */
+.stick-zone, .stick-base, .stick-knob,
+.buttons-zone, .ctrl-btn, .ctrl-shoot, .ctrl-pass, .ctrl-hit, .ctrl-switch,
+.wheel-wrap, .wheel-row, .zam-wheel, .zam-steer-pad {
+  touch-action: none;
+  -webkit-user-select: none; user-select: none;
+}
+
+/* SWITCH label must fit inside the blue circle (HD-21) */
+.ctrl-switch { width: 62px; height: 62px; left: 16px; top: 10px; font-size: 8px; letter-spacing: -0.3px; padding: 0; }
+
 /* Zamboni Steering Wheel */
 .wheel-wrap {
-  position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
-  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
   pointer-events: auto;
 }
+.wheel-row { display: flex; align-items: center; gap: 12px; }
+/* Flanking hold-to-steer thumb pads (HD-21) — retro-fill Hogs palette */
+.zam-steer-pad {
+  width: 58px; height: 58px; border-radius: 12px;
+  border: 2px solid var(--hogs-steel, #64748b);
+  background: linear-gradient(180deg, #262c3b 0%, var(--hogs-char-top, #1f2431) 50%, var(--hogs-char-bot, #141822) 100%);
+  box-shadow: inset 0 2px 0 rgba(203, 213, 225, 0.18), 0 3px 0 #05070b;
+  color: #f8fafc; font-size: 22px; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; padding: 0;
+}
+.zam-steer-pad.pressed, .zam-steer-pad:active {
+  background: linear-gradient(180deg, #dc2a32 0%, var(--hogs-red-top, #c81d25) 45%, var(--hogs-red-bot, #8f1218) 100%);
+  border-color: #ef4444; transform: translateY(2px);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3), 0 1px 0 #3b0709;
+}
 .zam-wheel {
-  width: 124px; height: 124px; border-radius: 50%;
+  width: 112px; height: 112px; border-radius: 50%;
   border: 12px solid #1e293b;
   box-shadow: 0 0 0 3px var(--border-dark), 4px 4px 0 rgba(0,0,0,0.65);
   background: rgba(15, 23, 42, 0.45);
@@ -737,7 +765,12 @@ html, body, #app {
   .ctrl-shoot { width: 70px; height: 70px; right: 2px; bottom: 2px; font-size: 10.5px; }
   .ctrl-pass { width: 50px; height: 50px; left: 10px; bottom: 10px; font-size: 9px; }
   .ctrl-hit { width: 50px; height: 50px; right: 12px; top: 2px; font-size: 8px; }
-  .ctrl-switch { width: 46px; height: 46px; left: 16px; top: 10px; font-size: 8px; }
+  .ctrl-switch { width: 56px; height: 56px; left: 12px; top: 6px; font-size: 7.5px; }
+  .zam-wheel { width: 100px; height: 100px; border-width: 10px; }
+  .zam-steer-pad { width: 56px; height: 56px; font-size: 20px; }
+  .wheel-row { gap: 12px; }
+  .wheel-wrap { bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); }
+  .wheel-hint { font-size: 9px; padding: 3px 8px; }
 }
 
 /* =========================================================================
@@ -1095,3 +1128,6 @@ html, body, #app {
     white-space: nowrap;
   }
 }
+
+/* HD-21: Zamboni start banner sits over center ice so the north doors + exiting Zamboni stay visible */
+.game-banner.zam-start-banner { top: 34%; }

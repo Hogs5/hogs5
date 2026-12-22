@@ -225,12 +225,16 @@
       <!-- Zamboni Steering Wheel Overlay -->
       <div id="controls-zamboni" class="controls-layer hidden">
         <div class="wheel-wrap">
-          <div id="zam-wheel" class="zam-wheel" aria-label="Steering Wheel">
-            <div class="wheel-spoke spoke-h"></div>
-            <div class="wheel-spoke spoke-v"></div>
-            <div class="wheel-hub">STEER</div>
+          <div class="wheel-row">
+            <button id="zam-steer-left" class="zam-steer-pad" type="button" aria-label="Steer left">◀</button>
+            <div id="zam-wheel" class="zam-wheel" aria-label="Steering Wheel">
+              <div class="wheel-spoke spoke-h"></div>
+              <div class="wheel-spoke spoke-v"></div>
+              <div class="wheel-hub">STEER</div>
+            </div>
+            <button id="zam-steer-right" class="zam-steer-pad" type="button" aria-label="Steer right">▶</button>
           </div>
-          <div class="wheel-hint">Drag wheel or use ← / → (snaps to center)</div>
+          <div class="wheel-hint">Spin wheel, hold ◀ ▶, or use ← / →</div>
         </div>
       </div>
 

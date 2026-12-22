@@ -537,7 +537,6 @@ function renderSkills() {
   const chips = $("skills-skater-list");
   chips.innerHTML = "";
   for (const p of [...HOGS_ROSTER].sort(compareByLastName)) {
-    if (p.role !== "skater") continue;
     const b = document.createElement("button");
     b.className = `skater-chip ${state.selectedSkillsSkaterId === p.id ? "active" : ""}`;
     b.textContent = `#${p.number} ${p.name}`;
@@ -693,6 +692,7 @@ function updateHud(sim) {
   const bEl = $("game-banner");
   if (sim.bannerTimer > 0 && sim.bannerText) {
     bEl.classList.remove("hidden");
+    bEl.classList.toggle("zam-start-banner", sim.mode === "skills_zamboni" && sim.bannerText === "ZAMBONI CHALLENGE");
     $("game-banner-title").textContent = sim.bannerText;
     $("game-banner-sub").textContent = sim.bannerSub || "";
   } else {
@@ -789,9 +789,12 @@ const keys = new Set();
 let stickPointerId = null;
 let stickVec = { x: 0, y: 0 };
 let wheelPointerId = null;
-let wheelStartX = 0;
+let wheelLastAngle = 0;
 let wheelDragging = false;
 let wheelValue = 0;
+let zamPadSteer = 0; // -1 = holding ◀ pad, +1 = holding ▶ pad
+// Radians of wheel spin that equal full steering lock (~72°)
+const WHEEL_FULL_LOCK_RAD = 1.25;
 
 function markManualInput() {
   if (state.sim) state.sim.input.lastManualInputAt = state.sim.elapsed;
@@ -823,8 +826,9 @@ function applyKeyboardToSim(dt) {
 
   // Zamboni steering wheel: snaps back to center when released!
   if (sim.mode === "skills_zamboni") {
-    if (kx !== 0) {
-      wheelValue = Math.max(-1, Math.min(1, wheelValue + kx * dt * 4.5));
+    const padOrKey = kx !== 0 ? kx : zamPadSteer;
+    if (padOrKey !== 0) {
+      wheelValue = Math.max(-1, Math.min(1, wheelValue + padOrKey * dt * 4.5));
     } else if (!wheelDragging) {
       // Snap smoothly back to center when released
       wheelValue *= Math.pow(0.002, dt);
@@ -903,19 +907,26 @@ function setupAnalogStick() {
 function setupActionButtons() {
   const bindHold = (id, field) => {
     const el = $(id);
+    let heldPointerId = null;
     el.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       sound.unlock();
+      // HD-21: capture the pointer so a slight thumb slide off SHOOT / PASS keeps charging
+      // instead of firing an early shot/pass.
+      heldPointerId = e.pointerId;
+      try { el.setPointerCapture(e.pointerId); } catch {}
       el.classList.add("pressed");
       if (state.sim) { state.sim.input[field] = true; markManualInput(); }
     });
-    const up = () => {
+    const up = (e) => {
+      if (e && heldPointerId !== null && e.pointerId !== undefined && e.pointerId !== heldPointerId) return;
+      heldPointerId = null;
       el.classList.remove("pressed");
       if (state.sim) state.sim.input[field] = false;
     };
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", up);
-    el.addEventListener("pointerleave", up);
+    el.addEventListener("lostpointercapture", up);
   };
 
   const bindTap = (id, field) => {
@@ -923,6 +934,7 @@ function setupActionButtons() {
     el.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       sound.unlock();
+      try { el.setPointerCapture(e.pointerId); } catch {}
       el.classList.add("pressed");
       if (state.sim) { state.sim.input[field] = true; markManualInput(); }
     });
@@ -938,19 +950,35 @@ function setupActionButtons() {
 }
 
 // Zamboni Steering Wheel (snaps back to center when released!)
+// HD-21: true rotational tracking — the angle of the thumb around the wheel's center is
+// unwrapped frame to frame, so spinning clockwise on ANY part of the rim turns RIGHT and
+// spinning counter-clockwise turns LEFT (screen coords: clockwise = increasing atan2).
 function setupZamboniWheel() {
   const wheel = $("zam-wheel");
+  const pointerAngle = (e) => {
+    const rect = wheel.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    return { a: Math.atan2(e.clientY - cy, e.clientX - cx), r: Math.hypot(e.clientX - cx, e.clientY - cy) };
+  };
   wheel.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     sound.unlock();
     wheelPointerId = e.pointerId;
     wheelDragging = true;
-    wheelStartX = e.clientX;
-    wheel.setPointerCapture(e.pointerId);
+    wheelLastAngle = pointerAngle(e).a;
+    try { wheel.setPointerCapture(e.pointerId); } catch {}
   });
   wheel.addEventListener("pointermove", (e) => {
     if (e.pointerId !== wheelPointerId) return;
-    wheelValue = Math.max(-1, Math.min(1, (e.clientX - wheelStartX) / 70));
+    const { a, r } = pointerAngle(e);
+    // Too close to the hub the angle is unstable; keep the last angle until the thumb moves out.
+    if (r < 10) return;
+    let d = a - wheelLastAngle;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    wheelLastAngle = a;
+    wheelValue = Math.max(-1, Math.min(1, wheelValue + d / WHEEL_FULL_LOCK_RAD));
   });
   const endWheel = (e) => {
     if (e.pointerId !== wheelPointerId) return;
@@ -959,6 +987,34 @@ function setupZamboniWheel() {
   };
   wheel.addEventListener("pointerup", endWheel);
   wheel.addEventListener("pointercancel", endWheel);
+  wheel.addEventListener("lostpointercapture", endWheel);
+
+  // Flanking ◀ / ▶ hold-to-steer thumb pads
+  const bindPad = (id, dir) => {
+    const el = $(id);
+    if (!el) return;
+    let pid = null;
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      sound.unlock();
+      pid = e.pointerId;
+      try { el.setPointerCapture(e.pointerId); } catch {}
+      zamPadSteer = dir;
+      el.classList.add("pressed");
+      markManualInput();
+    });
+    const up = (e) => {
+      if (pid !== null && e && e.pointerId !== undefined && e.pointerId !== pid) return;
+      pid = null;
+      if (zamPadSteer === dir) zamPadSteer = 0;
+      el.classList.remove("pressed");
+    };
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("lostpointercapture", up);
+  };
+  bindPad("zam-steer-left", -1);
+  bindPad("zam-steer-right", 1);
 }
 
 function toggleMute() {

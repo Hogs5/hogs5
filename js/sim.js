@@ -590,7 +590,7 @@ export class HogsSim {
       timeMs: 0,
       pctCleared: 0,
     };
-    this.zamCondW = 58; // conditioner blade sweep width (world px)
+    this.zamCondW = 76; // HD-21: wider conditioner blade sweep (world px) so S/A grades are reachable
     this.zamPrevBlade = null;
     this.zamStrokes = []; // swept blade segments consumed by the frost mask renderer
     this.zamStrokeSeq = 0;
@@ -1343,7 +1343,9 @@ export class HogsSim {
     // Accuracy spread (higher aim = tighter spread; House AI is much more random)
     const acc = clamp(shooter.traits.aim || 0.42, 0.08, 0.85);
     const maxSpread = (1.0 - acc) * 0.34;
-    const angle = Math.atan2(ay, ax) + (Math.random() - 0.5) * maxSpread;
+    // HD-21: House opponents shoot much wilder so they rarely beat the Hogs goalie
+    const houseWild = (!isHogs && this.diff.id === "House") ? 5.0 : 1.0;
+    const angle = Math.atan2(ay, ax) + (Math.random() - 0.5) * maxSpread * houseWild;
 
     const isHadouken = !!(shooter.blueSparkActive && charge >= 0.45);
     // NHL 2002 GBA shot curve: wrist ~2.35x, slapshot ~3.4x skater speed (238 px/s)
@@ -1974,8 +1976,8 @@ export class HogsSim {
       sound.goal();
       this.finished = true;
       const secs = z.timeMs / 1000;
-      // Grade thresholds scaled for the slower (~35%) HD-20 driving speed
-      const grade = secs <= 58 ? "S" : secs <= 84 ? "A" : "B";
+      // HD-21: grade thresholds for 116 px/s + 76 px blade (Sportsplex lower bound ~64.8s)
+      const grade = secs <= 82 ? "S" : secs <= 112 ? "A" : "B";
       this.onFinish({
         mode: "skills_zamboni",
         timeMs: Math.round(z.timeMs),
