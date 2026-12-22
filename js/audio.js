@@ -105,6 +105,17 @@ class SoundEngine {
   }
 
   skate() { this.noise(0.07, 2400, 0.03, 2.2); }
+  deke() {
+    this.noise(0.08, 2800, 0.08, 2.0);
+    this.tone(380, 0.07, "triangle", 0.08, 560);
+  }
+  poke(hit = false) {
+    this.tone(hit ? 520 : 320, 0.06, "square", hit ? 0.11 : 0.06, hit ? 240 : 180);
+    this.noise(0.05, hit ? 2200 : 1500, hit ? 0.09 : 0.04, 1.8);
+  }
+  uiClick(snap = false) {
+    this.tone(snap ? 620 : 440, snap ? 0.055 : 0.035, "triangle", snap ? 0.09 : 0.06, snap ? 840 : 520);
+  }
   pass() { this.tone(240, 0.08, "triangle", 0.11, 130); this.noise(0.05, 1600, 0.05, 1.5); }
   shot(power = 0.6) {
     this.tone(190 + power * 110, 0.12, "sawtooth", 0.12 + power * 0.07, 75);

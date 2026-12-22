@@ -84,7 +84,7 @@
           <div id="quick-rink-list" class="rink-grid"></div>
         </div>
         <div class="action-bar">
-          <button id="btn-play-quick" class="btn btn-primary btn-lg">Drop the Puck</button>
+          <button id="btn-play-quick" class="btn btn-primary btn-lg">Set Lineup &amp; Drop Puck →</button>
         </div>
       </div>
     </section>
@@ -122,11 +122,18 @@
     <!-- 5. LINEUP / LOCKER (ZERO NUMERIC STATS SHOWN!) -->
     <section id="screen-lineup" class="screen">
       <header class="top-bar">
-        <button class="btn btn-ghost btn-sm" data-back="menu">← Menu</button>
-        <h3>Lineup / Locker</h3>
+        <button id="btn-lineup-back" class="btn btn-ghost btn-sm" data-back="menu">← Menu</button>
+        <h3 id="lineup-title">Lineup / Locker</h3>
         <button id="btn-lineup-reset" class="btn btn-ghost btn-sm">Reset</button>
       </header>
       <div class="scroll-body">
+        <div id="lineup-pregame-bar" class="panel pregame-bar">
+          <div class="pregame-meta">
+            <div id="lineup-matchup-kicker" class="pregame-kicker">PRE-GAME LOCKER ROOM</div>
+            <div id="lineup-matchup-sub" class="pregame-sub">Set your starters or tap to drop the puck</div>
+          </div>
+          <button id="btn-lineup-drop-puck" class="btn btn-primary btn-lg pregame-drop-btn">Drop Puck →</button>
+        </div>
         <div class="panel lineup-diff-panel">
           <h4>Difficulty</h4>
           <div id="lineup-diff-row" class="pill-row"></div>
@@ -240,9 +247,18 @@
             <span class="arc-face face-off"><span class="arc-icon icon-pass" aria-hidden="true"></span><span class="arc-label">PASS</span></span>
             <span class="arc-face face-def"><span class="arc-icon icon-switch" aria-hidden="true"></span><span class="arc-label">SWITCH</span></span>
           </button>
-          <button id="arc-extra" class="arc-btn arc-extra hidden" type="button" aria-label="Switch skater">
+          <button id="arc-extra" class="arc-btn arc-extra" type="button" aria-label="Deke or Poke Check">
             <span class="arc-glow" aria-hidden="true"></span>
-            <span class="arc-face face-def"><span class="arc-label">SWITCH</span></span>
+            <svg class="arc-cooldown" viewBox="0 0 88 88" aria-hidden="true">
+              <circle class="arc-poke-pulse" cx="44" cy="44" r="32" />
+              <circle class="arc-cd-track" cx="44" cy="44" r="33.5" />
+              <circle class="arc-cd-fg" cx="44" cy="44" r="33.5" />
+              <g class="arc-deke-ticks"></g>
+            </svg>
+            <span class="arc-face face-off face-deke"><span class="arc-icon icon-deke" aria-hidden="true"></span><span class="arc-label">DEKE</span></span>
+            <span class="arc-face face-def face-poke"><span class="arc-icon icon-poke" aria-hidden="true"></span><span class="arc-label">POKE</span></span>
+            <span class="arc-face face-off-switch"><span class="arc-label">SWITCH</span></span>
+            <span class="arc-cd-dim" aria-hidden="true"></span>
           </button>
           <span id="arc-pip" class="arc-pip" aria-hidden="true">OFF</span>
         </div>
@@ -281,7 +297,7 @@
       <div id="overlay-pause" class="modal-backdrop hidden">
         <div class="modal-card">
           <h3>Game Paused</h3>
-          <p class="muted" style="font-size:12px;">Keyboard: WASD/Arrows • Space/J Shoot • K/Shift Pass • L/E Hit • Q/Tab Switch • M Mute</p>
+          <p class="muted" style="font-size:12px;">Keyboard: WASD/Arrows • Space/J Shoot • K/Shift Pass • E/V Deke/Poke • L Check • Q/Tab Switch • M Mute</p>
           <div class="modal-actions">
             <button id="btn-resume" class="btn btn-primary">Resume</button>
             <button id="btn-pause-controls" class="btn btn-ghost">Controls &amp; Feedback</button>
@@ -309,16 +325,17 @@
       <div class="opt-row">
         <div class="opt-label">Layout</div>
         <div class="opt-seg" id="opt-layout">
-          <button type="button" class="opt-btn" data-layout="arc">2-Button Arc</button>
-          <button type="button" class="opt-btn" data-layout="classic">4-Button Classic</button>
+          <button type="button" class="opt-btn" data-layout="arc3">3-Button</button>
+          <button type="button" class="opt-btn" data-layout="arc">2-Button</button>
+          <button type="button" class="opt-btn" data-layout="classic">4-Button</button>
         </div>
       </div>
       <div class="opt-row">
         <div class="opt-label">Left-Handed<small>Stick right, buttons left</small></div>
         <button type="button" class="opt-toggle" id="opt-lefty" aria-pressed="false">OFF</button>
       </div>
-      <div class="opt-row">
-        <div class="opt-label">Offense SWITCH<small>Small extra button on offense</small></div>
+      <div class="opt-row" id="opt-offswitch-row">
+        <div class="opt-label">Offense SWITCH<small>Small extra button in 2-Button mode</small></div>
         <button type="button" class="opt-toggle" id="opt-offswitch" aria-pressed="false">OFF</button>
       </div>
       <div class="opt-row" id="opt-haptics-row">

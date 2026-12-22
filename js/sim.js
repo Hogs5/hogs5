@@ -22,6 +22,16 @@ const SKATE_SPEED_SCALE = 1.14;
 // to restore the NHL '94 / NHL 2002 GBA puck-to-skater ratios (tap pass ~1.76x, full pass ~2.14x,
 // wrist ~2.24x, slap ~3.24x, one-timer slap ~3.37x of the ~285 px/s default skater).
 const PUCK_SPEED_SCALE = 1.14;
+const FACEOFF_DURATION = 1.9;
+
+function pointToSegDist(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const l2 = dx * dx + dy * dy;
+  if (l2 <= 1e-6) return Math.hypot(px - x1, py - y1);
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / l2));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const hypot = (x, y) => Math.hypot(x, y);
@@ -96,6 +106,8 @@ export class HogsSim {
       shootHeld: false,
       passHeld: false,
       hitPressed: false,
+      dekePressed: false,
+      pokePressed: false,
       switchPressed: false,
       shootCancel: false, // HD-22: pointercancel aborts a held shot without firing
       passCancel: false,
@@ -131,7 +143,8 @@ export class HogsSim {
     this.otLength = 60; // 60-second sudden-death OT
     this.clock = this.periodLength;
     this.phase = "faceoff"; // "faceoff" | "play" | "goal" | "intermission" | "shootout" | "over"
-    this.phaseTimer = 1.2;
+    this.faceoffDuration = FACEOFF_DURATION;
+    this.phaseTimer = FACEOFF_DURATION;
     this.score = { hogs: 0, opp: 0 };
     this.shots = { hogs: 0, opp: 0 };
     this.hits = { hogs: 0, opp: 0 };
@@ -302,6 +315,30 @@ export class HogsSim {
       passCharge: 0,
       hitCooldown: 0,
       stunTimer: 0,
+      // HD-23: DEKE (offense) & POKE CHECK (defense) state
+      dekeTimer: 0,
+      dekeDuration: 0.24,
+      dekeCooldown: 0,
+      dekeSide: 1,
+      dekePerpX: 0,
+      dekePerpY: 0,
+      dekeOffset: 0,
+      dekeBurstTimer: 0,
+      dekeAfterimages: [],
+      dekeTrail: [],
+      dekeSampleAcc: 0,
+      pokeTimer: 0,
+      pokeDuration: 0.25,
+      pokeActiveTimer: 0,
+      pokeCooldown: 0,
+      pokeHit: false,
+      pokeDirX: 0,
+      pokeDirY: 0,
+      pokeSparkTimer: 0,
+      pokeSparkX: 0,
+      pokeSparkY: 0,
+      biteTimer: 0,
+      biteOffsetX: 0,
       hitStagger: 0,
       hitStaggerDecay: 0,
       oneTimerWindow: 0,
@@ -826,7 +863,8 @@ export class HogsSim {
           }
           this.resetFaceoff(this.centerX, this.centerY);
           this.phase = "faceoff";
-          this.phaseTimer = 0.75;
+          this.faceoffDuration = FACEOFF_DURATION;
+          this.phaseTimer = FACEOFF_DURATION;
         } else if (this.phase === "intermission") {
           this.period++;
           if (this.period === 4) {
@@ -839,7 +877,8 @@ export class HogsSim {
           }
           this.resetFaceoff(this.centerX, this.centerY);
           this.phase = "faceoff";
-          this.phaseTimer = 0.85;
+          this.faceoffDuration = FACEOFF_DURATION;
+          this.phaseTimer = FACEOFF_DURATION;
         } else {
           this.phase = "play";
           sound.whistle();
@@ -919,7 +958,11 @@ export class HogsSim {
     // Update all skaters
     for (const s of this.skaters) {
       if (s.hitCooldown > 0) s.hitCooldown = Math.max(0, s.hitCooldown - dt);
-      if (s.stunTimer > 0) s.stunTimer = Math.max(0, s.stunTimer - dt);
+      if (s.stunTimer > 0) {
+        s.stunTimer = Math.max(0, s.stunTimer - dt);
+        if (s.dekeTimer > 0) { s.dekeTimer = 0; s.dekeOffset = 0; s.dekeCooldown = 0.55; }
+      }
+      this.stepDekeAndPokeTimers(s, dt);
       if (s.animTimer > 0) {
         s.animTimer = Math.max(0, s.animTimer - dt);
         if (s.animTimer === 0) s.animAction = null;
@@ -954,8 +997,10 @@ export class HogsSim {
       this.integrateSkater(s, dt);
     }
 
-    // Clear one-shot hit flag
+    // Clear one-shot action flags
     this.input.hitPressed = false;
+    this.input.dekePressed = false;
+    this.input.pokePressed = false;
 
     // Skater-to-skater separation
     this.resolveSkaterCollisions();
@@ -1020,7 +1065,8 @@ export class HogsSim {
     const staminaFactor = 0.70 + 0.30 * Math.min(1, s.stamina / 0.25);
     // #75 Logan skating out still wears full goalie pads: slightly bulkier / slower-turning.
     const padBulk = s.useGoalieSprite ? 0.93 : 1.0;
-    const maxSpeed = 238 * SKATE_SPEED_SCALE * s.traits.skate * staminaFactor * (s.onFire ? 1.06 : 1.0) * padBulk;
+    const dekeBoost = s.dekeBurstTimer > 0 ? 1.14 : 1.0;
+    const maxSpeed = 238 * SKATE_SPEED_SCALE * s.traits.skate * staminaFactor * (s.onFire ? 1.06 : 1.0) * padBulk * dekeBoost;
     const accel = 920 * SKATE_SPEED_SCALE * (s.traits.agility || 1.05) * (s.useGoalieSprite ? 0.86 : 1.0);
 
     if (mag > 0.08) {
@@ -1077,7 +1123,17 @@ export class HogsSim {
       s.passCharge = 0;
     }
 
-    // Hit / Poke button
+    // DEKE button (offense one-tap)
+    if (this.input.dekePressed && hasPuck) {
+      this.performDeke(s);
+    }
+
+    // POKE CHECK button (defense fast stick-reach one-tap)
+    if (this.input.pokePressed && !hasPuck) {
+      this.performPoke(s);
+    }
+
+    // BODY CHECK button (defense heavy hit)
     if (this.input.hitPressed && !hasPuck && s.hitCooldown <= 0) {
       this.performHitOrPoke(s);
     }
@@ -1207,7 +1263,9 @@ export class HogsSim {
     let react = isHogs ? 0.84 : this.diff.goalieReact;
     // Unpadded skater in net: weaker lateral goalie positioning (slower to slide across).
     if (isHogs && !g.useGoalieSprite) react *= 0.68;
-    let targetX = clamp(this.puck.x, this.centerX - this.netHalfW + 8, this.centerX + this.netHalfW - 8);
+    if (g.biteTimer > 0) g.biteTimer = Math.max(0, g.biteTimer - dt);
+    const biteShift = g.biteTimer > 0 ? g.biteOffsetX * Math.min(1, g.biteTimer / 0.12) : 0;
+    let targetX = clamp(this.puck.x + biteShift, this.centerX - this.netHalfW + 8, this.centerX + this.netHalfW - 8);
 
     // User's analog stick partially nudges Hogs goalie left-right when defending!
     if (isHogs && Math.abs(this.input.moveX) > 0.15) {
@@ -1293,10 +1351,22 @@ export class HogsSim {
         landed = true;
         const nx = dx / (dist || 1);
         const ny = dy / (dist || 1);
-        const power = (attacker.mass / target.mass) * (attacker.traits.grit || 1.0);
+        // HD-23: Mid-deke evasion window — incoming checks have 50% miss chance and halve knockback/stun
+        if (target.dekeTimer > 0) {
+          if (Math.random() < 0.50) {
+            continue;
+          }
+        }
+        const dekeMitigate = target.dekeTimer > 0 ? 0.5 : 1.0;
+        if (target.dekeTimer > 0) {
+          target.dekeTimer = 0;
+          target.dekeOffset = 0;
+          target.dekeCooldown = 0.55;
+        }
+        const power = (attacker.mass / target.mass) * (attacker.traits.grit || 1.0) * dekeMitigate;
         target.vx += nx * 210 * power;
         target.vy += ny * 210 * power;
-        target.stunTimer = Math.max(target.stunTimer, 0.28);
+        target.stunTimer = Math.max(target.stunTimer, 0.28 * dekeMitigate);
         target.animAction = "recoil";
         target.animDuration = 0.36;
         target.animTimer = 0.36;
@@ -1335,8 +1405,16 @@ export class HogsSim {
             target.hitStagger = 0;
             this.puck.ownerId = null;
             this.puck.pickupLock = 0.22;
-            this.puck.vx = nx * 160 + (Math.random() - 0.5) * 60;
-            this.puck.vy = ny * 160 + (Math.random() - 0.5) * 60;
+            // Clear defensive-zone body-check strips toward the boards instead of blasting into own net
+            let sx = nx, sy = ny;
+            const ownGoalY = attacker.team === "hogs" ? this.botGoalY : this.topGoalY;
+            const towardOwnNet = attacker.team === "hogs" ? sy > 0.25 : sy < -0.25;
+            if (towardOwnNet && Math.abs(target.y - ownGoalY) < 260) {
+              sx = (target.x >= this.centerX ? 1 : -1) * 0.85;
+              sy = attacker.team === "hogs" ? -0.52 : 0.52;
+            }
+            this.puck.vx = sx * 300 + (Math.random() - 0.5) * 60;
+            this.puck.vy = sy * 300 + (Math.random() - 0.5) * 60;
           }
         }
         break;
@@ -1346,6 +1424,195 @@ export class HogsSim {
     attacker.animDuration = 0.34;
     attacker.animTimer = 0.34;
     if (!landed) sound.skate();
+  }
+
+  stepDekeAndPokeTimers(s, dt) {
+    // Update violet afterimages
+    if (s.dekeAfterimages && s.dekeAfterimages.length) {
+      for (let i = s.dekeAfterimages.length - 1; i >= 0; i--) {
+        s.dekeAfterimages[i].ttl -= dt;
+        if (s.dekeAfterimages[i].ttl <= 0) s.dekeAfterimages.splice(i, 1);
+      }
+    }
+    if (s.dekeTrail && s.dekeTrail.length) {
+      for (let i = s.dekeTrail.length - 1; i >= 0; i--) {
+        s.dekeTrail[i].ttl -= dt;
+        if (s.dekeTrail[i].ttl <= 0) s.dekeTrail.splice(i, 1);
+      }
+    }
+    if (s.dekeBurstTimer > 0) s.dekeBurstTimer = Math.max(0, s.dekeBurstTimer - dt);
+    if (s.dekeTimer > 0) {
+      s.dekeTimer = Math.max(0, s.dekeTimer - dt);
+      const hasPuck = this.puck && this.puck.ownerId === s.id;
+      if (!hasPuck) {
+        s.dekeTimer = 0;
+        s.dekeOffset = 0;
+        s.dekeCooldown = 0.55;
+      } else {
+        const prog = 1 - s.dekeTimer / s.dekeDuration;
+        // Smooth lateral shift peaking at 24 px (within 22-26 px spec)
+        s.dekeOffset = Math.sin(Math.min(1, prog) * Math.PI) * 24 * s.dekeSide;
+        s.dekeSampleAcc += dt;
+        if (s.dekeSampleAcc >= 0.055 && s.dekeAfterimages.length < 3) {
+          s.dekeSampleAcc = 0;
+          s.dekeAfterimages.push({ x: s.x, y: s.y, dirX: s.dirX, dirY: s.dirY, ttl: 0.22, maxTtl: 0.22 });
+        }
+        if (s.dekeTimer === 0) {
+          s.dekeOffset = 0;
+          s.dekeCooldown = 0.55;
+        }
+      }
+    } else if (s.dekeCooldown > 0) {
+      s.dekeCooldown = Math.max(0, s.dekeCooldown - dt);
+    }
+
+    if (s.pokeSparkTimer > 0) s.pokeSparkTimer = Math.max(0, s.pokeSparkTimer - dt);
+    if (s.pokeTimer > 0) {
+      s.pokeTimer = Math.max(0, s.pokeTimer - dt);
+      if (s.pokeActiveTimer > 0) {
+        s.pokeActiveTimer = Math.max(0, s.pokeActiveTimer - dt);
+        if (!s.pokeHit) this.checkPokeContact(s);
+      }
+    }
+    if (s.pokeCooldown > 0) s.pokeCooldown = Math.max(0, s.pokeCooldown - dt);
+  }
+
+  performDeke(s) {
+    if (s.dekeTimer > 0 || s.dekeCooldown > 0) {
+      this.emitFx("dekeCooldown");
+      return false;
+    }
+    const dl = hypot(s.dirX, s.dirY) || 1;
+    const fx = s.dirX / dl;
+    const fy = s.dirY / dl;
+    const px = -fy;
+    const py = fx;
+
+    let side = 0;
+    const mx = this.input.moveX;
+    const my = this.input.moveY;
+    if (hypot(mx, my) > 0.15) {
+      const dot = mx * px + my * py;
+      if (Math.abs(dot) > 0.12) side = dot >= 0 ? 1 : -1;
+    }
+    if (side === 0) {
+      // Shift toward more open ice relative to rink center
+      side = (s.x > this.centerX ? -1 : 1) * (px >= 0 ? 1 : -1);
+      if (side === 0) side = 1;
+    }
+
+    s.dekeDuration = 0.24;
+    s.dekeTimer = 0.24;
+    s.dekeBurstTimer = 0.18;
+    s.dekeSide = side;
+    s.dekePerpX = px;
+    s.dekePerpY = py;
+    s.dekeOffset = 10 * side;
+    s.dekeSampleAcc = 0;
+    s.dekeAfterimages = [{ x: s.x, y: s.y, dirX: s.dirX, dirY: s.dirY, ttl: 0.22, maxTtl: 0.22 }];
+
+    // Build 6-block zigzag puck trail tracing the 24 px lateral shift
+    const stickDist = s.radius + 7;
+    const baseX = s.x + fx * stickDist;
+    const baseY = s.y + fy * stickDist;
+    s.dekeTrail = [];
+    for (let i = 0; i < 6; i++) {
+      const frac = (i + 1) / 6;
+      const zig = (i % 2 === 0 ? 1 : -1) * 3.5;
+      s.dekeTrail.push({
+        x: baseX + px * side * (24 * frac) + fx * zig,
+        y: baseY + py * side * (24 * frac) + fy * zig,
+        isEnd: i === 5,
+        ttl: 0.24,
+      });
+    }
+
+    // Quick 14% speed burst + lateral slip impulse (no stamina cost)
+    s.vx += (fx * 36 + px * side * 95);
+    s.vy += (fy * 36 + py * side * 95);
+
+    // Breakaway goalie bite: nearby opposing goalie leans 12 px toward the fake for 0.30 s
+    const oppGoalie = this.skaters.find((g) => g.team !== s.team && g.role === "goalie");
+    if (oppGoalie && hypot(oppGoalie.x - s.x, oppGoalie.y - s.y) < 165) {
+      const fakeXDir = px * side;
+      oppGoalie.biteOffsetX = (fakeXDir === 0 ? side : Math.sign(fakeXDir)) * 12;
+      oppGoalie.biteTimer = 0.30;
+    }
+
+    sound.deke();
+    this.emitFx("deke");
+    return true;
+  }
+
+  performPoke(attacker) {
+    if (attacker.pokeTimer > 0 || attacker.pokeCooldown > 0) {
+      this.emitFx("pokeCooldown");
+      return false;
+    }
+    const dl = hypot(attacker.dirX, attacker.dirY) || 1;
+    attacker.pokeDirX = attacker.dirX / dl;
+    attacker.pokeDirY = attacker.dirY / dl;
+    attacker.pokeDuration = 0.25;
+    attacker.pokeTimer = 0.25;
+    attacker.pokeActiveTimer = 0.12;
+    attacker.pokeCooldown = 0.40;
+    attacker.pokeHit = false;
+    attacker.animAction = "poke";
+    attacker.animDuration = 0.25;
+    attacker.animTimer = 0.25;
+    // Small forward lunge (+60 px/s vs +135 for body check)
+    attacker.vx += attacker.pokeDirX * 60;
+    attacker.vy += attacker.pokeDirY * 60;
+
+    const hit = this.checkPokeContact(attacker);
+    if (!hit) {
+      sound.poke(false);
+      this.emitFx("poke");
+    }
+    return true;
+  }
+
+  checkPokeContact(attacker) {
+    const p = this.puck;
+    if (!p) return false;
+    const reach = 48; // 46-50 px stick reach from skater center
+    const tipX = attacker.x + attacker.pokeDirX * reach;
+    const tipY = attacker.y + attacker.pokeDirY * reach;
+    const d = pointToSegDist(p.x, p.y, attacker.x, attacker.y, tipX, tipY);
+    if (d > p.r + 13) return false;
+
+    const owner = this.getPuckOwner();
+    if (owner) {
+      if (owner.team === attacker.team || owner.role === "goalie") return false;
+      // Mid-deke evasion window halves poke success
+      if (owner.dekeTimer > 0 && Math.random() < 0.50) return false;
+      if (owner.dekeTimer > 0) {
+        owner.dekeTimer = 0;
+        owner.dekeOffset = 0;
+        owner.dekeCooldown = 0.55;
+      }
+      p.ownerId = null;
+      p.pickupLock = 0.22;
+    } else {
+      p.pickupLock = 0.12;
+    }
+
+    const pokeSpd = 290 + (Math.random() - 0.5) * 40; // 270-310 px/s (spec: 260-320)
+    const spread = (Math.random() - 0.5) * 0.22;
+    const ang = Math.atan2(attacker.pokeDirY, attacker.pokeDirX) + spread;
+    p.vx = Math.cos(ang) * pokeSpd;
+    p.vy = Math.sin(ang) * pokeSpd;
+    p.lastTeam = attacker.team;
+    p.hadouken = false;
+    p.isOneTimer = false;
+
+    attacker.pokeHit = true;
+    attacker.pokeSparkTimer = 0.12;
+    attacker.pokeSparkX = p.x;
+    attacker.pokeSparkY = p.y;
+    sound.poke(true);
+    this.emitFx("pokeHit");
+    return true;
   }
 
   firePass(passer, charge) {
@@ -1374,9 +1641,13 @@ export class HogsSim {
       ay = dy / d;
       best.oneTimerWindow = 0.85; // Enables crisp one-timer if user hits Shoot!
     }
-    // NHL 2002 GBA pass curve: tap ~1.85x skater speed (238 px/s), full charge capped ~2.25x
-    // NHL 2002 GBA pass curve: tap ~1.85x, full charge ~2.25x of the pre-HD-20 238 px/s skater (= ~1.76x / ~2.14x of 285 px/s)
-    const speed = (440 + charge * 96) * PUCK_SPEED_SCALE;
+    if (passer.dekeTimer > 0) {
+      passer.dekeTimer = 0;
+      passer.dekeOffset = 0;
+      passer.dekeCooldown = 0.55;
+    }
+    // HD-23 fresh-ice pass curve: tap ~560 px/s -> full charge ~660 px/s
+    const speed = (490 + charge * 90) * PUCK_SPEED_SCALE;
     this.puck.ownerId = null;
     this.puck.pickupLock = 0.14;
     this.puck.lastTeam = passer.team;
@@ -1413,12 +1684,17 @@ export class HogsSim {
     const houseWild = (!isHogs && this.diff.id === "House") ? 5.0 : 1.0;
     const angle = Math.atan2(ay, ax) + (Math.random() - 0.5) * maxSpread * houseWild;
 
+    if (shooter.dekeTimer > 0) {
+      shooter.dekeTimer = 0;
+      shooter.dekeOffset = 0;
+      shooter.dekeCooldown = 0.55;
+    }
     const isHadouken = !!(shooter.blueSparkActive && charge >= 0.45);
-    // NHL 2002 GBA shot curve: wrist ~2.35x, slapshot ~3.4x skater speed (238 px/s)
-    // NHL 2002 GBA shot curve: wrist ~2.35x, slapshot ~3.4x of the pre-HD-20 238 px/s skater (= ~2.24x / ~3.24x of 285 px/s)
-    const baseSpd = (560 + charge * 250) * PUCK_SPEED_SCALE;
+    // HD-23 fresh-ice shot curve: tap wrist ~700 px/s -> full slap ~990 px/s
+    const baseSpd = (615 + charge * 255) * PUCK_SPEED_SCALE;
     // One-timers ~3.45x (full charge ~3.55x); goalies instead get reduced reach vs one-timers
-    const speed = baseSpd * (shooter.traits.shotPower || 1.0) * (isOneTimer ? 1.04 : 1.0) * (isHadouken ? 1.28 : 1.0);
+    const houseSoft = (!isHogs && this.diff.id === "House") ? 0.72 : 1.0;
+    const speed = baseSpd * (shooter.traits.shotPower || 1.0) * (isOneTimer ? 1.04 : 1.0) * (isHadouken ? 1.28 : 1.0) * houseSoft;
 
     this.puck.ownerId = null;
     this.puck.pickupLock = 0.16;
@@ -1458,8 +1734,10 @@ export class HogsSim {
     const owner = this.getPuckOwner();
     if (owner) {
       const stickDist = owner.radius + 7;
-      p.x = owner.x + owner.dirX * stickDist;
-      p.y = owner.y + owner.dirY * stickDist;
+      const latX = owner.dekeTimer > 0 ? owner.dekePerpX * owner.dekeOffset : 0;
+      const latY = owner.dekeTimer > 0 ? owner.dekePerpY * owner.dekeOffset : 0;
+      p.x = owner.x + owner.dirX * stickDist + latX;
+      p.y = owner.y + owner.dirY * stickDist + latY;
       p.vx = owner.vx;
       p.vy = owner.vy;
       p.hadouken = false;
@@ -1467,16 +1745,17 @@ export class HogsSim {
       return;
     }
 
-    // Free puck movement (substepped at high speeds so fast shots never tunnel past netDepth or clip posts)
-    // NHL 2002 GBA / NHL '94 ice glide: puck keeps ~87% of its speed per second (was 42%)
-    const friction = Math.pow(p.hadouken ? 0.93 : 0.87, dt);
+    // HD-23 fresh-ice glide: puck keeps 90% of its speed per second (hadouken 94%), settles below 12 px/s
+    const friction = Math.pow(p.hadouken ? 0.94 : 0.90, dt);
     p.vx *= friction;
     p.vy *= friction;
-    // Loose pucks settle cleanly instead of drifting forever
-    if (hypot(p.vx, p.vy) < 10) { p.vx = 0; p.vy = 0; }
+    if (hypot(p.vx, p.vy) < 12) { p.vx = 0; p.vy = 0; }
 
+    const frameStartX = p.x;
+    const frameStartY = p.y;
     const spd = hypot(p.vx, p.vy);
-    const steps = Math.min(4, Math.max(1, Math.ceil((spd * dt) / 10)));
+    // HD-23: remove 4-substep cap so 990-1466 px/s shots stay <= 8 px/substep and never skip posts or goalies
+    const steps = Math.min(24, Math.max(1, Math.ceil((spd * dt) / 8)));
     const subDt = dt / steps;
     let hitBoards = false;
 
@@ -1485,6 +1764,11 @@ export class HogsSim {
       p.prevY = p.y;
       p.x += p.vx * subDt;
       p.y += p.vy * subDt;
+
+      // 0. Swept goalie save check inside substep for fast shots so pucks can't tunnel past goalies into net
+      if (p.pickupLock <= 0 && spd > 900) {
+        if (this.checkGoalieSaves(spd, true)) return;
+      }
 
       // 1. Check FRONT-ONLY goals & net post/mesh bounces each substep!
       if (this.checkFrontGoalAndNetBounce()) return;
@@ -1511,82 +1795,14 @@ export class HogsSim {
 
     // 3. Goalie saves / catches & skater pickups / pass interceptions / shot blocks
     if (p.pickupLock <= 0) {
+      if (this.checkGoalieSaves(spd, false)) return;
       for (const s of this.skaters) {
         if (this.phase === "shootout" && !s.activeInShootout) continue;
-        if (s.stunTimer > 0) continue;
+        if (s.stunTimer > 0 || s.role === "goalie") continue;
 
-        const d = hypot(p.x - s.x, p.y - s.y);
-        if (s.role === "goalie") {
-          // One-timers beat goalies with reduced reach (NHL '94 lineage), not raw speed
-          // Unpadded skater in net (no goalie pads): almost no extra reach vs Logan's full pads.
-          const unpadded = s.team === "hogs" && !s.useGoalieSprite;
-          const goaliePad = unpadded ? (p.isOneTimer ? 0 : 1) : (p.isOneTimer ? 2 : 7);
-          if (d < s.radius + p.r + goaliePad) {
-            if (unpadded) {
-              // Puck got to the unpadded skater-goalie: they still whiff / deflect badly a lot.
-              const stopped = Math.random() < (p.isOneTimer ? 0.30 : 0.48);
-              const dxSave0 = p.x - s.x;
-              s.goalieAnim = dxSave0 < -10 ? "glove" : Math.abs(dxSave0) > 10 ? "padkick" : "butterfly";
-              s.goalieAnimTimer = 0.62;
-              if (!stopped) {
-                // Puck sneaks through / squirts past them toward the net. Nudge it
-                // past their body along its path so it doesn't re-collide next frame.
-                const pspd = hypot(p.vx, p.vy) || 1;
-                const clear = s.radius + p.r + 3;
-                p.x += (p.vx / pspd) * clear;
-                p.y += (p.vy / pspd) * clear;
-                p.vx *= 0.9;
-                p.vy *= 0.9;
-                p.pickupLock = 0.08;
-                continue;
-              }
-            }
-            // Goalie save / catch! Pick expressive cel-shaded save pose!
-            const dxSave = p.x - s.x;
-            s.goalieAnim = dxSave < -10 ? "glove" : Math.abs(dxSave) > 10 ? "padkick" : "butterfly";
-            s.goalieAnimTimer = 0.62;
-            if (s.team === "hogs" && Math.random() < 0.38) {
-              this.spawnCrowdBubble(getCrowdLineForPlayer(s, "goalieSave"), "left");
-            }
-            sound.save();
-            this.emitFx("save", { speed: Math.round(spd) });
-            p.hadouken = false;
-            p.isOneTimer = false;
-            if (this.phase === "shootout") {
-              p.vx = (Math.random() - 0.5) * 140;
-              p.vy = (s.team === "hogs" ? -1 : 1) * 160;
-              this.finishShootoutAttempt(false, "SAVE!");
-              return;
-            }
-            // ~40% of 5v5 saves kick out a pad rebound angled into the slot/corner.
-            // Unpadded skater-goalies have poor rebound control: loose pucks ~75% of the time.
-            if (Math.random() < (unpadded ? 0.75 : 0.40)) {
-              const side = dxSave === 0 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(dxSave);
-              const outSign = s.team === "hogs" ? -1 : 1; // away from the goalie's own net
-              const reb = clamp(Math.max(spd * 0.45, 240), 240, 480);
-              // widen the angle toward the corner when the save was made out on the pads
-              const wide = unpadded
-                ? 0.55 + Math.random() * 0.42 // wild, uncontrolled rebound
-                : Math.abs(dxSave) > 10 ? 0.86 : 0.66;
-              p.vx = side * reb * wide;
-              p.vy = outSign * reb * Math.sqrt(Math.max(0.05, 1 - wide * wide));
-              p.x = s.x + side * (s.radius + p.r + 3);
-              p.y = s.y + outSign * (s.radius + p.r + 3);
-              p.ownerId = null;
-              p.lastTeam = s.team;
-              p.pickupLock = 0.22;
-              p.trail = [];
-              this.spawnSparks(p.x, p.y, "#e2e8f0", 4);
-              return;
-            }
-            // Catch and pass out
-            p.ownerId = s.id;
-            s.catchTimer = 0.55;
-            p.vx = 0; p.vy = 0;
-            return;
-          }
-          continue;
-        }
+        const d = (!hitBoards && spd > 800)
+          ? pointToSegDist(s.x, s.y, frameStartX, frameStartY, p.x, p.y)
+          : hypot(p.x - s.x, p.y - s.y);
 
         // User teammates have 25% chance to block opponent shots!
         if (s.team === "hogs" && p.lastTeam === "opp" && spd > 360 && d < s.radius + p.r + 12) {
@@ -1618,6 +1834,79 @@ export class HogsSim {
         }
       }
     }
+  }
+
+  checkGoalieSaves(spd, useSegment = false) {
+    const p = this.puck;
+    for (const s of this.skaters) {
+      if (s.role !== "goalie") continue;
+      if (this.phase === "shootout" && !s.activeInShootout) continue;
+      if (s.stunTimer > 0) continue;
+
+      const d = useSegment
+        ? pointToSegDist(s.x, s.y, p.prevX, p.prevY, p.x, p.y)
+        : hypot(p.x - s.x, p.y - s.y);
+      const unpadded = s.team === "hogs" && !s.useGoalieSprite;
+      const goaliePad = unpadded ? (p.isOneTimer ? 0 : 1) : (p.isOneTimer ? 2 : 7);
+      if (d < s.radius + p.r + goaliePad) {
+        if (unpadded) {
+          const stopped = Math.random() < (p.isOneTimer ? 0.30 : 0.48);
+          const dxSave0 = p.x - s.x;
+          s.goalieAnim = dxSave0 < -10 ? "glove" : Math.abs(dxSave0) > 10 ? "padkick" : "butterfly";
+          s.goalieAnimTimer = 0.62;
+          if (!stopped) {
+            const pspd = hypot(p.vx, p.vy) || 1;
+            const clear = s.radius + p.r + 3;
+            p.x += (p.vx / pspd) * clear;
+            p.y += (p.vy / pspd) * clear;
+            p.vx *= 0.9;
+            p.vy *= 0.9;
+            p.pickupLock = 0.08;
+            continue;
+          }
+        }
+        const dxSave = p.x - s.x;
+        s.goalieAnim = dxSave < -10 ? "glove" : Math.abs(dxSave) > 10 ? "padkick" : "butterfly";
+        s.goalieAnimTimer = 0.62;
+        if (s.team === "hogs" && Math.random() < 0.38) {
+          this.spawnCrowdBubble(getCrowdLineForPlayer(s, "goalieSave"), "left");
+        }
+        sound.save();
+        this.emitFx("save", { speed: Math.round(spd) });
+        p.hadouken = false;
+        p.isOneTimer = false;
+        if (this.phase === "shootout") {
+          p.vx = (Math.random() - 0.5) * 140;
+          p.vy = (s.team === "hogs" ? -1 : 1) * 160;
+          this.finishShootoutAttempt(false, "SAVE!");
+          return true;
+        }
+        // ~40% of 5v5 saves kick out a crisp pad rebound (300-520 px/s fresh-ice speed)
+        if (Math.random() < (unpadded ? 0.75 : 0.40)) {
+          const side = dxSave === 0 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(dxSave);
+          const outSign = s.team === "hogs" ? -1 : 1;
+          const reb = clamp(Math.max(spd * 0.50, 300), 300, 520);
+          const wide = unpadded
+            ? 0.55 + Math.random() * 0.42
+            : Math.abs(dxSave) > 10 ? 0.86 : 0.66;
+          p.vx = side * reb * wide;
+          p.vy = outSign * reb * Math.sqrt(Math.max(0.05, 1 - wide * wide));
+          p.x = s.x + side * (s.radius + p.r + 3);
+          p.y = s.y + outSign * (s.radius + p.r + 3);
+          p.ownerId = null;
+          p.lastTeam = s.team;
+          p.pickupLock = 0.22;
+          p.trail = [];
+          this.spawnSparks(p.x, p.y, "#e2e8f0", 4);
+          return true;
+        }
+        p.ownerId = s.id;
+        s.catchTimer = 0.55;
+        p.vx = 0; p.vy = 0;
+        return true;
+      }
+    }
+    return false;
   }
 
   checkFrontGoalAndNetBounce() {
@@ -1804,6 +2093,7 @@ export class HogsSim {
 
     for (const s of this.skaters) {
       if (!s.activeInShootout) continue;
+      this.stepDekeAndPokeTimers(s, dt);
       s.blueSparkActive = !!(s.traits.blueLineHadouken && this.isOnBlueLine(s));
 
       if (s.role === "goalie") {
@@ -1828,6 +2118,9 @@ export class HogsSim {
       }
       this.integrateSkater(s, dt);
     }
+    this.input.dekePressed = false;
+    this.input.pokePressed = false;
+    this.input.hitPressed = false;
 
     this.updatePuck(dt);
 
@@ -2136,7 +2429,8 @@ export class HogsSim {
       this.phaseTimer = 0;
     } else {
       this.phase = "faceoff";
-      this.phaseTimer = 0.7;
+      this.faceoffDuration = FACEOFF_DURATION;
+      this.phaseTimer = FACEOFF_DURATION;
     }
 
     if (Array.isArray(snap.skaters)) {

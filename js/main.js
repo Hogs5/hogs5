@@ -43,6 +43,8 @@ const state = {
   selectedSkillsSkaterId: "benjamin47",
   selectedConesCourse: 1,
   swapPick: null, // for tap-to-swap in Lineup
+  pendingLaunch: null, // HD-23: pre-game Lineup context ({ mode, rinkId, seasonGameIndex, label, backScreen })
+  poppedIds: new Set(),
   activeSeasonGameIndex: null,
   activeSlotId: getActiveSlotId(),
   confirmResetSlot: false,
@@ -346,8 +348,15 @@ function renderSeason() {
       const btn = $("btn-play-season-next");
       if (btn && nextGame) {
         btn.onclick = () => {
-          state.activeSeasonGameIndex = nextGame.gameIndex;
-          launchGame({ mode: "season", rinkId: nextGame.rinkId });
+          openPregameLineup({
+            mode: "season",
+            rinkId: nextGame.rinkId,
+            seasonGameIndex: nextGame.gameIndex,
+            kicker: `NCHL SEASON ${s.seasonNumber} · GAME ${nextGame.gameIndex + 1}/${totalGames}`,
+            sub: `${rink.name} vs ${rink.opponent.name}`,
+            btnLabel: "Drop Puck →",
+            backScreen: "season",
+          });
         };
       }
     } else if (s.phase === "playoffs" && s.playoffs) {
@@ -362,8 +371,15 @@ function renderSeason() {
       const btn = $("btn-play-season-next");
       if (btn && nextPo) {
         btn.onclick = () => {
-          state.activeSeasonGameIndex = nextPo.id;
-          launchGame({ mode: "season", rinkId: nextPo.rinkId });
+          openPregameLineup({
+            mode: "season",
+            rinkId: nextPo.rinkId,
+            seasonGameIndex: nextPo.id,
+            kicker: `NCHL PLAYOFFS · ${roundLabel.toUpperCase()}`,
+            sub: `${rink.name} vs ${rink.opponent.name}`,
+            btnLabel: "Drop Puck →",
+            backScreen: "season",
+          });
         };
       }
     }
@@ -443,8 +459,38 @@ function compareByLastName(a, b) {
   return (a.number || 0) - (b.number || 0);
 }
 
+function openPregameLineup(opts) {
+  state.pendingLaunch = opts || null;
+  state.swapPick = null;
+  state.poppedIds.clear();
+  showScreen("lineup");
+}
+
 function renderLineup() {
   renderDifficultyPills("lineup-diff-row");
+  const pl = state.pendingLaunch;
+  const backBtn = $("btn-lineup-back");
+  if (backBtn) {
+    if (pl?.backScreen === "quick") { backBtn.textContent = "← Rinks"; backBtn.setAttribute("data-back", "quick"); }
+    else if (pl?.backScreen === "season") { backBtn.textContent = "← Season"; backBtn.setAttribute("data-back", "season"); }
+    else { backBtn.textContent = "← Menu"; backBtn.setAttribute("data-back", "menu"); }
+  }
+  const titleEl = $("lineup-title");
+  if (titleEl) titleEl.textContent = pl ? "Lineup" : "Lineup / Locker";
+  const kickerEl = $("lineup-matchup-kicker");
+  const subEl = $("lineup-matchup-sub");
+  const dropBtn = $("btn-lineup-drop-puck");
+  if (pl) {
+    const rink = RINK_BY_ID[pl.rinkId] || RINKS[0];
+    if (kickerEl) kickerEl.textContent = pl.kicker || "QUICK GAME · PRE-GAME LINEUP";
+    if (subEl) subEl.textContent = pl.sub || `${rink.name} vs ${rink.opponent.name}`;
+    if (dropBtn) dropBtn.textContent = pl.btnLabel || `Drop Puck · ${rink.name} →`;
+  } else {
+    const rink = RINK_BY_ID[state.prefs.rinkId] || RINKS[0];
+    if (kickerEl) kickerEl.textContent = "HOGS LOCKER ROOM";
+    if (subEl) subEl.textContent = `Saved starters ready · Next Quick Game: ${rink.name}`;
+    if (dropBtn) dropBtn.textContent = "Drop Puck →";
+  }
   const activeIds = new Set([...state.lineup.offense, ...state.lineup.defense, state.lineup.goalie]);
   // Anyone not starting (offense / defense / goalie) is on the bench — including #75 Logan if benched.
   // HD-20: bench is sorted strictly alphabetically by LAST name (then first name, then number) —
@@ -457,6 +503,7 @@ function renderLineup() {
     div.className = "player-card";
     div.draggable = true; // any Hogs player (incl. #75 Logan) can move to any slot, Goalie included
     if (state.swapPick && state.swapPick.playerId === playerId) div.classList.add("selected-swap");
+    if (state.poppedIds.has(playerId)) div.classList.add("card-pop");
 
     // Roster cards stay clean: number + name only (no helmet/pants color swatches or gear labels).
     div.innerHTML = `
@@ -464,17 +511,28 @@ function renderLineup() {
       <div class="player-name">${p.name}</div>
     `;
 
-    // Tap-to-swap (mobile friendly)
+    // Tap-to-swap (mobile friendly) with HD-23 roster selection haptics (10ms select, 18ms swap) + click SFX
       div.onclick = () => {
+        sound.unlock();
         if (!state.swapPick) {
           state.swapPick = { playerId, loc };
+          state.poppedIds = new Set([playerId]);
+          sound.uiClick(false);
+          haptic("select");
           renderLineup();
         } else if (state.swapPick.playerId === playerId) {
           state.swapPick = null;
+          state.poppedIds.clear();
+          sound.uiClick(false);
+          haptic("select");
           renderLineup();
         } else {
+          const prevId = state.swapPick.playerId;
           swapLineupPlayers(state.swapPick, { playerId, loc });
           state.swapPick = null;
+          state.poppedIds = new Set([prevId, playerId]);
+          sound.uiClick(true);
+          haptic("swap");
           renderLineup();
         }
       };
@@ -491,8 +549,12 @@ function renderLineup() {
         try {
           const src = JSON.parse(e.dataTransfer.getData("text/plain"));
           if (src.playerId !== playerId) {
+            sound.unlock();
             swapLineupPlayers(src, { playerId, loc });
             state.swapPick = null;
+            state.poppedIds = new Set([src.playerId, playerId]);
+            sound.uiClick(true);
+            haptic("swap");
             renderLineup();
           }
         } catch {}
@@ -807,7 +869,7 @@ const WHEEL_FULL_LOCK_RAD = 1.25;
 // ---- HD-22 control preferences (persisted in localStorage through prefs) ----
 const HAPTICS_SUPPORTED = typeof navigator !== "undefined" && typeof navigator.vibrate === "function";
 const ctl = {
-  layout: state.prefs.controlsLayout === "classic" ? "classic" : "arc",
+  layout: state.prefs.controlsLayout === "classic" ? "classic" : state.prefs.controlsLayout === "arc" ? "arc" : "arc3",
   lefty: !!state.prefs.leftHanded,
   offSwitch: !!state.prefs.offenseSwitch,
   haptics: state.prefs.haptics !== false, // Hybrid ON by default (Android)
@@ -816,6 +878,7 @@ const ctl = {
 
 function applyControlPrefs() {
   const layer = $("controls-hockey");
+  layer.classList.toggle("layout-arc3", ctl.layout === "arc3");
   layer.classList.toggle("layout-arc", ctl.layout === "arc");
   layer.classList.toggle("layout-classic", ctl.layout === "classic");
   layer.classList.toggle("left-handed", ctl.lefty);
@@ -843,9 +906,10 @@ function haptic(kind) {
   if (!HAPTICS_SUPPORTED || !ctl.haptics) return;
   if (kind === "edge" && !ctl.edge) return;
   const now = performance.now();
-  if (now - lastHapticAt < 90) return;
+  const minGap = (kind === "select" || kind === "swap") ? 20 : 90;
+  if (now - lastHapticAt < minGap) return;
   lastHapticAt = now;
-  const pattern = kind === "press" ? 10 : kind === "impact" ? 30 : kind === "goal" ? [40, 50, 60] : kind === "goalAgainst" ? [25, 40, 25] : kind === "edge" ? 8 : 10;
+  const pattern = kind === "select" ? 10 : kind === "swap" ? 18 : kind === "pokeHit" ? 18 : kind === "press" ? 10 : kind === "impact" ? 30 : kind === "goal" ? [40, 50, 60] : kind === "goalAgainst" ? [25, 40, 25] : kind === "edge" ? 8 : 10;
   try { navigator.vibrate(pattern); hapticLog.push({ kind, pattern, t: Math.round(now) }); } catch {}
   if (hapticLog.length > 50) hapticLog.shift();
 }
@@ -903,7 +967,11 @@ window.addEventListener("keydown", (e) => {
 
   if (e.code === "Space" || e.code === "KeyJ") state.sim.input.shootHeld = true;
   if (e.code === "KeyK" || e.code === "ShiftLeft" || e.code === "ShiftRight") state.sim.input.passHeld = true;
-  if (e.code === "KeyL" || e.code === "KeyE") state.sim.input.hitPressed = true;
+  if (e.code === "KeyL") state.sim.input.hitPressed = true;
+  if (e.code === "KeyE" || e.code === "KeyV") {
+    if (currentArcContext() === "offense") state.sim.input.dekePressed = true;
+    else state.sim.input.pokePressed = true;
+  }
   if (e.code === "KeyQ" || e.code === "Tab") state.sim.input.switchPressed = true;
   if (e.code === "KeyM") toggleMute();
   if (e.code === "Escape" || e.code === "KeyP") togglePause();
@@ -1091,8 +1159,9 @@ function bindTap(el, field) {
 // ---- 2-button context arc ----
 // Each arc button locks its role at pointerdown. If possession flips mid-hold the held action keeps
 // its original role until release, so a held SHOOT is never reinterpreted as CHECK.
-const arcLocks = { primary: null, secondary: null };
+const arcLocks = { primary: null, secondary: null, extra: null };
 let arcShownCtx = "offense";
+let prevTertiaryCooldown = 0;
 
 function currentArcContext() {
   const sim = state.sim;
@@ -1102,6 +1171,10 @@ function currentArcContext() {
 }
 
 function roleFor(which, ctx) {
+  if (which === "extra") {
+    if (ctl.layout === "arc3") return ctx === "offense" ? "deke" : "poke";
+    return "switch";
+  }
   if (ctx === "offense") return which === "primary" ? "shoot" : "pass";
   return which === "primary" ? "check" : "switch";
 }
@@ -1110,6 +1183,11 @@ function refreshArcExtra() {
   const extra = $("arc-extra");
   const zone = $("arc-zone");
   if (!extra || !zone) return;
+  if (ctl.layout === "arc3") {
+    const show = !zone.classList.contains("no-actions");
+    extra.classList.toggle("hidden", !show);
+    return;
+  }
   const show = ctl.layout === "arc" && ctl.offSwitch && arcShownCtx === "offense" && !zone.classList.contains("only-shoot") && !zone.classList.contains("no-actions");
   extra.classList.toggle("hidden", !show);
 }
@@ -1136,8 +1214,8 @@ function bindArcButton(id, which) {
     if (pid !== null) return;
     pid = e.pointerId;
     try { el.setPointerCapture(e.pointerId); } catch {}
-    role = which === "extra" ? "switch" : roleFor(which, currentArcContext());
-    if (which !== "extra") arcLocks[which] = role;
+    role = roleFor(which, currentArcContext());
+    arcLocks[which] = role;
     pressFeedback(el);
     markManualInput();
     if (!state.sim) return;
@@ -1145,6 +1223,8 @@ function bindArcButton(id, which) {
     else if (role === "pass") state.sim.input.passHeld = true;
     else if (role === "check") state.sim.input.hitPressed = true;
     else if (role === "switch") state.sim.input.switchPressed = true;
+    else if (role === "deke") state.sim.input.dekePressed = true;
+    else if (role === "poke") state.sim.input.pokePressed = true;
   });
   const finish = (e, cancelled) => {
     if (pid === null) return;
@@ -1155,7 +1235,7 @@ function bindArcButton(id, which) {
       if (role === "shoot") { if (cancelled) state.sim.input.shootCancel = true; state.sim.input.shootHeld = false; }
       else if (role === "pass") { if (cancelled) state.sim.input.passCancel = true; state.sim.input.passHeld = false; }
     }
-    if (which !== "extra") arcLocks[which] = null;
+    arcLocks[which] = null;
     role = null;
   };
   el.addEventListener("pointerup", (e) => finish(e, false));
@@ -1198,6 +1278,26 @@ function setupActionButtons() {
     fg.style.strokeDasharray = String(circ);
     fg.style.strokeDashoffset = String(circ);
   });
+  // HD-23: Build 8 radial violet DEKE burst ticks & cooldown sweep circle on tertiary button
+  const cdSvg = document.querySelector("#arc-extra .arc-cooldown");
+  if (cdSvg) {
+    const tg = cdSvg.querySelector(".arc-deke-ticks");
+    const c = 44;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const ln = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      ln.setAttribute("x1", (c + Math.cos(a) * 36).toFixed(1));
+      ln.setAttribute("y1", (c + Math.sin(a) * 36).toFixed(1));
+      ln.setAttribute("x2", (c + Math.cos(a) * 44).toFixed(1));
+      ln.setAttribute("y2", (c + Math.sin(a) * 44).toFixed(1));
+      tg.appendChild(ln);
+    }
+    const cdFg = cdSvg.querySelector(".arc-cd-fg");
+    const rr = Number(cdFg.getAttribute("r"));
+    const circ = 2 * Math.PI * rr;
+    cdFg.style.strokeDasharray = String(circ);
+    cdFg.style.strokeDashoffset = String(circ);
+  }
 }
 
 // Charge rings: SHOOT uses shot charge, PASS uses pass charge.
@@ -1230,9 +1330,46 @@ function updateChargeRings(sim) {
   };
   setArc("arc-primary", arcLocks.primary, roleFor("primary", arcShownCtx));
   setArc("arc-secondary", arcLocks.secondary, roleFor("secondary", arcShownCtx));
+
+  // HD-23: Tertiary DEKE (0.55s) / POKE (0.40s) clockwise draining cooldown ring
+  const extra = $("arc-extra");
+  if (extra && ctl.layout === "arc3") {
+    const isOff = arcShownCtx === "offense";
+    const cdLeft = ctrl ? (isOff ? (ctrl.dekeCooldown || 0) : (ctrl.pokeCooldown || 0)) : 0;
+    const cdMax = isOff ? 0.55 : 0.40;
+    const frac = Math.max(0, Math.min(1, cdLeft / cdMax));
+    const onCd = frac > 0.01;
+    extra.classList.toggle("on-cooldown", onCd);
+    extra.classList.toggle("cd-poke", !isOff);
+    const cdFg = extra.querySelector(".arc-cd-fg");
+    if (cdFg) {
+      const rr = Number(cdFg.getAttribute("r"));
+      const circ = 2 * Math.PI * rr;
+      cdFg.style.strokeDashoffset = String(circ * (1 - frac));
+    }
+    if (prevTertiaryCooldown > 0.01 && !onCd) {
+      extra.classList.remove("cd-ready");
+      void extra.offsetWidth;
+      extra.classList.add("cd-ready");
+      setTimeout(() => extra.classList.remove("cd-ready"), 105);
+    }
+    prevTertiaryCooldown = frac;
+  } else if (extra) {
+    extra.classList.remove("on-cooldown", "cd-poke", "cd-ready");
+    prevTertiaryCooldown = 0;
+  }
 }
 
-// Drain sim feedback events -> Android haptics (visuals are drawn by draw.js regardless)
+function triggerTertiaryAnim(cls, ms) {
+  const extra = $("arc-extra");
+  if (!extra) return;
+  extra.classList.remove(cls);
+  void extra.offsetWidth;
+  extra.classList.add(cls);
+  setTimeout(() => extra.classList.remove(cls), ms);
+}
+
+// Drain sim feedback events -> Android haptics & button micro-animations
 function drainFxEvents(sim) {
   if (!sim.fxEvents || sim.fxEvents.length === 0) return;
   const evs = sim.fxEvents.splice(0, sim.fxEvents.length);
@@ -1240,6 +1377,10 @@ function drainFxEvents(sim) {
     if (ev.type === "check" || ev.type === "post") haptic("impact");
     else if (ev.type === "save" && ev.speed >= 380) haptic("impact");
     else if (ev.type === "goal") haptic(ev.team === "hogs" ? "goal" : "goalAgainst");
+    else if (ev.type === "deke") { haptic("press"); triggerTertiaryAnim("deke-burst", 125); }
+    else if (ev.type === "poke") { triggerTertiaryAnim("poke-pulse", 255); }
+    else if (ev.type === "pokeHit") { haptic("pokeHit"); triggerTertiaryAnim("poke-pulse", 255); }
+    else if (ev.type === "dekeCooldown" || ev.type === "pokeCooldown") { triggerTertiaryAnim("cd-shake", 90); }
   }
 }
 
@@ -1251,6 +1392,8 @@ function syncControlsSettingsUi() {
   setT("opt-offswitch", ctl.offSwitch);
   setT("opt-haptics", ctl.haptics);
   setT("opt-edge", ctl.edge);
+  const offRow = $("opt-offswitch-row");
+  if (offRow) offRow.classList.toggle("hidden", ctl.layout !== "arc");
   $("opt-haptics-row").classList.toggle("hidden", !HAPTICS_SUPPORTED);
   $("opt-edge-row").classList.toggle("hidden", !HAPTICS_SUPPORTED);
 }
@@ -1268,7 +1411,12 @@ function setupControlsSettings() {
   $("btn-controls-close").onclick = closeControlsSettings;
   $("overlay-controls").addEventListener("pointerdown", (e) => { if (e.target === $("overlay-controls")) closeControlsSettings(); });
   document.querySelectorAll("#opt-layout .opt-btn").forEach((b) => {
-    b.onclick = () => { ctl.layout = b.dataset.layout === "classic" ? "classic" : "arc"; persistControlPrefs(); applyControlPrefs(); };
+    b.onclick = () => {
+      const val = b.dataset.layout;
+      ctl.layout = val === "classic" ? "classic" : val === "arc" ? "arc" : "arc3";
+      persistControlPrefs();
+      applyControlPrefs();
+    };
   });
   $("opt-lefty").onclick = () => { ctl.lefty = !ctl.lefty; persistControlPrefs(); applyControlPrefs(); };
   $("opt-offswitch").onclick = () => { ctl.offSwitch = !ctl.offSwitch; persistControlPrefs(); applyControlPrefs(); };
@@ -1366,14 +1514,40 @@ $("btn-start-game").onclick = () => { sound.unlock(); showScreen("menu"); };
 $("btn-menu-mute").onclick = toggleMute;
 $("nav-quick").onclick = () => showScreen("quick");
 $("nav-season").onclick = () => showScreen("season");
-$("nav-lineup").onclick = () => { state.swapPick = null; showScreen("lineup"); };
+$("nav-lineup").onclick = () => { state.pendingLaunch = null; state.swapPick = null; state.poppedIds.clear(); showScreen("lineup"); };
 $("nav-skills").onclick = () => showScreen("skills");
 
 document.querySelectorAll("[data-back]").forEach((btn) => {
-  btn.onclick = () => showScreen(btn.getAttribute("data-back"));
+  btn.onclick = () => {
+    const dest = btn.getAttribute("data-back");
+    if (btn.id === "btn-lineup-back") state.pendingLaunch = null;
+    showScreen(dest);
+  };
 });
 
-$("btn-play-quick").onclick = () => launchGame({ mode: "quick", rinkId: state.prefs.rinkId });
+$("btn-play-quick").onclick = () => {
+  const rink = RINK_BY_ID[state.prefs.rinkId] || RINKS[0];
+  openPregameLineup({
+    mode: "quick",
+    rinkId: rink.id,
+    kicker: "QUICK GAME · PRE-GAME LINEUP",
+    sub: `${rink.name} vs ${rink.opponent.name}`,
+    btnLabel: "Drop Puck →",
+    backScreen: "quick",
+  });
+};
+
+$("btn-lineup-drop-puck").onclick = () => {
+  sound.unlock();
+  const pl = state.pendingLaunch;
+  state.pendingLaunch = null;
+  if (pl && pl.mode === "season") {
+    state.activeSeasonGameIndex = pl.seasonGameIndex;
+    launchGame({ mode: "season", rinkId: pl.rinkId });
+  } else {
+    launchGame({ mode: "quick", rinkId: pl?.rinkId || state.prefs.rinkId });
+  }
+};
 $("btn-reset-slot").onclick = () => {
   if (!state.confirmResetSlot) {
     state.confirmResetSlot = true;

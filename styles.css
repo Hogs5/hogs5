@@ -1143,6 +1143,8 @@ html, body, #app {
   --pass-green: #16A34A; --pass-green-hi: #4ADE80; --pass-green-dk: #0E5C2C;
   --check-orange: #EA7808; --check-orange-hi: #FBB03B; --check-orange-dk: #8C4204;
   --switch-blue: #2563EB; --switch-blue-hi: #60A5FA; --switch-blue-dk: #17378C;
+  --deke-violet: #7C3AED; --deke-violet-hi: #A78BFA; --deke-violet-dk: #4C1D95;
+  --poke-teal: #0D9488; --poke-teal-hi: #2DD4BF; --poke-teal-dk: #115E59;
   --ctl-ink: #070A12; --ctl-cream: #F7EFDC; --ctl-gold: #FACC15;
 }
 .top-bar-actions { display: flex; gap: 6px; align-items: center; }
@@ -1377,3 +1379,156 @@ html, body, #app {
 @property --face-a { syntax: "<number>"; inherits: false; initial-value: 0.4; }
 .arc-face { transition: --face-a 110ms ease-out, transform 80ms steps(2, end), visibility 0s linear 0s; }
 .arc-extra .arc-face.face-def { visibility: visible; --face-a: 0.4; }
+
+/* =========================================================================
+   HD-23 — 3-Button Context Arc (DEKE <-> POKE), relocated OFF/DEF pip,
+   cooldown sweep rings, burst/pulse cues, pre-game Lineup bar & card pop.
+   ========================================================================= */
+.layout-arc3 .buttons-zone { display: none; }
+
+/* 3-Button Arc tertiary button: solid DEKE (violet) <-> POKE (teal) */
+.layout-arc3 .arc-extra .arc-face.face-off-switch { display: none; }
+.layout-arc .arc-extra .arc-face.face-deke,
+.layout-arc .arc-extra .arc-face.face-poke { display: none; }
+.layout-arc .arc-extra .arc-face.face-off-switch {
+  visibility: visible; --face-a: 0.4;
+  background: rgba(37, 99, 235, 0.28); box-shadow: none;
+  border: 2.5px dashed rgba(247, 239, 220, 0.75);
+  outline: 2px dashed rgba(37, 99, 235, 0.9); outline-offset: 1px;
+}
+
+.layout-arc3 .arc-extra .arc-face {
+  background: color-mix(in srgb, var(--role) calc(var(--face-a, 0.4) * 100%), transparent);
+  border: 0; outline: 0;
+  box-shadow:
+    2.5px 2.5px 0 rgba(5, 8, 16, 0.45),
+    inset 0 0 0 3px color-mix(in srgb, var(--ctl-ink) 87%, transparent),
+    inset 0 0 0 4.5px color-mix(in srgb, var(--role-hi) 62%, transparent),
+    inset 3px 3px 0 var(--role-hi),
+    inset -3px -3px 0 var(--role-dk);
+}
+.layout-arc3 .arc-extra .face-deke { --role: var(--deke-violet); --role-hi: var(--deke-violet-hi); --role-dk: var(--deke-violet-dk); }
+.layout-arc3 .arc-extra .face-poke { --role: var(--poke-teal); --role-hi: var(--poke-teal-hi); --role-dk: var(--poke-teal-dk); }
+
+/* 110ms cross-fade for tertiary in 3-button arc */
+.layout-arc3 .arc-zone[data-ctx="offense"] .arc-extra .face-deke { --face-a: 0.4; visibility: visible; transition-delay: 0s; }
+.layout-arc3 .arc-zone[data-ctx="offense"] .arc-extra .face-poke { --face-a: 0; visibility: hidden; transition: opacity 110ms ease-out, transform 80ms steps(2, end), visibility 0s linear 110ms; }
+.layout-arc3 .arc-zone[data-ctx="defense"] .arc-extra .face-deke { --face-a: 0; visibility: hidden; transition: opacity 110ms ease-out, transform 80ms steps(2, end), visibility 0s linear 110ms; }
+.layout-arc3 .arc-zone[data-ctx="defense"] .arc-extra .face-poke { --face-a: 0.4; visibility: visible; transition-delay: 0s; }
+
+/* Pressed 80% fill + glow colors for DEKE & POKE */
+.layout-arc3 .arc-zone[data-ctx="offense"] .arc-extra.pressed .face-deke,
+.layout-arc3 .arc-zone[data-ctx="defense"] .arc-extra.pressed .face-poke { --face-a: 0.8; }
+.layout-arc3 .arc-zone[data-ctx="offense"] .arc-extra .arc-glow { --glow: var(--deke-violet-hi); }
+.layout-arc3 .arc-zone[data-ctx="defense"] .arc-extra .arc-glow { --glow: var(--poke-teal-hi); }
+
+/* Pixel icons for DEKE (zigzag chevrons) & POKE (stick blade jab) */
+.arc-extra .arc-icon { width: 15px; height: 9px; }
+.icon-deke {
+  background:
+    linear-gradient(135deg, transparent 35%, #fff 35% 58%, transparent 58%) left 0 top 0/9px 9px no-repeat,
+    linear-gradient(135deg, transparent 35%, #fff 35% 58%, transparent 58%) right 0 top 0/9px 9px no-repeat;
+  filter: drop-shadow(1px 1px 0 var(--ctl-ink));
+}
+.icon-poke {
+  background:
+    linear-gradient(-35deg, transparent 40%, #fff 40% 62%, transparent 62%) left 0 top 0/13px 9px no-repeat,
+    linear-gradient(#fff, #fff) right 0 bottom 0/6px 2.5px no-repeat;
+  filter: drop-shadow(1px 1px 0 var(--ctl-ink));
+}
+
+/* Cooldown dim overlay + 5px clockwise draining sweep ring + DEKE ticks + POKE pulse */
+.arc-cd-dim {
+  position: absolute; inset: 0; border-radius: 50%; pointer-events: none; z-index: 3;
+  background: rgba(7, 10, 18, 0.43); opacity: 0; transition: opacity 80ms linear;
+}
+.arc-extra.on-cooldown .arc-cd-dim { opacity: 1; }
+.arc-extra.on-cooldown .arc-label { z-index: 4; }
+
+.arc-cooldown {
+  position: absolute; left: 50%; top: 50%; width: 88px; height: 88px;
+  transform: translate(-50%, -50%) rotate(-90deg);
+  pointer-events: none; overflow: visible; z-index: 5;
+}
+.arc-cd-track { fill: none; stroke: rgba(7, 10, 18, 0.75); stroke-width: 7.5; opacity: 0; }
+.arc-cd-fg { fill: none; stroke: var(--deke-violet-hi); stroke-width: 5; stroke-linecap: butt; opacity: 0; }
+.arc-extra.on-cooldown .arc-cd-track,
+.arc-extra.on-cooldown .arc-cd-fg { opacity: 1; }
+.arc-extra.cd-poke .arc-cd-fg { stroke: var(--poke-teal-hi); }
+
+/* 8 radial DEKE burst ticks (120 ms) */
+.arc-deke-ticks line { stroke: var(--deke-violet-hi); stroke-width: 3; opacity: 0; }
+.arc-extra.deke-burst .arc-deke-ticks line { opacity: 1; animation: hd23-deke-burst 120ms steps(3, end) forwards; }
+@keyframes hd23-deke-burst { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+/* POKE dashed pulse ring expanding rim+4 -> rim+12 over 250 ms */
+.arc-poke-pulse {
+  fill: none; stroke: var(--poke-teal-hi); stroke-width: 2.5;
+  stroke-dasharray: 8 4.5; opacity: 0; transform-origin: 44px 44px;
+}
+.arc-extra.poke-pulse .arc-poke-pulse { animation: hd23-poke-pulse 250ms ease-out forwards; }
+@keyframes hd23-poke-pulse {
+  0% { opacity: 0.95; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.25); }
+}
+
+/* 100 ms ready rim flash when cooldown finishes */
+.arc-extra.cd-ready .arc-face {
+  box-shadow:
+    0 0 0 3px var(--ready-hi, #A78BFA),
+    inset 0 0 0 3px var(--ready-hi, #A78BFA);
+}
+.arc-zone[data-ctx="defense"] .arc-extra.cd-ready { --ready-hi: #2DD4BF; }
+
+/* 2 px horizontal shake for 80 ms if tapped during cooldown */
+.arc-extra.cd-shake { animation: hd23-cd-shake 80ms steps(2, end); }
+@keyframes hd23-cd-shake {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-2px); }
+  75% { transform: translateX(2px); }
+  100% { transform: translateX(0); }
+}
+
+/* Relocated OFF / DEF pip: center (348, 655) RH / (42, 655) LH on 390x844 (34px safe bottom) */
+.arc-pip {
+  right: calc(env(safe-area-inset-right, 0px) + 26px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 147px);
+  padding: 4px 5px;
+  background: rgba(14, 92, 44, 0.94);
+  border: 1.5px solid var(--ctl-ink);
+}
+.arc-zone[data-ctx="defense"] .arc-pip { background: rgba(23, 55, 140, 0.94); }
+.left-handed .arc-pip { right: auto; left: calc(env(safe-area-inset-left, 0px) + 26px); }
+
+/* In Shootout, allow DEKE alongside SHOOT when in 3-button arc */
+.layout-arc3 .arc-zone.only-shoot .arc-extra { display: block !important; }
+
+/* Pre-game Lineup bar */
+.pregame-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  border-color: var(--hogs-red-top);
+  background: linear-gradient(180deg, #32161c 0%, #201016 55%, #160b10 100%);
+}
+.pregame-meta { min-width: 0; }
+.pregame-kicker {
+  font-family: var(--font-pixel); font-size: 8px; letter-spacing: 0.6px; color: var(--gold);
+  margin-bottom: 4px;
+}
+.pregame-sub { font-size: 13px; color: #f8fafc; font-weight: 700; }
+.pregame-drop-btn { flex-shrink: 0; white-space: normal; text-align: center; }
+@media (max-width: 520px) {
+  .pregame-bar { flex-direction: column; align-items: stretch; text-align: center; gap: 8px; }
+  .pregame-drop-btn { width: 100%; }
+}
+
+/* Roster card tactile pop on select / swap */
+.player-card.card-pop { animation: hd23-card-pop 180ms steps(3, end); }
+@keyframes hd23-card-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arc-extra.cd-shake, .arc-extra.poke-pulse .arc-poke-pulse, .player-card.card-pop { animation: none !important; }
+}

@@ -103,9 +103,10 @@ function drawFaceoffSquare(ctx, bufW, bufH, sim) {
   ctx.fillStyle = "#d42027";
   ctx.fillRect(dotX - 3, dotY - 2, 6, 4);
 
-  // Progress of puck drop (0 = ref holding puck high, 1 = puck hits ice!)
-  const maxT = 1.15;
-  const prog = Math.max(0, Math.min(1, 1 - (sim.phaseTimer || 0) / maxT));
+  // HD-23: Longer ~1.9s faceoff beat (0..0.38 square-up, 0.38..0.64 ref wind-up, 0.64..0.94 puck drop, 0.94..1.00 drop clash)
+  const maxT = sim.faceoffDuration || 1.9;
+  const rawProg = Math.max(0, Math.min(1, 1 - (sim.phaseTimer || 0) / maxT));
+  const dropProg = rawProg < 0.62 ? 0 : Math.min(1, (rawProg - 0.62) / 0.32);
 
   // Zoomed-in 16-bit Pixel Referee (top-center, black & white stripes!)
   const refX = dotX;
@@ -130,15 +131,24 @@ function drawFaceoffSquare(ctx, bufW, bufH, sim) {
   ctx.fillRect(refX - 3 * sc, refY - 8 * sc, 6 * sc, 3 * sc);
   ctx.fillStyle = "#0e1118";
   ctx.fillRect(refX - 3 * sc, refY - 10 * sc, 6 * sc, 3 * sc);
-  // Ref dropping arm + puck!
-  const puckDropY = Math.round(refY + (dotY - refY) * Math.pow(prog, 1.8));
+  // Ref wind-up & dropping arm + puck!
+  const windLift = rawProg < 0.38 ? 0 : rawProg < 0.62 ? -Math.round(Math.sin(((rawProg - 0.38) / 0.24) * Math.PI) * 3 * sc) : 0;
+  const puckDropY = Math.round(refY + windLift + (dotY - (refY + windLift)) * Math.pow(dropProg, 1.7));
   ctx.fillStyle = "#0e1118";
-  ctx.fillRect(refX - 1 * sc, refY - 1 * sc, 2 * sc, Math.max(2, Math.round((puckDropY - refY) * 0.45)));
+  ctx.fillRect(refX - 1 * sc, refY - 1 * sc + Math.min(0, windLift), 2 * sc, Math.max(2, Math.round((puckDropY - refY) * 0.45)));
   // Dropping black puck with crisp white glint
   ctx.fillStyle = "#090b10";
   ctx.fillRect(dotX - 3, puckDropY - 2, 6, 4);
   ctx.fillStyle = "#94a3b8";
   ctx.fillRect(dotX - 2, puckDropY - 2, 2, 1);
+  // Crisp impact ring right when puck hits the dot
+  if (rawProg >= 0.92) {
+    ctx.strokeStyle = "#facc15";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(dotX, dotY, 7 + (rawProg - 0.92) * 65, 3 + (rawProg - 0.92) * 28, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   // Draw the two actual opposing centers crouched left & right!
   const drawMiniCenter = (sk, kit, cx, flipRight) => {
@@ -164,8 +174,11 @@ function drawFaceoffSquare(ctx, bufW, bufH, sim) {
     ctx.restore();
   };
 
-  drawMiniCenter(hogsCenter, sim.hogsKit, Math.round(ix + iw * 0.27), true);
-  drawMiniCenter(oppCenter, sim.oppKit, Math.round(ix + iw * 0.73), false);
+  // Centers skate in subtly during the opening square-up beat
+  const approach = Math.min(1, rawProg / 0.36);
+  const slidePx = Math.round((1 - approach) * (isCompact ? 6 : 8));
+  drawMiniCenter(hogsCenter, sim.hogsKit, Math.round(ix + iw * 0.27) - slidePx, true);
+  drawMiniCenter(oppCenter, sim.oppKit, Math.round(ix + iw * 0.73) + slidePx, false);
 
   ctx.restore();
 }
@@ -380,7 +393,12 @@ export function drawGame(ctx, canvas, sim) {
     .filter((s) => !(sim.phase === "shootout" && !s.activeInShootout))
     .sort((a, b) => a.y - b.y);
   for (const s of visibleSkaters) {
+    drawDekeAfterimages(g, s);
     drawSkater(g, sim, s);
+    drawPokeReachAndSpark(g, s);
+  }
+  for (const s of visibleSkaters) {
+    drawDekeZigzagTrail(g, s);
   }
   if (sim.puck) {
     drawPuck(g, sim.puck);
@@ -458,6 +476,105 @@ function pixelRing(g, cx, cy, radius, px, color, alpha, count) {
     g.fillRect(x - px / 2, y - px / 2, px, px);
   }
   g.globalAlpha = 1;
+}
+
+// HD-23: DEKE 3 violet skater afterimages (30% / 45% / 62% alpha, fading over 220 ms)
+function drawDekeAfterimages(ctx, s) {
+  if (!s.dekeAfterimages || s.dekeAfterimages.length === 0) return;
+  const alphas = [0.30, 0.45, 0.62];
+  ctx.save();
+  for (let i = 0; i < s.dekeAfterimages.length; i++) {
+    const img = s.dekeAfterimages[i];
+    const baseA = alphas[Math.min(alphas.length - 1, i)];
+    const fade = Math.max(0, Math.min(1, img.ttl / (img.maxTtl || 0.22)));
+    const a = baseA * fade;
+    if (a <= 0.02) continue;
+    const x = Math.round(img.x);
+    const y = Math.round(img.y);
+    const r = Math.round((s.radius || 15) * 0.92);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = "#4C1D95";
+    ctx.fillRect(x - r + 2, y - r - 8, (r - 2) * 2, r * 2 + 4);
+    ctx.fillStyle = "#A78BFA";
+    ctx.fillRect(x - r + 4, y - r - 6, (r - 4) * 2, r * 2);
+    ctx.fillStyle = "#E9D5FF";
+    ctx.fillRect(x - 5, y - r - 11, 10, 7);
+  }
+  ctx.restore();
+}
+
+// HD-23: DEKE 6-block zigzag puck trail (4 px blocks, #A78BFA with #F7EFDC cream end block)
+function drawDekeZigzagTrail(ctx, s) {
+  if (!s.dekeTrail || s.dekeTrail.length === 0) return;
+  ctx.save();
+  for (const pt of s.dekeTrail) {
+    const a = Math.max(0, Math.min(1, pt.ttl / 0.24));
+    ctx.globalAlpha = a * 0.92;
+    const x = Math.round(pt.x) - 2;
+    const y = Math.round(pt.y) - 2;
+    ctx.fillStyle = "#070A12";
+    ctx.fillRect(x - 1, y - 1, 6, 6);
+    ctx.fillStyle = pt.isEnd ? "#F7EFDC" : "#A78BFA";
+    ctx.fillRect(x, y, 4, 4);
+  }
+  ctx.restore();
+}
+
+// HD-23: POKE CHECK 3.5 px teal stick-reach line (6 px ink backing) + 8-arm contact spark on hit
+function drawPokeReachAndSpark(ctx, s) {
+  if (s.pokeTimer > 0) {
+    const dur = s.pokeDuration || 0.25;
+    const elapsed = dur - s.pokeTimer;
+    let ext = 1;
+    if (elapsed < 0.06) ext = elapsed / 0.06;
+    else if (elapsed > 0.15) ext = Math.max(0, 1 - (elapsed - 0.15) / 0.10);
+    const reach = 48 * ext;
+    if (reach > 6) {
+      const startX = s.x + s.pokeDirX * 10;
+      const startY = s.y + s.pokeDirY * 10;
+      const tipX = s.x + s.pokeDirX * reach;
+      const tipY = s.y + s.pokeDirY * reach;
+      const perpX = -s.pokeDirY;
+      const perpY = s.pokeDirX;
+      ctx.save();
+      ctx.lineCap = "square";
+      ctx.strokeStyle = "#070A12";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(Math.round(startX), Math.round(startY));
+      ctx.lineTo(Math.round(tipX), Math.round(tipY));
+      ctx.lineTo(Math.round(tipX + perpX * 8), Math.round(tipY + perpY * 8));
+      ctx.stroke();
+      ctx.strokeStyle = "#2DD4BF";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(Math.round(startX), Math.round(startY));
+      ctx.lineTo(Math.round(tipX), Math.round(tipY));
+      ctx.lineTo(Math.round(tipX + perpX * 8), Math.round(tipY + perpY * 8));
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  if (s.pokeSparkTimer > 0) {
+    const t = Math.max(0, Math.min(1, s.pokeSparkTimer / 0.12));
+    const cx = Math.round(s.pokeSparkX);
+    const cy = Math.round(s.pokeSparkY);
+    const armLen = Math.round(4 + (1 - t) * 9);
+    ctx.save();
+    ctx.globalAlpha = t;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const dx = Math.cos(a);
+      const dy = Math.sin(a);
+      ctx.fillStyle = "#2DD4BF";
+      for (let step = 3; step <= armLen; step += 3) {
+        ctx.fillRect(Math.round(cx + dx * step) - 1, Math.round(cy + dy * step) - 1, 2, 2);
+      }
+    }
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(cx - 2, cy - 2, 4, 4);
+    ctx.restore();
+  }
 }
 
 function drawMicroShockwaves(g, sim) {
