@@ -770,29 +770,33 @@ function drawBenchKid(ctx, x, y, kit, side = "right", seed = 1) {
 
   // Bench floor shadow
   ctx.fillStyle = "rgba(10, 14, 22, 0.38)";
-  ctx.fillRect(-11, 9, 22, 4);
+  ctx.fillRect(-15, 13, 30, 5);
 
   // Sprite faces LEFT by default (toward ice when sitting on right bench); flip on left bench to face RIGHT!
   if (side === "left") ctx.scale(-1, 1);
 
   if (spr) {
-    const w = 40;
-    const h = 40;
-    ctx.drawImage(spr, -Math.round(w * 0.5), -Math.round(h * 0.68), w, h);
+    // HD-20: seated bench kids ~40% bigger so helmets, jerseys & sticks read clearly
+    const w = 56;
+    const h = 56;
+    ctx.drawImage(spr, -Math.round(w * 0.5), -Math.round(h * 0.66), w, h);
   }
   ctx.restore();
 }
 
-// Detailed open-top Team Benches (with seated backup kids, sticks, water bottles, doors),
-// separate Penalty Boxes, and Scorer's Booth with scoreboard console & timekeeper!
+// Detailed open-top Team Benches (with bigger seated backup kids, padded seating, sticks, water
+// bottles, gate handles, stick rack), separate Penalty Boxes, and Scorer's Booth with clock & mic!
+// HD-20: bench box widened & lengthened so the ~40% larger bench kids and extra detail fit cleanly.
 function drawTeamBenchesAndScorer(ctx, sim, opts = {}) {
-  const bw = 54;
+  const bw = 74;
   const leftSide = opts.side === "left";
-  // Right side (default): ice edge of bench at rinkRight + 13. Left side (Sportsplex): mirrored.
+  // Right side (default): ice edge of bench at rinkRight + 13. Left side: mirrored.
   const bx = leftSide ? sim.rinkLeft - 13 - bw : sim.rinkRight + 13;
   // lx(off, w): x of a feature whose right-side offset from bx is off (width w), mirrored on left side
   const lx = (off, w = 0) => (leftSide ? bx + bw - off - w : bx + off);
-  const benchH = 166;
+  const benchH = 196;
+  const awayTop = sim.centerY - 290;
+  const hogsTop = sim.centerY + 94;
   const penH = 44;
   const scorerH = 82;
   const redTheme = !!opts.redTheme;
@@ -801,64 +805,144 @@ function drawTeamBenchesAndScorer(ctx, sim, opts = {}) {
   // Rubber skate walkway behind the entire bench & scorer run
   drawRubberMatting(
     ctx,
-    leftSide ? bx - 32 : bx - 2,
-    sim.centerY - 252,
-    bw + 34,
-    504,
+    leftSide ? bx - 34 : bx - 2,
+    sim.centerY - 296,
+    bw + 36,
+    592,
     hashString(sim.rink.id + "_benchmat")
   );
 
   const drawBenchBox = (by, bh, label, kit, seedBase) => {
-    ctx.fillStyle = redTheme ? "#3b0a0e" : woodTheme ? "#4a2c12" : "#1e293b";
-    roundRectPath(ctx, bx, by, bw, bh, 4);
+    // Drop shadow
+    ctx.fillStyle = "rgba(10, 14, 22, 0.35)";
+    roundRectPath(ctx, bx + 3, by + 4, bw, bh, 5);
     ctx.fill();
-    ctx.strokeStyle = redTheme ? "#dc2626" : woodTheme ? "#c6945b" : "#475569";
-    ctx.lineWidth = 2;
+
+    // Bench box wall
+    ctx.fillStyle = redTheme ? "#3b0a0e" : woodTheme ? "#4a2c12" : "#1e293b";
+    roundRectPath(ctx, bx, by, bw, bh, 5);
+    ctx.fill();
+    ctx.strokeStyle = redTheme ? "#dc2626" : woodTheme ? "#c6945b" : "#64748b";
+    ctx.lineWidth = 2.4;
     ctx.stroke();
 
+    // Rubber floor inside the bench
     ctx.fillStyle = "#171c24";
-    ctx.fillRect(bx + 3, by + 3, bw - 6, bh - 6);
-
-    // Padded / wooden seating plank along back of bench
-    ctx.fillStyle = redTheme ? "#991b1b" : "#b47b44";
-    ctx.fillRect(lx(bw - 19, 14), by + 6, 14, bh - 12);
-    ctx.strokeStyle = "#0f172a";
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(lx(bw - 19, 14), by + 6, 14, bh - 12);
-
-    // Bench dasher doors (two clear white door notches on the ice side)
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(lx(-3, 5), by + 18, 5, 22);
-    ctx.fillRect(lx(-3, 5), by + bh - 40, 5, 22);
-
-    // Water bottles lined along the dasher ledge
-    const bottleColors = ["#22c55e", "#38bdf8", "#facc15", "#f8fafc"];
-    for (let i = 0; i < 4; i++) {
-      ctx.fillStyle = bottleColors[i % bottleColors.length];
-      ctx.beginPath();
-      ctx.arc(leftSide ? bx + bw - 6 : bx + 6, by + 48 + i * 22, 2.5, 0, Math.PI * 2);
-      ctx.fill();
+    ctx.fillRect(bx + 4, by + 4, bw - 8, bh - 8);
+    ctx.fillStyle = "rgba(148, 163, 184, 0.10)";
+    for (let fy = by + 8; fy < by + bh - 8; fy += 7) {
+      for (let fx = bx + 7 + ((fy >> 1) & 3); fx < bx + bw - 8; fx += 9) ctx.fillRect(fx, fy, 2, 2);
     }
+
+    // Padded bench seating along the back wall: cushion + wooden base + seams between seats
+    const seatX = lx(bw - 27, 21);
+    ctx.fillStyle = "#6b4423";
+    ctx.fillRect(lx(bw - 29, 25), by + 7, 25, bh - 14);
+    ctx.fillStyle = redTheme ? "#b91c1c" : "#c2410c";
+    roundRectPath(ctx, seatX, by + 9, 21, bh - 18, 3);
+    ctx.fill();
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(seatX, by + 9, 21, bh - 18);
+    // Cushion highlight strip
+    ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
+    ctx.fillRect(lx(bw - 25, 4), by + 11, 4, bh - 22);
+    // Seat divider seams
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.55)";
+    ctx.lineWidth = 1.2;
+    for (let i = 1; i < 4; i++) {
+      const syy = by + 9 + (i * (bh - 18)) / 4;
+      ctx.beginPath();
+      ctx.moveTo(seatX + 1, syy);
+      ctx.lineTo(seatX + 20, syy);
+      ctx.stroke();
+    }
+
+    // Ice-side dasher ledge (top of the boards) with two bench gate doors + handles
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillRect(lx(0, 7), by + 4, 7, bh - 8);
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillRect(lx(6, 1.5), by + 4, 1.5, bh - 8);
+    for (const dyOff of [22, bh - 52]) {
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(lx(-2, 9), by + dyOff, 9, 30);
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(lx(-2, 9), by + dyOff, 9, 30);
+      // Gate handle
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(lx(3, 2.5), by + dyOff + 11, 2.5, 8);
+      ctx.fillStyle = "#facc15";
+      ctx.fillRect(lx(2.5, 3.5), by + dyOff + 13, 3.5, 4);
+    }
+
+    // Water bottle rack on the dasher ledge (colored bottles with white caps)
+    const bottleColors = ["#22c55e", "#38bdf8", "#facc15", "#f8fafc", "#ef4444"];
+    const bcx = lx(3.5, 0);
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(lx(0.5, 6), by + bh * 0.5 - 40, 6, 80);
+    for (let i = 0; i < 5; i++) {
+      const byy = by + bh * 0.5 - 32 + i * 16;
+      ctx.fillStyle = bottleColors[i % bottleColors.length];
+      roundRectPath(ctx, bcx - 2.6, byy - 5, 5.2, 10, 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.7)";
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(bcx - 1.4, byy - 6.5, 2.8, 2);
+    }
+
+    // Stick rack at the top end of the bench: row of taped sticks leaning on the back wall
+    const rackX = lx(9, bw - 38);
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(rackX, by + 2, bw - 38, 4);
+    for (let i = 0; i < 6; i++) {
+      const sx = rackX + 3 + i * ((bw - 44) / 5);
+      ctx.strokeStyle = i % 2 ? "#e2e8f0" : "#cbd5e1";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(sx, by + 3);
+      ctx.lineTo(sx + 2, by + 16);
+      ctx.stroke();
+      ctx.fillStyle = "#14161b";
+      ctx.fillRect(sx + 0.5, by + 14, 5, 3);
+    }
+
+    // Towel draped over the back wall near the bottom end
+    ctx.fillStyle = kit.trim || "#d42027";
+    ctx.fillRect(lx(bw - 24, 14), by + bh - 8, 14, 6);
+    ctx.fillStyle = "rgba(255,255,255,0.5)";
+    ctx.fillRect(lx(bw - 22, 2), by + bh - 8, 2, 6);
 
     // 4 seated backup kids in team jerseys & helmets (NO bench coaches!)
     for (let i = 0; i < 4; i++) {
-      const ky = by + 26 + i * 36;
-      drawBenchKid(ctx, leftSide ? bx + 16 : bx + bw - 16, ky, kit, leftSide ? "left" : "right", seedBase + i * 17);
+      const ky = by + 36 + i * 44;
+      drawBenchKid(ctx, leftSide ? bx + 30 : bx + bw - 30, ky, kit, leftSide ? "left" : "right", seedBase + i * 17);
     }
 
+    // Crisp bench sign plate behind the bench
     ctx.save();
-    ctx.translate(leftSide ? bx - 11 : bx + bw + 11, by + bh * 0.5);
+    ctx.translate(leftSide ? bx - 13 : bx + bw + 13, by + bh * 0.5);
     ctx.rotate(Math.PI * 0.5);
-    ctx.fillStyle = "#f8fafc";
-    ctx.font = "900 9px sans-serif";
+    ctx.font = "900 11px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(label, 0, 3);
+    ctx.textBaseline = "middle";
+    const tw = ctx.measureText(label).width + 16;
+    ctx.fillStyle = "#0b0f17";
+    roundRectPath(ctx, -tw * 0.5, -9, tw, 18, 4);
+    ctx.fill();
+    ctx.strokeStyle = kit.trim || "#d42027";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillText(label, 0, 0.5);
     ctx.restore();
   };
 
   const awayLabel = sim.rink.opponent.shortName + " BENCH";
-  drawBenchBox(sim.centerY - 246, benchH, awayLabel, sim.oppKit, 301);
-  drawBenchBox(sim.centerY + 80, benchH, "HOGS BENCH", sim.hogsKit, 601);
+  drawBenchBox(awayTop, benchH, awayLabel, sim.oppKit, 301);
+  drawBenchBox(hogsTop, benchH, "HOGS BENCH", sim.hogsKit, 601);
 
   if (!opts.skipScorer) {
     const drawPenalty = (py) => {
@@ -866,60 +950,93 @@ function drawTeamBenchesAndScorer(ctx, sim, opts = {}) {
       roundRectPath(ctx, lx(0, bw - 8), py, bw - 8, penH, 3);
       ctx.fill();
       ctx.strokeStyle = "#facc15";
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.8;
       ctx.stroke();
-      ctx.fillStyle = "#94a3b8";
-      ctx.fillRect(lx(bw - 22, 10), py + 6, 10, penH - 12);
+      // Penalty bench seat
+      ctx.fillStyle = "#b47b44";
+      ctx.fillRect(lx(bw - 26, 12), py + 6, 12, penH - 12);
+      ctx.strokeStyle = "#5c3a1a";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(lx(bw - 26, 12), py + 6, 12, penH - 12);
+      // Gate door + handle
       ctx.fillStyle = "#f8fafc";
-      ctx.fillRect(lx(-3, 5), py + 13, 5, 18);
+      ctx.fillRect(lx(-2, 8), py + 12, 8, 20);
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(lx(-2, 8), py + 12, 8, 20);
+      ctx.fillStyle = "#facc15";
+      ctx.fillRect(lx(1.5, 3), py + 20, 3, 4);
       ctx.save();
-      ctx.translate(lx(15, 0), py + penH * 0.5);
+      ctx.translate(lx(24, 0), py + penH * 0.5);
       ctx.rotate(Math.PI * 0.5);
       ctx.fillStyle = "#fde047";
-      ctx.font = "bold 7.5px sans-serif";
+      ctx.font = "bold 9px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("PEN", 0, 3);
+      ctx.fillText("PENALTY", 0, 3);
       ctx.restore();
     };
-    drawPenalty(sim.centerY - 76);
-    drawPenalty(sim.centerY + 32);
+    drawPenalty(sim.centerY - 88);
+    drawPenalty(sim.centerY + 44);
 
-    // Center Scorer's Booth with glass window, glowing scoreboard console & timekeeper!
-    const sy = sim.centerY - scorerH * 0.5 + 14;
-    const sh = scorerH - 28;
+    // Center Scorer's Booth with glass window, glowing clock console, mic & timekeeper!
+    const sy = sim.centerY - 38;
+    const sh = scorerH - 6;
     ctx.fillStyle = redTheme ? "#450a0a" : "#0f172a";
-    roundRectPath(ctx, lx(0, bw + 6), sy, bw + 6, sh, 4);
+    roundRectPath(ctx, lx(-2, bw + 8), sy, bw + 8, sh, 4);
     ctx.fill();
     ctx.strokeStyle = "#38bdf8";
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    ctx.fillStyle = "#475569";
-    ctx.fillRect(lx(5, 15), sy + 6, 15, sh - 12);
+    // Scorer's table
+    ctx.fillStyle = "#64748b";
+    ctx.fillRect(lx(6, 22), sy + 8, 22, sh - 16);
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillRect(lx(6, 22), sy + 8, 22, 3);
+    // Game clock display (red minutes : yellow seconds) + horn button
     ctx.fillStyle = "#020617";
-    ctx.fillRect(lx(7, 11), sy + 11, 11, sh - 22);
+    ctx.fillRect(lx(9, 16), sy + 14, 16, sh - 28);
     ctx.fillStyle = "#ef4444";
-    ctx.fillRect(lx(9, 3), sy + 14, 3, 9);
+    ctx.font = "900 7px monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.save();
+    ctx.translate(lx(17, 0), sy + 24);
+    ctx.rotate(Math.PI * 0.5);
+    ctx.fillText("12:0", 0, 0);
+    ctx.restore();
     ctx.fillStyle = "#facc15";
-    ctx.fillRect(lx(13, 3), sy + 14, 3, 9);
+    ctx.fillRect(lx(12, 4), sy + sh - 24, 4, 4);
     ctx.fillStyle = "#22c55e";
-    ctx.fillRect(lx(9, 7), sy + 27, 7, 4);
+    ctx.fillRect(lx(18, 4), sy + sh - 24, 4, 4);
+    // Microphone on a stand
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(lx(24, 0), sy + sh * 0.5 + 2);
+    ctx.lineTo(lx(30, 0), sy + sh * 0.5 - 6);
+    ctx.stroke();
+    ctx.fillStyle = "#e2e8f0";
+    ctx.beginPath();
+    ctx.arc(lx(30, 0), sy + sh * 0.5 - 7, 2.6, 0, Math.PI * 2);
+    ctx.fill();
 
     const tkRng = mulberry32(888);
-    drawSpectator(ctx, lx(35, 0), sy + sh * 0.5, leftSide ? "right" : "left", tkRng, { hogBias: 0, palette: ["#334155"] });
+    drawSpectator(ctx, lx(46, 0), sy + sh * 0.5, leftSide ? "right" : "left", tkRng, { hogBias: 0, palette: ["#334155"] });
 
+    // Glass window on the ice side
     ctx.strokeStyle = "rgba(186, 230, 253, 0.78)";
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(lx(1, 0), sy + 4);
-    ctx.lineTo(lx(1, 0), sy + sh - 4);
+    ctx.moveTo(lx(0, 0), sy + 4);
+    ctx.lineTo(lx(0, 0), sy + sh - 4);
     ctx.stroke();
 
     ctx.save();
     ctx.translate(leftSide ? bx - 15 : bx + bw + 15, sy + sh * 0.5);
     ctx.rotate(Math.PI * 0.5);
     ctx.fillStyle = "#bae6fd";
-    ctx.font = "900 8px sans-serif";
+    ctx.font = "900 9.5px sans-serif";
     ctx.textAlign = "center";
     ctx.fillText("SCORER", 0, 3);
     ctx.restore();
@@ -952,33 +1069,164 @@ function renderStaticArenaExterior(ctx, sim) {
     drawConcourseFloor(ctx, x0, y0, w0, h0, "cool");
   }
 
-  // Zamboni tunnel rubber skate walkway behind south center doors (all venues)
-  drawRubberMatting(ctx, sim.centerX - 46, sim.rinkBottom + 10, 92, 62, seedBase + 99);
+  // Zamboni tunnel rubber skate walkway behind the center Zamboni doors
+  // (Sportsplex: doors at the TOP / north end; other venues: south / bottom end)
+  if (r.id === "sportsplex") {
+    drawRubberMatting(ctx, sim.centerX - 46, sim.rinkTop - 72, 92, 62, seedBase + 99);
+  } else {
+    drawRubberMatting(ctx, sim.centerX - 46, sim.rinkBottom + 10, 92, 62, seedBase + 99);
+  }
 
   if (r.id === "sportsplex") {
     // ORANGE COUNTY SPORTSPLEX (Hillsborough Hogs home)
-    // Real layout: spectator stands on the RIGHT with the gym overlook deck above/behind them;
-    // team benches, penalty boxes & scorer's booth on the LEFT (west) side.
+    // HD-20 orientation (per John): spectator bleachers + long CAROLINA HURRICANES wall banner +
+    // elevated Gym Overlook windows on the LEFT (west) side; team benches, penalty boxes, scorer's
+    // booth, tall red structural columns, CAROLINA (AWAY) / HURRICANES (HOME) banners and the
+    // championship banner row on the RIGHT (east) side. Zamboni doors at the TOP (north) end.
 
-    // --- RIGHT side: metal bleachers facing the ice (left) ---
-    drawRubberMatting(ctx, sim.rinkRight + 12, sim.rinkTop + 10, 78, sim.iceH - 20, seedBase + 11);
+    // --- LEFT side: metal bleachers facing the ice (right) ---
+    drawRubberMatting(ctx, sim.rinkLeft - 90, sim.rinkTop + 10, 78, sim.iceH - 20, seedBase + 11);
     drawDetailedBleachers(
       ctx,
-      sim.rinkRight + 16,
+      sim.rinkLeft - 86,
       sim.rinkTop + 36,
       70,
       sim.iceH - 72,
       "vertical",
       "metal",
       seedBase + 22,
-      { facing: "left", hogBias: 0.55, density: 0.72 }
+      { facing: "right", hogBias: 0.55, density: 0.72 }
     );
 
-    // --- RIGHT side, behind/above the stands: upper glass Gym Overlook deck (vertical run) ---
-    drawSportsplexGymOverlook(ctx, sim, sim.rinkRight + 92, sim.rinkTop + 8, 58, sim.iceH - 16);
+    // --- LEFT side, behind the bleachers: gray arena wall carrying the long CAROLINA HURRICANES banner ---
+    const wallX = sim.rinkLeft - 104;
+    ctx.fillStyle = "#6b7280";
+    ctx.fillRect(wallX, sim.rinkTop + 8, 14, sim.iceH - 16);
+    ctx.fillStyle = "#9ca3af";
+    ctx.fillRect(wallX + 1, sim.rinkTop + 8, 3, sim.iceH - 16);
+    ctx.strokeStyle = "rgba(31, 41, 55, 0.55)";
+    ctx.lineWidth = 1.2;
+    for (let wy = sim.rinkTop + 40; wy < sim.rinkBottom - 10; wy += 36) {
+      ctx.beginPath();
+      ctx.moveTo(wallX, wy);
+      ctx.lineTo(wallX + 14, wy);
+      ctx.stroke();
+    }
+    {
+      const banY = sim.rinkTop + 110;
+      const banH = sim.iceH - 220;
+      const banX = wallX - 1;
+      ctx.fillStyle = "rgba(15, 23, 42, 0.35)";
+      ctx.fillRect(banX + 2, banY + 3, 16, banH);
+      ctx.fillStyle = "#111827";
+      ctx.fillRect(banX, banY, 16, banH);
+      ctx.strokeStyle = "#d42027";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(banX, banY, 16, banH);
+      ctx.fillStyle = "#d42027";
+      ctx.fillRect(banX + 2, banY + 3, 12, 4);
+      ctx.fillRect(banX + 2, banY + banH - 7, 12, 4);
+      ctx.save();
+      ctx.translate(banX + 8, banY + banH * 0.5);
+      ctx.rotate(-Math.PI * 0.5);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "900 11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("CAROLINA HURRICANES", 0, 0.5);
+      ctx.restore();
+    }
 
-    // --- LEFT side (west): Hogs & opponent benches, penalty boxes, scorer's booth ---
-    drawTeamBenchesAndScorer(ctx, sim, { side: "left" });
+    // --- LEFT side, behind/above the stands: upper glass Gym Overlook deck (vertical run) ---
+    drawSportsplexGymOverlook(ctx, sim, sim.rinkLeft - 164, sim.rinkTop + 8, 58, sim.iceH - 16, "left");
+
+    // --- RIGHT side (east): Hogs & opponent benches, penalty boxes, scorer's booth ---
+    drawTeamBenchesAndScorer(ctx, sim);
+
+    // Tall red structural columns behind the bench run
+    for (const cyCol of [sim.rinkTop + 40, sim.centerY - 150, sim.centerY + 150, sim.rinkBottom - 40]) {
+      const colX = sim.rinkRight + 124;
+      ctx.fillStyle = "rgba(15, 23, 42, 0.35)";
+      ctx.fillRect(colX + 3, cyCol - 26 + 3, 18, 56);
+      ctx.fillStyle = "#991b1b";
+      ctx.fillRect(colX, cyCol - 26, 18, 56);
+      ctx.fillStyle = "#dc2626";
+      ctx.fillRect(colX + 2, cyCol - 26, 6, 56);
+      ctx.fillStyle = "#f87171";
+      ctx.fillRect(colX + 3, cyCol - 26, 2, 56);
+      ctx.strokeStyle = "#450a0a";
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(colX, cyCol - 26, 18, 56);
+      ctx.fillStyle = "#7f1d1d";
+      ctx.fillRect(colX - 2, cyCol - 29, 22, 4);
+      ctx.fillRect(colX - 2, cyCol + 27, 22, 4);
+    }
+
+    // CAROLINA (AWAY bench) and HURRICANES (HOME bench) banners on the wall above the benches
+    const drawWallBanner = (byTop, bh, text) => {
+      const bxw = sim.rinkRight + 148;
+      ctx.fillStyle = "#0b0f17";
+      ctx.fillRect(bxw, byTop, 18, bh);
+      ctx.strokeStyle = "#e5e7eb";
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(bxw, byTop, 18, bh);
+      ctx.fillStyle = "#d42027";
+      ctx.fillRect(bxw + 2, byTop + 3, 14, 4);
+      ctx.fillRect(bxw + 2, byTop + bh - 7, 14, 4);
+      ctx.save();
+      ctx.translate(bxw + 9, byTop + bh * 0.5);
+      ctx.rotate(Math.PI * 0.5);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "900 11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, 0, 0.5);
+      ctx.restore();
+    };
+    drawWallBanner(sim.centerY - 280, 176, "CAROLINA");
+    drawWallBanner(sim.centerY + 104, 176, "HURRICANES");
+
+    // Row of red championship banners high along the bench-side wall (outer right edge)
+    {
+      const chX = sim.rinkRight + 172;
+      const labels = ["NCHL", "STATE", "CHAMPS", "HOGS", "PLAYOFF", "TITLE"];
+      const bhC = 58;
+      const gapC = 14;
+      const total = labels.length * bhC + (labels.length - 1) * gapC;
+      let cyy = sim.centerY - total * 0.5;
+      // hanging rail
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(chX + 11, cyy - 10);
+      ctx.lineTo(chX + 11, cyy + total + 10);
+      ctx.stroke();
+      labels.forEach((lb, i) => {
+        ctx.fillStyle = "rgba(15, 23, 42, 0.35)";
+        ctx.fillRect(chX + 2, cyy + 2, 22, bhC);
+        ctx.fillStyle = i % 2 ? "#b91c1c" : "#991b1b";
+        ctx.fillRect(chX, cyy, 22, bhC - 7);
+        ctx.beginPath();
+        ctx.moveTo(chX, cyy + bhC - 7);
+        ctx.lineTo(chX + 11, cyy + bhC);
+        ctx.lineTo(chX + 22, cyy + bhC - 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "#f8fafc";
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(chX + 2.5, cyy + 2.5, 17, bhC - 12);
+        ctx.save();
+        ctx.translate(chX + 11, cyy + (bhC - 7) * 0.5);
+        ctx.rotate(Math.PI * 0.5);
+        ctx.fillStyle = "#fef2f2";
+        ctx.font = "900 7.5px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(lb, 0, 0.5);
+        ctx.restore();
+        cyy += bhC + gapC;
+      });
+    }
 
     // 3 detailed wooden parent benches at SOUTH (bottom) end with seated parents watching!
     drawRubberMatting(ctx, sim.rinkLeft + 24, sim.rinkBottom + 14, sim.iceW - 48, 84, seedBase + 33);
@@ -1440,20 +1688,140 @@ function renderStaticArenaExterior(ctx, sim) {
 function drawGoalCheerOverlay(ctx, sim) {
   const t = performance.now() * 0.014;
   const colors = ["#facc15", "#ef4444", "#38bdf8", "#f8fafc"];
-  const isRightStands = sim.rink && sim.rink.id === "sportsplex";
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   for (let i = 0; i < 12; i++) {
     const cy = sim.rinkTop + 90 + i * ((sim.iceH - 180) / 11);
     const bounce = Math.round(Math.abs(Math.sin(t + i * 0.85)) * 6);
-    const cheerX = isRightStands
-      ? sim.rinkRight + 44 + (i % 3) * 22
-      : sim.rinkLeft - 46 - (i % 3) * 22;
+    const cheerX = sim.rinkLeft - 46 - (i % 3) * 22;
     ctx.fillStyle = colors[i % colors.length];
     ctx.fillRect(Math.round(cheerX - 3), Math.round(cy - 14 - bounce), 5, 5);
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(Math.round(cheerX + 4), Math.round(cy - 10 - bounce * 0.7), 3, 3);
   }
+  ctx.restore();
+}
+
+// =========================================================================
+// HD-20 ZAMBONI SMOOTH ICE CLEARING (offscreen frost + gloss mask canvases)
+// =========================================================================
+const zamMaskCache = new WeakMap();
+
+function makeZamCanvas(w, h) {
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.ceil(w));
+  c.height = Math.max(1, Math.ceil(h));
+  return c;
+}
+
+function buildZamMasks(sim) {
+  const w = sim.iceW;
+  const h = sim.iceH;
+  const frost = makeZamCanvas(w, h);
+  const f = frost.getContext("2d");
+  // Soft snowy / scuffed frost layer
+  f.fillStyle = "rgba(232, 238, 246, 0.84)";
+  f.fillRect(0, 0, w, h);
+  const haze = f.createLinearGradient(0, 0, w, h);
+  haze.addColorStop(0, "rgba(255, 255, 255, 0.22)");
+  haze.addColorStop(0.5, "rgba(203, 213, 225, 0.10)");
+  haze.addColorStop(1, "rgba(255, 255, 255, 0.18)");
+  f.fillStyle = haze;
+  f.fillRect(0, 0, w, h);
+  // Fine snow grain + skate scuffs
+  let seed = 1337;
+  const rnd = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 2600; i++) {
+    const x = rnd() * w;
+    const y = rnd() * h;
+    f.fillStyle = rnd() < 0.6 ? "rgba(255, 255, 255, 0.55)" : "rgba(148, 163, 184, 0.28)";
+    f.fillRect(x, y, 1.5 + rnd() * 2.5, 1.5 + rnd() * 1.5);
+  }
+  f.lineCap = "round";
+  for (let i = 0; i < 150; i++) {
+    const x = rnd() * w;
+    const y = rnd() * h;
+    const a = rnd() * Math.PI * 2;
+    const len = 14 + rnd() * 40;
+    f.strokeStyle = rnd() < 0.5 ? "rgba(255, 255, 255, 0.38)" : "rgba(100, 116, 139, 0.20)";
+    f.lineWidth = 1 + rnd() * 1.6;
+    f.beginPath();
+    f.moveTo(x, y);
+    f.quadraticCurveTo(x + Math.cos(a) * len * 0.5 + 6, y + Math.sin(a) * len * 0.5 - 4, x + Math.cos(a) * len, y + Math.sin(a) * len);
+    f.stroke();
+  }
+
+  const gloss = makeZamCanvas(w, h);
+  return { frost, gloss, grid: sim.zamGrid, lastSeq: 0, finished: false };
+}
+
+function zamStrokePath(c, sim, st) {
+  c.beginPath();
+  c.moveTo(st.x0 - sim.rinkLeft, st.y0 - sim.rinkTop);
+  c.lineTo(st.x1 - sim.rinkLeft, st.y1 - sim.rinkTop);
+  c.stroke();
+}
+
+function drawZamboniFrostMask(ctx, sim) {
+  let m = zamMaskCache.get(sim);
+  if (!m || m.grid !== sim.zamGrid) {
+    m = buildZamMasks(sim);
+    zamMaskCache.set(sim, m);
+  }
+  const strokes = sim.zamStrokes || [];
+  const f = m.frost.getContext("2d");
+  const g = m.gloss.getContext("2d");
+
+  if (sim.zamFinishedClear && !m.finished) {
+    // Level complete: the whole sheet gleams
+    f.clearRect(0, 0, m.frost.width, m.frost.height);
+    g.clearRect(0, 0, m.gloss.width, m.gloss.height);
+    g.fillStyle = "rgba(125, 211, 252, 0.16)";
+    g.fillRect(0, 0, m.gloss.width, m.gloss.height);
+    m.finished = true;
+  }
+
+  if (!m.finished && strokes.length) {
+    // If old strokes were trimmed from the queue, replay is unnecessary; just continue from last seq.
+    f.save();
+    f.lineCap = "round";
+    f.lineJoin = "round";
+    g.save();
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    for (const st of strokes) {
+      if (st.seq <= m.lastSeq) continue;
+      // Glossy resurfaced track (wet sheen + subtle highlight) painted under the frost
+      g.globalCompositeOperation = "source-over";
+      g.strokeStyle = "rgba(125, 211, 252, 0.20)";
+      g.lineWidth = st.w;
+      zamStrokePath(g, sim, st);
+      g.strokeStyle = "rgba(255, 255, 255, 0.16)";
+      g.lineWidth = st.w * 0.34;
+      zamStrokePath(g, sim, st);
+
+      // Erase frost: soft feathered edge first, then the clean full-width blade sweep
+      f.globalCompositeOperation = "destination-out";
+      f.strokeStyle = "rgba(0, 0, 0, 0.45)";
+      f.lineWidth = st.w + 7;
+      zamStrokePath(f, sim, st);
+      f.strokeStyle = "rgba(0, 0, 0, 1)";
+      f.lineWidth = st.w;
+      zamStrokePath(f, sim, st);
+      m.lastSeq = st.seq;
+    }
+    f.restore();
+    g.restore();
+  }
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(m.gloss, sim.rinkLeft, sim.rinkTop, sim.iceW, sim.iceH);
+  ctx.drawImage(m.frost, sim.rinkLeft, sim.rinkTop, sim.iceW, sim.iceH);
+  ctx.imageSmoothingEnabled = false;
   ctx.restore();
 }
 
@@ -1545,38 +1913,10 @@ function drawIceSheet(ctx, sim) {
     ctx.restore();
   }
 
-  // Zamboni snowy/scuffed vs freshly resurfaced glossy pixel-textured ice!
+  // HD-20 Zamboni: smooth frost mask — snowy/scuffed frost erased along the conditioner's swept
+  // path with rounded capsule strokes, revealing silky glossy resurfaced tracks (no blocky tiles).
   if (sim.mode === "skills_zamboni" && sim.zamGrid) {
-    const cellW = sim.iceW / sim.zamCols;
-    const cellH = sim.iceH / sim.zamRows;
-    for (let row = 0; row < sim.zamRows; row++) {
-      for (let col = 0; col < sim.zamCols; col++) {
-        const state = sim.zamGrid[row * sim.zamCols + col];
-        const cx = sim.rinkLeft + col * cellW;
-        const cy = sim.rinkTop + row * cellH;
-        if (state === 1) {
-          const checker = (row + col) & 1;
-          ctx.fillStyle = checker ? "rgba(241, 245, 249, 0.86)" : "rgba(226, 232, 240, 0.84)";
-          ctx.fillRect(cx, cy, cellW + 0.8, cellH + 0.8);
-          ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
-          ctx.fillRect(cx + ((col * 7) % 9) + 2, cy + ((row * 5) % 8) + 2, 4, 3);
-          ctx.fillRect(cx + cellW - 9, cy + cellH - 8, 3, 3);
-          ctx.strokeStyle = "rgba(100, 116, 139, 0.34)";
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(cx + 3, cy + 4);
-          ctx.lineTo(cx + cellW - 4, cy + cellH - 5);
-          ctx.stroke();
-        } else if (state === 2) {
-          ctx.fillStyle = "rgba(125, 211, 252, 0.24)";
-          ctx.fillRect(cx, cy, cellW + 0.8, cellH + 0.8);
-          if (((row + col) & 3) === 0) {
-            ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
-            ctx.fillRect(cx + 3, cy + 3, cellW * 0.45, 2.5);
-          }
-        }
-      }
-    }
+    drawZamboniFrostMask(ctx, sim);
   }
 
   // Horizontal Goal Lines (red, north & south ends)
@@ -1751,10 +2091,12 @@ function drawIceSheet(ctx, sim) {
   }
   ctx.stroke();
 
-  // Closed Zamboni double doors at south center boards (in Zamboni mode, drawZamboniTunnelAndMachine swings them open!)
+  // Closed Zamboni double doors: TOP (north) center boards at Sportsplex, south center elsewhere.
+  // (in Zamboni mode, drawZamboniTunnelAndMachine swings them open!)
   if (sim.mode !== "skills_zamboni") {
+    const north = !!(sim.rink && sim.rink.id === "sportsplex");
     const dx = sim.centerX - 34;
-    const dy = sim.rinkBottom - 2;
+    const dy = north ? sim.rinkTop - 10 : sim.rinkBottom - 2;
     ctx.fillStyle = "#f8fafc";
     ctx.fillRect(dx, dy, 68, 12);
     ctx.strokeStyle = "#334155";
@@ -1768,7 +2110,19 @@ function drawIceSheet(ctx, sim) {
     ctx.fillRect(dx + 2, dy + 3, 5, 6);
     ctx.fillRect(dx + 61, dy + 3, 5, 6);
     ctx.fillStyle = "#eab308";
-    ctx.fillRect(dx + 1, dy, 66, 2.5);
+    ctx.fillRect(dx + 1, north ? dy + 9.5 : dy, 66, 2.5);
+    if (north) {
+      ctx.save();
+      ctx.fillStyle = "#0f172a";
+      roundRectPath(ctx, sim.centerX - 44, dy - 17, 88, 14, 3);
+      ctx.fill();
+      ctx.fillStyle = "#fde047";
+      ctx.font = "900 8.5px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("ZAMBONI DOORS", sim.centerX, dy - 10);
+      ctx.restore();
+    }
   }
   ctx.restore();
 }
@@ -1879,7 +2233,8 @@ function drawChampionshipBanners(ctx, sim) {
 
 
 // Orange County Sportsplex: upper glass Gym Overlook deck running vertically behind the right-side stands
-function drawSportsplexGymOverlook(ctx, sim, gx, gy, gw, gh) {
+function drawSportsplexGymOverlook(ctx, sim, gx, gy, gw, gh, side = "right") {
+  const outerLeft = side === "left";
   ctx.save();
   // Deck shadow on the concourse
   ctx.fillStyle = "rgba(15, 23, 42, 0.30)";
@@ -1900,7 +2255,7 @@ function drawSportsplexGymOverlook(ctx, sim, gx, gy, gw, gh) {
 
   // Inner deck floor strip along the outer edge
   ctx.fillStyle = "rgba(15, 23, 42, 0.22)";
-  ctx.fillRect(gx + gw - 12, gy + 4, 8, gh - 8);
+  ctx.fillRect(outerLeft ? gx + 4 : gx + gw - 12, gy + 4, 8, gh - 8);
 
   // Gym equipment silhouettes seen through the glass: treadmills, weight racks, dumbbells, bikes
   ctx.save();
@@ -1965,8 +2320,8 @@ function drawSportsplexGymOverlook(ctx, sim, gx, gy, gw, gh) {
   ctx.strokeStyle = "rgba(224, 242, 254, 0.9)";
   ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.moveTo(gx + 4, gy + 6);
-  ctx.lineTo(gx + 4, gy + gh - 6);
+  ctx.moveTo(outerLeft ? gx + gw - 4 : gx + 4, gy + 6);
+  ctx.lineTo(outerLeft ? gx + gw - 4 : gx + 4, gy + gh - 6);
   ctx.stroke();
 
   // Clear vertical label
@@ -2048,9 +2403,10 @@ function drawSportsplexNorthRafters(ctx, sim) {
   ctx.fillStyle = "rgba(15, 23, 42, 0.35)";
   ctx.fillRect(x0, wallBot - 6, x1 - x0, 6);
 
-  // Small venue name plate on the north wall, below the HUD zone, centered between banner groups
+  // Small venue name plate on the north wall; HD-20 moved it left of the north Zamboni doors/tunnel
+  const plateCX = sim.centerX - 160;
   ctx.fillStyle = "#0f172a";
-  roundRectPath(ctx, sim.centerX - 92, sim.rinkTop - 62, 184, 20, 4);
+  roundRectPath(ctx, plateCX - 92, sim.rinkTop - 62, 184, 20, 4);
   ctx.fill();
   ctx.strokeStyle = "#1b5eb8";
   ctx.lineWidth = 1.5;
@@ -2059,7 +2415,7 @@ function drawSportsplexNorthRafters(ctx, sim) {
   ctx.font = "900 10px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("ORANGE COUNTY SPORTSPLEX", sim.centerX, sim.rinkTop - 52);
+  ctx.fillText("ORANGE COUNTY SPORTSPLEX", plateCX, sim.rinkTop - 52);
   ctx.restore();
 }
 
@@ -2150,8 +2506,11 @@ export function drawSkater(ctx, sim, s) {
   // Sprite identity follows the player's roster identity, not the lineup slot:
   // #75 Logan always wears his goalie gear + Hogs mask; skaters always keep their own look.
   const goalieSprite = s.useGoalieSprite ?? (s.role === "goalie");
-  let drawSize = (goalieSprite ? 78 : 74) * build;
-  const footY = Math.round(12 * build);
+  // HD-20: kids scaled up ~19% so they read bigger against the ice (88 skater / 92 goalie base).
+  // Relative build tiers (1.00..0.98) and the 1.244x celebration scaling are unchanged.
+  let drawSize = (goalieSprite ? 92 : 88) * build;
+  const spriteScale = 88 / 74;
+  const footY = Math.round(14 * build);
 
   if (Math.abs(s.dirX) > 0.12) {
     s._facing = s.dirX < 0 ? -1 : 1;
@@ -2165,15 +2524,16 @@ export function drawSkater(ctx, sim, s) {
   // Classic NHL 2002 (GBA) Blue 5-Point Pixel Star under user-controlled skater!
   if (isControlled && sim.mode !== "skills_zamboni") {
     const starCol = s.blueSparkActive ? "#38bdf8" : "#1d4ed8";
-    drawGbaStar(ctx, 0, footY - 1, r + 11, (r + 11) * 0.46, "#0b1220", "#0b1220");
-    drawGbaStar(ctx, 0, footY - 1, r + 9, (r + 9) * 0.46, starCol, "#1e3a8a");
+    const sr = r * spriteScale;
+    drawGbaStar(ctx, 0, footY - 1, sr + 11, (sr + 11) * 0.46, "#0b1220", "#0b1220");
+    drawGbaStar(ctx, 0, footY - 1, sr + 9, (sr + 9) * 0.46, starCol, "#1e3a8a");
     // White center highlight like NHL 2002 GBA's star
-    drawGbaStar(ctx, 0, footY - 1, r + 3.5, (r + 3.5) * 0.46, "#ffffff", "#bfdbfe");
+    drawGbaStar(ctx, 0, footY - 1, sr + 3.5, (sr + 3.5) * 0.46, "#ffffff", "#bfdbfe");
 
     // Chunky 16-bit under-player stamina bar with crisp dark pixel border
-    const bw = 34;
-    const bh = 5;
-    const barY = Math.round(footY + (r + 8) * 0.52 + 3);
+    const bw = 40;
+    const bh = 6;
+    const barY = Math.round(footY + (sr + 8) * 0.52 + 4);
     ctx.fillStyle = "#0e1118";
     ctx.fillRect(-bw * 0.5 - 1, barY - 1, bw + 2, bh + 2);
     ctx.fillStyle = "#1e293b";
@@ -2183,33 +2543,34 @@ export function drawSkater(ctx, sim, s) {
   }
 
   // #47 Benjamin Brenner Blue-Line Hadouken 16-bit Pixel Aura!
+  const sr0 = r * spriteScale;
   if (s.blueSparkActive) {
     const pulse = Math.round(Math.sin(sim.elapsed * 22) * 3);
     ctx.strokeStyle = "#38bdf8";
     ctx.lineWidth = 3;
-    ctx.strokeRect(-(r + 9 + pulse), footY - 8, (r + 9 + pulse) * 2, 14);
+    ctx.strokeRect(-(sr0 + 9 + pulse), footY - 9, (sr0 + 9 + pulse) * 2, 16);
     ctx.fillStyle = "#e0f2fe";
-    ctx.fillRect(-(r + 11 + pulse), footY - 3, 4, 4);
-    ctx.fillRect((r + 7 + pulse), footY - 3, 4, 4);
+    ctx.fillRect(-(sr0 + 11 + pulse), footY - 3, 4, 4);
+    ctx.fillRect((sr0 + 7 + pulse), footY - 3, 4, 4);
   }
 
   if (s.onFire) {
     const pulse = Math.round(Math.cos(sim.elapsed * 18) * 2);
     ctx.strokeStyle = "#f97316";
     ctx.lineWidth = 3;
-    ctx.strokeRect(-(r + 8 + pulse), footY - 7, (r + 8 + pulse) * 2, 12);
+    ctx.strokeRect(-(sr0 + 8 + pulse), footY - 8, (sr0 + 8 + pulse) * 2, 14);
   }
 
   if (s.stunTimer > 0) {
     ctx.strokeStyle = "#fef08a";
     ctx.lineWidth = 2;
-    ctx.strokeRect(-(r + 4), footY - 6, (r + 4) * 2, 10);
+    ctx.strokeRect(-(sr0 + 4), footY - 7, (sr0 + 4) * 2, 12);
   }
 
   // Subtle GBA blue-gray pixel oval shadow under skates
   ctx.fillStyle = "rgba(30, 58, 138, 0.24)";
-  ctx.fillRect(Math.round(-r * 0.85), footY - 3, Math.round(r * 1.7), 6);
-  ctx.fillRect(Math.round(-r * 0.6), footY - 5, Math.round(r * 1.2), 10);
+  ctx.fillRect(Math.round(-sr0 * 0.85), footY - 3, Math.round(sr0 * 1.7), 7);
+  ctx.fillRect(Math.round(-sr0 * 0.6), footY - 6, Math.round(sr0 * 1.2), 12);
 
   const pantsColor = isHogs
     ? (s.pants === "red" ? "#d42027" : "#14161b")
@@ -2359,7 +2720,7 @@ export function drawSkater(ctx, sim, s) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const numX = Math.round(s.x);
-  const numY = Math.round(s.y + footY - drawSize * 0.99) - 2;
+  const numY = Math.round(s.y + footY - drawSize * 0.99) - 3;
   const numStr = String(s.number);
   // Clean dark 2px outline
   ctx.lineJoin = "round";
@@ -2550,11 +2911,21 @@ function drawCones(ctx, sim) {
 function drawZamboniTunnelAndMachine(ctx, sim) {
   const z = sim.zamboni;
   const doorCenterX = sim.centerX;
-  const doorY = sim.rinkBottom;
+  // HD-20: Sportsplex Zamboni doors are at the TOP (north) end; other venues keep the south doors.
+  const north = !!(sim.rink && sim.rink.id === "sportsplex");
+  const doorY = north ? sim.rinkTop : sim.rinkBottom;
+  const outDir = north ? -1 : 1; // direction from the boards out into the tunnel
   const doorW = 68;
 
+  // Dark tunnel opening behind the doors
+  ctx.fillStyle = "#1f2937";
+  ctx.fillRect(doorCenterX - doorW * 0.6, north ? doorY - 70 : doorY + 2, doorW * 1.2, 68);
   ctx.fillStyle = "#334155";
-  ctx.fillRect(doorCenterX - doorW * 0.6, doorY + 2, doorW * 1.2, 68);
+  ctx.fillRect(doorCenterX - doorW * 0.5, north ? doorY - 64 : doorY + 6, doorW, 58);
+  // Tunnel side walls
+  ctx.fillStyle = "#64748b";
+  ctx.fillRect(doorCenterX - doorW * 0.6 - 4, north ? doorY - 70 : doorY + 2, 4, 68);
+  ctx.fillRect(doorCenterX + doorW * 0.6, north ? doorY - 70 : doorY + 2, 4, 68);
 
   const swing = z.doorOpen * (Math.PI * 0.48);
   ctx.strokeStyle = "#f8fafc";
@@ -2563,14 +2934,14 @@ function drawZamboniTunnelAndMachine(ctx, sim) {
   ctx.moveTo(doorCenterX - doorW * 0.5, doorY);
   ctx.lineTo(
     doorCenterX - doorW * 0.5 + Math.cos(swing) * (doorW * 0.5),
-    doorY + Math.sin(swing) * (doorW * 0.5)
+    doorY + outDir * Math.sin(swing) * (doorW * 0.5)
   );
   ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(doorCenterX + doorW * 0.5, doorY);
   ctx.lineTo(
     doorCenterX + doorW * 0.5 - Math.cos(swing) * (doorW * 0.5),
-    doorY + Math.sin(swing) * (doorW * 0.5)
+    doorY + outDir * Math.sin(swing) * (doorW * 0.5)
   );
   ctx.stroke();
 

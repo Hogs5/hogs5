@@ -16,6 +16,9 @@ import {
 } from "./data.js";
 import { sound } from "./audio.js";
 
+// HD-20: kids skate ~14% faster everywhere (5v5, 3v3, OT, Skills). Relative HOG_TRAITS preserved.
+const SKATE_SPEED_SCALE = 1.14;
+
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const hypot = (x, y) => Math.hypot(x, y);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -548,9 +551,9 @@ export class HogsSim {
     this.skaters = [];
     this.puck = null;
 
-    // High-res vertical pixel-textured ice clearing grid covering all reachable ice (22 wide x 42 tall!)
-    this.zamCols = 22;
-    this.zamRows = 42;
+    // HD-20: fine internal coverage grid (visual clearing is a smooth offscreen frost mask in draw.js)
+    this.zamCols = 88;
+    this.zamRows = 168;
     this.zamGrid = new Uint8Array(this.zamCols * this.zamRows);
     this.zamValidCells = 0;
     this.zamClearedCells = 0;
@@ -570,12 +573,14 @@ export class HogsSim {
       }
     }
 
-    // Zamboni starts inside the bottom tunnel; doors close once it drives UP onto the vertical ice
+    // Zamboni starts inside its tunnel; Sportsplex doors are at the TOP (north) end, others south.
+    // HD-20: driving slowed ~35% (178 -> 116 px/s) for smooth, controllable resurfacing.
+    this.zamNorthDoors = this.rink.id === "sportsplex";
     this.zamboni = {
       x: this.centerX,
-      y: this.rinkBottom + 36,
-      angle: -Math.PI / 2,
-      speed: 178,
+      y: this.zamNorthDoors ? this.rinkTop - 36 : this.rinkBottom + 36,
+      angle: this.zamNorthDoors ? Math.PI / 2 : -Math.PI / 2,
+      speed: 116,
       length: 64,
       width: 38,
       jerseyNumber: chosen.number,
@@ -585,8 +590,13 @@ export class HogsSim {
       timeMs: 0,
       pctCleared: 0,
     };
+    this.zamCondW = 58; // conditioner blade sweep width (world px)
+    this.zamPrevBlade = null;
+    this.zamStrokes = []; // swept blade segments consumed by the frost mask renderer
+    this.zamStrokeSeq = 0;
+    this.zamFinishedClear = false;
     this.cam.x = this.zamboni.x;
-    this.cam.y = this.zamboni.y - 40;
+    this.cam.y = this.zamboni.y + (this.zamNorthDoors ? 40 : -40);
     this.showBanner("ZAMBONI CHALLENGE", "CLEAR 100% OF THE ICE!", 1.8);
   }
 
@@ -734,8 +744,8 @@ export class HogsSim {
   spawnBenchYell(text) {
     const baseY = Number.isFinite(this.cam.y) ? this.cam.y : this.centerY;
     const y = clamp(baseY + (Math.random() - 0.5) * 180, this.rinkTop + 120, this.rinkBottom - 120);
-    // Sportsplex benches are on the LEFT (west) side; other venues keep benches on the right
-    const x = this.rink.id === "sportsplex" ? this.rinkLeft + 52 : this.rinkRight - 52;
+    // HD-20: benches are on the RIGHT (east) side at every venue, Sportsplex included
+    const x = this.rinkRight - 52;
     this.benchYells.push({ text, x, y, ttl: 2.1 });
     if (this.benchYells.length > 2) this.benchYells.shift();
   }
@@ -943,17 +953,26 @@ export class HogsSim {
     const mag = clamp(hypot(mx, my), 0, 1);
 
     // Stamina: NO turbo button; hard skating drains, coasting/standing refills, empty = 70% speed
+    // HD-20: letting off the stick refills noticeably faster (~2.3x), with a short recovery kick
+    // right after release so easing off before a cone-drill turn visibly tops the meter back up.
+    const offStick = mag < 0.15;
+    if ((s._prevInputMag ?? 0) >= 0.15 && offStick) s.staminaKick = 0.35;
+    s._prevInputMag = mag;
+    if (s.staminaKick > 0) s.staminaKick = Math.max(0, s.staminaKick - dt);
     if (mag > 0.72) {
       s.stamina = Math.max(0, s.stamina - dt * 0.17);
+    } else if (offStick) {
+      const kick = s.staminaKick > 0 ? 0.45 : 0;
+      s.stamina = Math.min(1, s.stamina + dt * (0.80 + kick));
     } else {
-      s.stamina = Math.min(1, s.stamina + dt * (mag < 0.15 ? 0.34 : 0.18));
+      s.stamina = Math.min(1, s.stamina + dt * 0.36);
     }
 
     const staminaFactor = 0.70 + 0.30 * Math.min(1, s.stamina / 0.25);
     // #75 Logan skating out still wears full goalie pads: slightly bulkier / slower-turning.
     const padBulk = s.useGoalieSprite ? 0.93 : 1.0;
-    const maxSpeed = 238 * s.traits.skate * staminaFactor * (s.onFire ? 1.06 : 1.0) * padBulk;
-    const accel = 920 * (s.traits.agility || 1.05) * (s.useGoalieSprite ? 0.86 : 1.0);
+    const maxSpeed = 238 * SKATE_SPEED_SCALE * s.traits.skate * staminaFactor * (s.onFire ? 1.06 : 1.0) * padBulk;
+    const accel = 920 * SKATE_SPEED_SCALE * (s.traits.agility || 1.05) * (s.useGoalieSprite ? 0.86 : 1.0);
 
     if (mag > 0.08) {
       const nx = mx / mag;
@@ -1099,8 +1118,8 @@ export class HogsSim {
       else s.stamina = Math.min(1, s.stamina + dt * 0.20);
 
       const staminaFactor = 0.70 + 0.30 * Math.min(1, s.stamina / 0.25);
-      const maxSpeed = 232 * s.traits.skate * staminaFactor * (s.useGoalieSprite ? 0.93 : 1.0);
-      const accel = 840 * (s.traits.agility || 1.0) * (s.useGoalieSprite ? 0.86 : 1.0);
+      const maxSpeed = 232 * SKATE_SPEED_SCALE * s.traits.skate * staminaFactor * (s.useGoalieSprite ? 0.93 : 1.0);
+      const accel = 840 * SKATE_SPEED_SCALE * (s.traits.agility || 1.0) * (s.useGoalieSprite ? 0.86 : 1.0);
       s.vx += nx * accel * effort * dt;
       s.vy += ny * accel * effort * dt;
       const spd = hypot(s.vx, s.vy);
@@ -1874,7 +1893,8 @@ export class HogsSim {
     z.y += Math.sin(z.angle) * z.speed * dt;
 
     // Once Zamboni drives fully onto the ice, close the tunnel doors!
-    if (!z.enteredIce && z.y < this.rinkBottom - 26) {
+    const onIceNow = this.zamNorthDoors ? z.y > this.rinkTop + 26 : z.y < this.rinkBottom - 26;
+    if (!z.enteredIce && onIceNow) {
       z.enteredIce = true;
       sound.board();
     }
@@ -1888,58 +1908,74 @@ export class HogsSim {
       }
     } else {
       z.x = clamp(z.x, this.centerX - 40, this.centerX + 40);
-      z.y = clamp(z.y, this.rinkTop + 26, this.rinkBottom + 54);
+      if (this.zamNorthDoors) z.y = clamp(z.y, this.rinkTop - 54, this.rinkBottom - 26);
+      else z.y = clamp(z.y, this.rinkTop + 26, this.rinkBottom + 54);
     }
 
-    // Resurface ice cells under BOTH the chassis & rear conditioner blade (eliminates missed corner slivers!)
+    // HD-20: resurface along the rear conditioner blade's exact swept path.
+    // Coverage uses a fine grid; the visuals use a smooth frost mask fed by these swept segments.
+    const bladeX = z.x - Math.cos(z.angle) * (z.length * 0.5 + 15);
+    const bladeY = z.y - Math.sin(z.angle) * (z.length * 0.5 + 15);
+    const halfW = this.zamCondW * 0.5;
+    const prev = this.zamPrevBlade || { x: bladeX, y: bladeY };
+    const segLen = hypot(bladeX - prev.x, bladeY - prev.y);
+    // Ignore teleports (shouldn't happen) so a jump never erases a stripe across the rink.
+    const from = segLen > 80 ? { x: bladeX, y: bladeY } : prev;
+    this.zamPrevBlade = { x: bladeX, y: bladeY };
+
+    const stroke = { x0: from.x, y0: from.y, x1: bladeX, y1: bladeY, w: this.zamCondW, seq: ++this.zamStrokeSeq };
+    this.zamStrokes.push(stroke);
+    if (this.zamStrokes.length > 4000) this.zamStrokes.splice(0, this.zamStrokes.length - 4000);
+
     const cellW = this.iceW / this.zamCols;
     const cellH = this.iceH / this.zamRows;
-    const bladeX = z.x - Math.cos(z.angle) * 24;
-    const bladeY = z.y - Math.sin(z.angle) * 24;
-    const clearR = 44;
-    const minX = Math.min(z.x, bladeX) - clearR;
-    const maxX = Math.max(z.x, bladeX) + clearR;
-    const minY = Math.min(z.y, bladeY) - clearR;
-    const maxY = Math.max(z.y, bladeY) + clearR;
-
+    const minX = Math.min(from.x, bladeX) - halfW - cellW;
+    const maxX = Math.max(from.x, bladeX) + halfW + cellW;
+    const minY = Math.min(from.y, bladeY) - halfW - cellH;
+    const maxY = Math.max(from.y, bladeY) + halfW + cellH;
     const cMin = Math.max(0, Math.floor((minX - this.rinkLeft) / cellW));
     const cMax = Math.min(this.zamCols - 1, Math.floor((maxX - this.rinkLeft) / cellW));
     const rMin = Math.max(0, Math.floor((minY - this.rinkTop) / cellH));
     const rMax = Math.min(this.zamRows - 1, Math.floor((maxY - this.rinkTop) / cellH));
+    const sx = bladeX - from.x;
+    const sy = bladeY - from.y;
+    const segL2 = sx * sx + sy * sy;
 
     let clearedThisTick = 0;
     for (let r = rMin; r <= rMax; r++) {
       for (let c = cMin; c <= cMax; c++) {
         const idx = r * this.zamCols + c;
-        if (this.zamGrid[idx] === 1) {
-          const cx = this.rinkLeft + (c + 0.5) * cellW;
-          const cy = this.rinkTop + (r + 0.5) * cellH;
-          if (hypot(cx - z.x, cy - z.y) <= clearR || hypot(cx - bladeX, cy - bladeY) <= clearR) {
-            this.zamGrid[idx] = 2;
-            this.zamClearedCells++;
-            clearedThisTick++;
-          }
+        if (this.zamGrid[idx] !== 1) continue;
+        const cx = this.rinkLeft + (c + 0.5) * cellW;
+        const cy = this.rinkTop + (r + 0.5) * cellH;
+        const t = segL2 > 0 ? clamp(((cx - from.x) * sx + (cy - from.y) * sy) / segL2, 0, 1) : 0;
+        const d = hypot(cx - (from.x + sx * t), cy - (from.y + sy * t));
+        if (d <= halfW) {
+          this.zamGrid[idx] = 2;
+          this.zamClearedCells++;
+          clearedThisTick++;
         }
       }
     }
 
     // Crisp shaved-snow spray & fresh-water mist from the rear conditioner towel
     if (clearedThisTick > 0 && Math.random() < 0.65) {
-      this.spawnSparks(bladeX, bladeY, Math.random() < 0.5 ? "#ffffff" : "#bae6fd", 2);
+      this.spawnSparks(bladeX + (Math.random() - 0.5) * this.zamCondW * 0.8, bladeY, Math.random() < 0.5 ? "#ffffff" : "#bae6fd", 2);
     }
 
     z.pctCleared = this.zamValidCells > 0 ? Math.min(100, (this.zamClearedCells / this.zamValidCells) * 100) : 0;
     if (z.pctCleared >= 98.5) {
-      // Snap remaining 1-2 micro-cells so the entire sheet gleams at 100%!
       for (let i = 0; i < this.zamGrid.length; i++) {
         if (this.zamGrid[i] === 1) this.zamGrid[i] = 2;
       }
       this.zamClearedCells = this.zamValidCells;
       z.pctCleared = 100;
+      this.zamFinishedClear = true;
       sound.goal();
       this.finished = true;
       const secs = z.timeMs / 1000;
-      const grade = secs <= 38 ? "S" : secs <= 55 ? "A" : "B";
+      // Grade thresholds scaled for the slower (~35%) HD-20 driving speed
+      const grade = secs <= 58 ? "S" : secs <= 84 ? "A" : "B";
       this.onFinish({
         mode: "skills_zamboni",
         timeMs: Math.round(z.timeMs),

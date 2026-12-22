@@ -429,11 +429,27 @@ function renderSeason() {
 // =========================================================================
 // LINEUP / LOCKER (DRAG-AND-DROP + TAP-TO-SWAP — ZERO NUMERIC STATS!)
 // =========================================================================
+function lastNameOf(p) {
+  return String(p.name || "").trim().split(/\s+/).slice(-1)[0] || "";
+}
+
+function compareByLastName(a, b) {
+  const la = lastNameOf(a).toLowerCase();
+  const lb = lastNameOf(b).toLowerCase();
+  if (la !== lb) return la < lb ? -1 : 1;
+  const fa = String(a.name || "").trim().split(/\s+/)[0].toLowerCase();
+  const fb = String(b.name || "").trim().split(/\s+/)[0].toLowerCase();
+  if (fa !== fb) return fa < fb ? -1 : 1;
+  return (a.number || 0) - (b.number || 0);
+}
+
 function renderLineup() {
   renderDifficultyPills("lineup-diff-row");
   const activeIds = new Set([...state.lineup.offense, ...state.lineup.defense, state.lineup.goalie]);
   // Anyone not starting (offense / defense / goalie) is on the bench — including #75 Logan if benched.
-  const benchPlayers = HOGS_ROSTER.filter((p) => !activeIds.has(p.id));
+  // HD-20: bench is sorted strictly alphabetically by LAST name (then first name, then number) —
+  // never grouped or ranked by size tier.
+  const benchPlayers = HOGS_ROSTER.filter((p) => !activeIds.has(p.id)).sort(compareByLastName);
 
   const makeCard = (playerId, loc) => {
     const p = HOGS_BY_ID[playerId];
@@ -520,7 +536,7 @@ function renderSkills() {
   state.skillsRecords = loadSkillsRecords();
   const chips = $("skills-skater-list");
   chips.innerHTML = "";
-  for (const p of HOGS_ROSTER) {
+  for (const p of [...HOGS_ROSTER].sort(compareByLastName)) {
     if (p.role !== "skater") continue;
     const b = document.createElement("button");
     b.className = `skater-chip ${state.selectedSkillsSkaterId === p.id ? "active" : ""}`;
