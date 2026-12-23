@@ -944,6 +944,17 @@ export class HogsSim {
     return true;
   }
 
+  // HD-38c: hidden Easter egg - #47's blue-line aura / charge boost / one-timer capture / fireball
+  // only happen when a HUMAN is actively controlling him. An AI-run #47 (a Hogs teammate the user
+  // isn't controlling, or the 5 s idle auto-play skating the user's #47) shoots completely normally.
+  isHumanBlue47(s) {
+    if (!s || s.id !== "benjamin47" || s.team !== "hogs") return false;
+    if (!s.traits || !s.traits.blueLineHadouken) return false;
+    if (this.controlledId !== s.id || this.idleAutoplay) return false;
+    if (this.mode === "skills_shootout" || this.phase === "shootout") return false;
+    return true;
+  }
+
   // HD-38: true while #47 is winding up / charging his blue-line shot (aura is showing).
   isBlueShotCharging(s) {
     if (!s || !s.traits || !s.traits.blueLineHadouken) return false;
@@ -1152,10 +1163,8 @@ export class HogsSim {
       }
 
       // #47 Benjamin blue-line energy check (ONLY on the blue line!)
-      s.blueSparkActive = !!(s.traits.blueLineHadouken && this.isOnBlueLine(s));
-      if (s.blueSparkActive && Math.random() < 0.45) {
-        this.spawnSparks(s.x, s.y, "#38bdf8", 1);
-      }
+      // HD-38c: only human-controlled #47 can arm the hidden blue-line shot; no idle pre-shot sparks.
+      s.blueSparkActive = !!(s.traits.blueLineHadouken && this.isOnBlueLine(s) && this.isHumanBlue47(s));
       if (s.blueWindup) this.stepBlueWindup(s, dt);
       else s.blueChargeGlow = this.isBlueShotCharging(s) ? Math.min(1, 0.35 + s.charge * 0.65) : 0;
 
@@ -1274,17 +1283,17 @@ export class HogsSim {
     } else if (this.input.shootHeld) {
       if (hasPuck) {
         // #47 Benjamin charges ~4x faster on the blue line!
-        const chargeRate = s.blueSparkActive ? 4.2 : 1.05;
+        const chargeRate = (s.blueSparkActive && this.isHumanBlue47(s)) ? 4.2 : 1.05;
         s.charge = Math.min(1, s.charge + dt * chargeRate);
         // HD-38: holding Shoot on the offensive blue line starts the sparkly aura immediately
-        if (s.blueSparkActive && s.traits.blueLineHadouken) {
+        if (s.blueSparkActive && s.traits.blueLineHadouken && this.isHumanBlue47(s)) {
           s.blueWindup = { t: 0, charge: s.charge, released: false, byPlayer: true };
           s.blueChargeGlow = 0.35;
           sound.blueCharge();
         }
       } else if (s.oneTimerWindow > 0 && hypot(this.puck.x - s.x, this.puck.y - s.y) < 58 && !this.puck.ownerId) {
         // Immediate one-timer strike!
-        if (s.traits.blueLineHadouken && s.blueSparkActive && this.isOnBlueLine(s) && this.puck.lastTeam === "hogs") {
+        if (s.traits.blueLineHadouken && s.blueSparkActive && this.isOnBlueLine(s) && this.puck.lastTeam === "hogs" && this.isHumanBlue47(s)) {
           // HD-38b: true blue-line one-timer -> channel the incoming pass onto #47's stick and play
           // the sparkly aura wind-up, then launch the blue fireball (keeps the one-timer flag so the
           // ONE-TIMER! banner still only appears after a scored goal).
@@ -1303,7 +1312,7 @@ export class HogsSim {
       }
     } else if (s.charge > 0) {
       if (hasPuck) {
-        if (s.blueSparkActive) {
+        if (s.blueSparkActive && this.isHumanBlue47(s)) {
           // HD-38: tap or hold-release on the offensive blue line -> visible aura wind-up beat first
           s.blueWindup = { t: 0, charge: s.charge, released: true, byPlayer: true };
           s.blueChargeGlow = 0.35;
@@ -2149,9 +2158,10 @@ export class HogsSim {
       shooter.dekeOffset = 0;
       shooter.dekeCooldown = Math.max(shooter.dekeCooldown, 0.55);
     }
-    // HD-38: any #47 shot attempt from the offensive blue line (tap, hold, one-timer, AI) first
-    // plays the sparkly-aura wind-up beat, then launches as the blue fireball.
-    if (!shooter._blueRelease && shooter.blueSparkActive && this.isOnBlueLine(shooter) && this.puck.ownerId === shooter.id) {
+    // HD-38c: only a shot started by a HUMAN actively controlling #47 from the offensive blue line
+    // plays the sparkly-aura wind-up beat and launches as the blue fireball. AI / idle auto-play
+    // shots from #47 are completely normal shots.
+    if (!shooter._blueRelease && shooter.blueSparkActive && this.isOnBlueLine(shooter) && this.puck.ownerId === shooter.id && this.isHumanBlue47(shooter)) {
       if (!shooter.blueWindup) {
         shooter.blueWindup = { t: 0, charge: Math.max(charge, 0.6), released: true, byPlayer: false };
         shooter.blueChargeGlow = 0.35;
@@ -2163,7 +2173,7 @@ export class HogsSim {
     if (shooter.blueWindup && !shooter._blueRelease) return;
     // HD-38b: the wind-up locked blue-line eligibility at its start, so the release is a fireball
     // even if #47 glided slightly out of the 28px band during the beat.
-    const isHadouken = !!(shooter._blueRelease && shooter.traits.blueLineHadouken &&
+    const isHadouken = !!(shooter._blueRelease && shooter.traits.blueLineHadouken && this.isHumanBlue47(shooter) &&
       this.mode !== "skills_shootout" && this.phase !== "shootout");
     // HD-23 fresh-ice shot curve: tap wrist ~700 px/s -> full slap ~990 px/s
     const baseSpd = (615 + charge * 255) * PUCK_SPEED_SCALE;

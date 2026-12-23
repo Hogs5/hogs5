@@ -4410,7 +4410,7 @@ export function drawSkater(ctx, sim, s) {
 
   // Classic NHL 2002 (GBA) Blue 5-Point Pixel Star under user-controlled skater!
   if (isControlled && sim.mode !== "skills_zamboni") {
-    const starCol = s.blueSparkActive ? "#38bdf8" : "#1d4ed8";
+    const starCol = "#1d4ed8"; // HD-38c: no pre-shot hint for the hidden blue-line shot
     const sr = r * spriteScale;
     drawGbaStar(ctx, 0, footY - 1, sr + 11, (sr + 11) * 0.46, "#0b1220", "#0b1220");
     drawGbaStar(ctx, 0, footY - 1, sr + 9, (sr + 9) * 0.46, starCol, "#1e3a8a");
@@ -4425,16 +4425,8 @@ export function drawSkater(ctx, sim, s) {
   const blueCharging = !!(s.traits && s.traits.blueLineHadouken && sim.isBlueShotCharging && sim.isBlueShotCharging(s));
   if (blueCharging) {
     drawBlueChargeAuraBack(ctx, sim, s, sr0, footY);
-  } else if (s.blueSparkActive) {
-    // subtle "armed on the blue line" pixel glints at his skates (no full aura until he shoots)
-    const tw = Math.floor((sim.elapsed || 0) * 10);
-    ctx.fillStyle = "#7dd3fc";
-    for (let i = 0; i < 3; i++) {
-      const a = (tw + i * 2) % 6;
-      const gx = Math.round(-sr0 - 6 + i * (sr0 + 6) + ((a % 2) ? 2 : 0));
-      ctx.fillRect(gx, footY - 4 - (a % 3) * 2, 3, 3);
-    }
   }
+  // HD-38c: hidden Easter egg - no idle glints while #47 merely stands/skates on the blue line.
 
   if (s.onFire) {
     const pulse = Math.round(Math.cos(sim.elapsed * 18) * 2);

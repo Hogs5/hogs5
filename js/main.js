@@ -1371,7 +1371,9 @@ function updateChargeRings(sim) {
   const ctrl = sim.skaters?.find((s) => s.id === sim.controlledId);
   const shotCharge = ctrl ? ctrl.charge || 0 : 0;
   const passCharge = ctrl ? ctrl.passCharge || 0 : 0;
-  const spark = !!(ctrl && ctrl.blueSparkActive);
+  // HD-38c: hidden Easter egg - the SHOOT ring only turns blue DURING the active blue-line wind-up
+  // aura (after the human pressed Shoot), never before as a pre-shot hint.
+  const spark = !!(ctrl && sim.isBlueShotCharging && sim.isBlueShotCharging(ctrl));
   const ring = $("charge-ring");
   if (ring) {
     const circ = 276.46;
