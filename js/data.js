@@ -34,117 +34,117 @@ export const HOGS_ROSTER = [
   {
     id: "connor18", number: 18, name: "Connor Donohue", shortName: "Connor", role: "skater", defaultPos: "D",
     tier: "big", build: 1.00, helmet: HELMET.black, pants: "black", ponytail: null, hair: "brown",
-    traits: { skate: 1.02, shotPower: 1.24, aim: 0.24, grit: 1.25, hitsToStrip: 2, stripInOne: true, heroDefense: true, intercept: 1.0 }
+    traits: { skate: 1.02, shotPower: 1.24, aim: 0.24, grit: 1.15, hitter: false, hitsToStrip: 2, stripInOne: true, heroDefense: true, intercept: 1.0 }
   },
   {
     id: "wyatt97", number: 97, name: "Wyatt Guffey", shortName: "Wyatt", role: "skater", defaultPos: "F",
     tier: "big", build: 1.00, helmet: HELMET.red, pants: "black", ponytail: null, hair: "dirty blonde",
-    traits: { skate: 1.08, shotPower: 1.14, aim: 0.50, grit: 1.15, agility: 1.20, hitsToStrip: 2, intercept: 1.05 }
+    traits: { skate: 1.08, shotPower: 1.14, aim: 0.50, grit: 1.10, hitter: false, agility: 1.20, hitsToStrip: 2, intercept: 1.05 }
   },
   {
     id: "carter42", number: 42, name: "Carter Thomas", shortName: "Carter", role: "skater", defaultPos: "D",
     tier: "big", build: 1.00, helmet: HELMET.black, pants: "black", ponytail: null, shield: "fishbowl", hair: "brown",
-    traits: { skate: 0.98, shotPower: 1.12, aim: 0.36, grit: 1.45, hitsToStrip: 3, intercept: 1.05 }
+    traits: { skate: 0.98, shotPower: 1.12, aim: 0.36, grit: 1.12, hitter: false, hitsToStrip: 3, intercept: 1.05 }
   },
 
   // --- LARGE (build 0.99) ---
   {
     id: "ezra82", number: 82, name: "Ezra Lerner", shortName: "Ezra", role: "skater", defaultPos: "D",
     tier: "large", build: 0.99, helmet: HELMET.black, pants: "black", ponytail: null, hair: "brownish-black",
-    traits: { skate: 1.14, shotPower: 1.16, aim: 0.46, grit: 1.42, aggression: 1.45, hitsToStrip: 2, heroDefense: true, intercept: 1.1 }
+    traits: { skate: 1.14, shotPower: 1.16, aim: 0.46, grit: 1.50, aggression: 1.55, hitter: true, hitsToStrip: 2, heroDefense: true, intercept: 1.1 }
   },
   {
     id: "jack83", number: 83, name: "Jack Jenkins", shortName: "Jack", nickname: "Big Jack", role: "skater", defaultPos: "F",
     tier: "large", build: 0.99, helmet: HELMET.black, pants: "black", ponytail: null, hair: "brown",
-    traits: { skate: 1.05, shotPower: 1.12, aim: 0.42, grit: 1.35, hitsToStrip: 2, intercept: 1.85 }
+    traits: { skate: 1.05, shotPower: 1.12, aim: 0.42, grit: 1.42, aggression: 1.45, hitter: true, hitsToStrip: 2, intercept: 1.85 }
   },
   {
     id: "brody7", number: 7, name: "Brody Grabe", shortName: "Brody", role: "skater", defaultPos: "F",
     tier: "large", build: 0.99, helmet: HELMET.white, pants: "black", ponytail: null, shield: "fishbowl", hair: "dirty blonde",
-    traits: { skate: 1.05, shotPower: 1.06, aim: 0.40, grit: 1.12, hitsToStrip: 2, intercept: 1.05 }
+    traits: { hitter: false, skate: 1.05, shotPower: 1.06, aim: 0.40, grit: 1.12, hitsToStrip: 2, intercept: 1.05 }
   },
   {
     id: "thomas28", number: 28, name: "Thomas Pelliccio", shortName: "Thomas", role: "skater", defaultPos: "F",
     tier: "large", build: 0.99, helmet: HELMET.black, pants: "black", ponytail: "long", shield: "fishbowl", hair: "brown",
-    traits: { skate: 1.06, shotPower: 1.05, aim: 0.41, grit: 1.14, hitsToStrip: 2, intercept: 1.08 }
+    traits: { hitter: false, skate: 1.06, shotPower: 1.05, aim: 0.41, grit: 1.12, hitsToStrip: 2, intercept: 1.08 }
   },
 
   // --- AVERAGE (build 0.987) ---
   {
     id: "zane9", number: 9, name: "Zane Greiner", shortName: "Zane", role: "skater", defaultPos: "F",
     tier: "average", build: 0.987, helmet: HELMET.black, pants: "black", ponytail: null, hair: "reddish-brown",
-    traits: { skate: 1.10, shotPower: 1.04, aim: 0.42, grit: 1.85, agility: 1.28, hitsToStrip: 2, intercept: 1.15 }
+    traits: { skate: 1.10, shotPower: 1.04, aim: 0.42, grit: 1.08, hitter: false, agility: 1.28, pokeTenacity: 1.6, balance: 1.30, hitsToStrip: 3, intercept: 1.15 }
   },
   {
     id: "benjamin47", number: 47, name: "Benjamin Brenner", shortName: "Benjamin", nickname: "Benny", role: "skater", defaultPos: "D",
     tier: "average", build: 0.987, helmet: HELMET.black, pants: "black", ponytail: null, hair: "brownish-black",
-    traits: { skate: 1.07, shotPower: 1.08, aim: 0.45, grit: 1.12, hitsToStrip: 2, blueLineHadouken: true, intercept: 1.05 }
+    traits: { skate: 1.07, shotPower: 1.08, aim: 0.45, grit: 1.10, hitter: false, hitsToStrip: 2, blueLineHadouken: true, intercept: 1.05 }
   },
   {
     id: "karen74", number: 74, name: "Karen Zhang", shortName: "Karen", role: "skater", defaultPos: "D",
     tier: "average", build: 0.987, helmet: HELMET.black, pants: "black", ponytail: "short", hair: "black",
-    traits: { skate: 1.16, shotPower: 1.08, aim: 0.43, grit: 1.40, hitsToStrip: 2, bigHitQueen: true, intercept: 1.12 }
+    traits: { skate: 1.16, shotPower: 1.08, aim: 0.43, grit: 1.46, aggression: 1.50, hitter: true, hitsToStrip: 2, bigHitQueen: true, intercept: 1.12 }
   },
   {
     id: "hawkins26", number: 26, name: "Hawkins Ackereizen", shortName: "Hawkins", role: "skater", defaultPos: "F",
     tier: "average", build: 0.987, helmet: HELMET.red, pants: "red", ponytail: null, hair: "brown",
-    traits: { skate: 1.11, shotPower: 1.10, aim: 0.46, grit: 1.22, agility: 1.12, hitsToStrip: 2, intercept: 1.14 }
+    traits: { skate: 1.11, shotPower: 1.10, aim: 0.46, grit: 1.36, aggression: 1.38, hitter: true, agility: 1.12, hitsToStrip: 2, intercept: 1.14 }
   },
   {
     id: "alexander5", number: 5, name: "Alexander Davis", shortName: "Alexander", role: "skater", defaultPos: "F",
     tier: "average", build: 0.987, helmet: HELMET.black, pants: "black", ponytail: null, hair: "brown",
-    traits: { skate: 1.15, shotPower: 1.12, aim: 0.46, grit: 1.10, hitsToStrip: 2, intercept: 1.05 }
+    traits: { hitter: false, skate: 1.15, shotPower: 1.12, aim: 0.46, grit: 1.10, hitsToStrip: 2, intercept: 1.05 }
   },
   {
     id: "isaac8", number: 8, name: "Isaac Benham", shortName: "Isaac", role: "skater", defaultPos: "F",
     tier: "average", build: 0.987, helmet: HELMET.black, pants: "black", ponytail: null, hair: "dirty blonde",
-    traits: { skate: 1.05, shotPower: 1.14, aim: 0.44, grit: 1.32, hitsToStrip: 2, intercept: 1.06 }
+    traits: { hitter: false, skate: 1.05, shotPower: 1.14, aim: 0.44, grit: 1.12, hitsToStrip: 2, intercept: 1.06 }
   },
   {
     id: "pierce13", number: 13, name: "Pierce Schreiber", shortName: "Pierce", role: "skater", defaultPos: "F",
     tier: "average", build: 0.987, helmet: HELMET.black, pants: "black", ponytail: null, shield: "fishbowl", hair: "brown",
-    traits: { skate: 1.07, shotPower: 1.06, aim: 0.42, grit: 1.14, hitsToStrip: 2, intercept: 1.08 }
+    traits: { hitter: false, skate: 1.07, shotPower: 1.06, aim: 0.42, grit: 1.12, hitsToStrip: 2, intercept: 1.08 }
   },
   {
     id: "sofia24", number: 24, name: "Sofia Small", shortName: "Sofia", role: "skater", defaultPos: "F",
     tier: "average", build: 0.987, helmet: HELMET.black, pants: "black", ponytail: "long", hair: "brown",
-    traits: { skate: 1.08, shotPower: 1.04, aim: 0.42, grit: 1.12, hitsToStrip: 2, intercept: 1.06 }
+    traits: { hitter: false, skate: 1.08, shotPower: 1.04, aim: 0.42, grit: 1.12, hitsToStrip: 2, intercept: 1.06 }
   },
 
   // --- IN-BETWEEN (build 0.985) ---
   {
     id: "nico96", number: 96, name: "Nicolas Boytor", shortName: "Nico", role: "skater", defaultPos: "F",
     tier: "inbetween", build: 0.985, helmet: HELMET.white, pants: "black", ponytail: null, hair: "black",
-    traits: { skate: 1.21, shotPower: 1.06, aim: 0.53, grit: 1.08, agility: 1.18, hitsToStrip: 2, intercept: 1.12 }
+    traits: { hitter: false, skate: 1.21, shotPower: 1.06, aim: 0.53, grit: 1.08, agility: 1.18, hitsToStrip: 2, intercept: 1.12 }
   },
 
   // --- SMALL (build 0.98) ---
   {
     id: "oliver99", number: 99, name: "Oliver Dwyer", shortName: "Oliver", role: "skater", defaultPos: "D",
     tier: "small", build: 0.98, helmet: HELMET.black, pants: "black", ponytail: null, hair: "blonde",
-    traits: { skate: 1.17, shotPower: 1.02, aim: 0.55, grit: 1.02, agility: 1.20, hitsToStrip: 2, intercept: 1.10 }
+    traits: { hitter: false, skate: 1.17, shotPower: 1.02, aim: 0.55, grit: 1.02, agility: 1.20, hitsToStrip: 2, intercept: 1.10 }
   },
   {
     id: "amelia38", number: 38, name: "Amelia Davis", shortName: "Amelia", role: "skater", defaultPos: "F",
     tier: "small", build: 0.98, helmet: HELMET.black, pants: "black", ponytail: "long", hair: "dirty blonde",
-    traits: { skate: 1.16, shotPower: 1.00, aim: 0.45, grit: 1.18, agility: 1.22, hitsToStrip: 2, stripInOne: true, intercept: 1.18 }
+    traits: { hitter: false, skate: 1.16, shotPower: 1.00, aim: 0.45, grit: 1.12, agility: 1.22, hitsToStrip: 2, stripInOne: true, intercept: 1.18 }
   },
   {
     id: "lionel14", number: 14, name: "Lionel Garcia", shortName: "Lionel", role: "skater", defaultPos: "D",
     tier: "small", build: 0.98, helmet: HELMET.white, pants: "black", ponytail: null, shield: "fishbowl", hair: "brownish-black",
-    traits: { skate: 1.18, shotPower: 1.00, aim: 0.44, grit: 1.18, agility: 1.20, hitsToStrip: 2, stripInOne: true, intercept: 1.18 }
+    traits: { hitter: false, skate: 1.18, shotPower: 1.00, aim: 0.44, grit: 1.12, agility: 1.20, hitsToStrip: 2, stripInOne: true, intercept: 1.18 }
   },
   {
     id: "lucas17", number: 17, name: "Lucas Solander", shortName: "Lucas", role: "skater", defaultPos: "F",
     tier: "small", build: 0.98, helmet: HELMET.royal, pants: "black", ponytail: null, hair: "blonde",
-    traits: { skate: 1.28, shotPower: 1.00, aim: 0.45, grit: 1.06, agility: 1.26, hitsToStrip: 2, intercept: 1.14 }
+    traits: { skate: 1.28, shotPower: 1.00, aim: 0.45, grit: 1.05, hitter: false, agility: 1.32, hitsToStrip: 2, intercept: 1.14 }
   },
 
   // --- GOALIE (simple mask style, NOT full traditional cage) ---
   {
     id: "logan75", number: 75, name: "Logan Emrich", shortName: "Logan", role: "goalie", defaultPos: "G",
     tier: "average", build: 1.02, helmet: HELMET.black, pants: "black", ponytail: null, hair: "brown", customMask: "hogs_logan",
-    traits: { skate: 0.96, shotPower: 0.95, aim: 0.40, grit: 1.20, hitsToStrip: 3, intercept: 1.30 }
+    traits: { hitter: false, skate: 0.96, shotPower: 0.95, aim: 0.40, grit: 1.12, hitsToStrip: 3, intercept: 1.30 }
   },
 ];
 
@@ -764,16 +764,16 @@ export const DIFFICULTIES = {
     aiSpeed: 1.03,
     shootoutAiSpeed: 1.07, // skills shootout opponent pace unchanged by HD-32
     aiShotAcc: 0.56,
-    aiShotFreq: 0.060,
+    aiShotFreq: 0.045,
     aiPassChance: 0.70,
-    aiAggression: 1.00,
+    aiAggression: 0.88,
     aiRandomness: 0.00,
     goalieReact: 0.90,
     aiDecisionDelay: 0.08,
     aiReactionDelay: 0.10,
     aiBreakawayDrive: 0.30,
     aiShotSelect: 0.85,
-    aiPokeChance: 0.09,
+    aiPokeChance: 0.066,
   },
 };
 

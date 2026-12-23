@@ -40,6 +40,9 @@ const FACEOFF_GOAL_DURATION = 1.1;
 
 // HD-32: convert a per-frame probability tuned at 60 Hz into the equivalent probability for this
 // step's dt, so 60 Hz and 120 Hz devices roll AI decisions at the same average rate per second.
+// Hogs non-hitter AI poke-check chance per frame @60Hz when contesting the puck carrier.
+const HOGS_AI_POKE_CHANCE = 0.12;
+
 function chancePerStep(p60, dt) {
   if (!(p60 > 0) || !(dt > 0)) return 0;
   if (p60 >= 1) return 1;
@@ -222,7 +225,7 @@ export class HogsSim {
       lastShooterId: null,
       isOneTimer: false,
       hadouken: false,
-      isDirtyDangle: false,
+      isDirtyDangle: false, shotSeq: 0,
       pickupLock: 0,
       trail: [],
     };
@@ -1027,6 +1030,7 @@ export class HogsSim {
     // Update all skaters
     for (const s of this.skaters) {
       if (s.hitCooldown > 0) s.hitCooldown = Math.max(0, s.hitCooldown - dt);
+      if (s.pokeRecoverLock > 0) s.pokeRecoverLock = Math.max(0, s.pokeRecoverLock - dt);
       if (s.stunTimer > 0) {
         s.stunTimer = Math.max(0, s.stunTimer - dt);
         if (s.dekeTimer > 0) { s.dekeTimer = 0; s.dekeOffset = 0; s.dekeCooldown = Math.max(s.dekeCooldown, 0.55); }
@@ -1401,6 +1405,12 @@ export class HogsSim {
         ty = clamp(this.puck.y + (isHogs ? -155 : 155), this.rinkTop + 140, this.rinkBottom - 140);
         desire = isHeroDef ? 0.96 : 0.86;
       }
+      if (isHogs && s.traits.hitter !== true && !jumpLane) {
+        // Non-hitting Hogs: slide away from the nearest defender into open ice to get open for a pass.
+        const open = this.openSpaceOffset(s, tx, ty);
+        tx = open.x;
+        ty = open.y;
+      }
       if (jumpLane) {
         // HD-26: jump up into the open lane ahead of the puck for a breakaway stretch pass
         tx = clamp(this.centerX + (s.lane || 0) * 90, this.rinkLeft + 70, this.rinkRight - 70);
@@ -1417,11 +1427,29 @@ export class HogsSim {
         // HD-32: opponents hesitate briefly after a turnover / loose puck (aiReactionDelay).
         if (!isHogs && s.aiReactTimer > 0) desire = 0.35;
         const dOwner = owner ? hypot(owner.x - s.x, owner.y - s.y) : Infinity;
-        if (owner && owner.team !== s.team && dOwner < s.radius + owner.radius + 14 && s.hitCooldown <= 0) {
-          const hitProb = (isHogs ? 0.14 : 0.05 + this.diff.aiAggression * 0.10) * (isHogs ? 1 : lever);
+        // Hogs roster play-style: only the 4 Hogs hitters (#82, #74, #83, #26) throw AI body checks,
+        // in proportion to their aggression. Everyone else on the Hogs contests with stick pokes.
+        const hogsHitter = isHogs && s.traits.hitter === true;
+        if (owner && owner.team !== s.team && dOwner < s.radius + owner.radius + 14 && s.hitCooldown <= 0 &&
+            (!isHogs || hogsHitter)) {
+          const hitProb = isHogs ? 0.14 * ((s.traits.aggression || 1.0) / 1.45)
+            : (0.05 + this.diff.aiAggression * 0.10) * lever;
           if (Math.random() < chancePerStep(hitProb, actDt)) this.performHitOrPoke(s);
         }
         // HD-32: opponent defensive poke-check pressure (aiPokeChance), telegraphed by the poke animation.
+        if (isHogs && s.traits.hitter !== true && owner && owner.team !== s.team &&
+            dOwner < s.radius + owner.radius + 26 + ((s.traits.pokeTenacity || 1) - 1) * 12 &&
+            s.pokeCooldown <= 0 && s.pokeTimer <= 0) {
+          // Non-hitting Hogs AI: stick poke checks (rate scaled by pokeTenacity; #9 Zane is tenacious).
+          const pokeProb = HOGS_AI_POKE_CHANCE * (s.traits.pokeTenacity || 1);
+          if (Math.random() < chancePerStep(pokeProb, actDt)) {
+            const pdx = owner.x - s.x, pdy = owner.y - s.y;
+            const pdl = hypot(pdx, pdy) || 1;
+            s.dirX = pdx / pdl;
+            s.dirY = pdy / pdl;
+            this.performPoke(s);
+          }
+        }
         if (!isHogs && owner && owner.team !== s.team && (this.diff.aiPokeChance || 0) > 0 &&
             dOwner < s.radius + owner.radius + 26 && s.pokeCooldown <= 0 && s.pokeTimer <= 0) {
           if (Math.random() < chancePerStep(this.diff.aiPokeChance * lever, actDt)) {
@@ -1432,6 +1460,16 @@ export class HogsSim {
             this.performPoke(s);
           }
         }
+      } else if (isHogs && s.traits.hitter !== true && owner && owner.team !== s.team &&
+                 hypot(owner.x - s.x, owner.y - s.y) < s.radius + owner.radius + 26 + ((s.traits.pokeTenacity || 1) - 1) * 12 &&
+                 s.pokeCooldown <= 0 && s.pokeTimer <= 0 &&
+                 Math.random() < chancePerStep(HOGS_AI_POKE_CHANCE * (s.traits.pokeTenacity || 1), dt)) {
+        // Non-hitting Hogs covering nearby: stick-poke the carrier even when a teammate is the primary chaser.
+        const pdx = owner.x - s.x, pdy = owner.y - s.y;
+        const pdl = hypot(pdx, pdy) || 1;
+        s.dirX = pdx / pdl;
+        s.dirY = pdy / pdl;
+        this.performPoke(s);
       } else if (s.slot === "D") {
         // Defend slot
         tx = clamp(this.centerX + s.lane * 100, this.rinkLeft + 75, this.rinkRight - 75);
@@ -1472,6 +1510,28 @@ export class HogsSim {
       const dl = hypot(s.dirX, s.dirY) || 1;
       s.dirX /= dl; s.dirY /= dl;
     }
+  }
+
+  // Non-hitting Hogs support: nudge a support spot away from the nearest opponent defender
+  // (within ~70 px of the spot) so the skater gets open for a pass instead of standing covered.
+  openSpaceOffset(s, tx, ty) {
+    let best = null;
+    let bestD = 95;
+    for (const o of this.skaters) {
+      if (o.team === s.team || o.role === "goalie") continue;
+      const d = hypot(o.x - tx, o.y - ty);
+      if (d < bestD) { bestD = d; best = o; }
+    }
+    if (!best) return { x: tx, y: ty };
+    let ax = tx - best.x;
+    let ay = ty - best.y;
+    const al = hypot(ax, ay);
+    if (al < 1) { ax = tx >= this.centerX ? 1 : -1; ay = 0; } else { ax /= al; ay /= al; }
+    const push = 60 * (1 - bestD / 95) + 14;
+    return {
+      x: clamp(tx + ax * push, this.rinkLeft + 60, this.rinkRight - 60),
+      y: clamp(ty + ay * push, this.rinkTop + 120, this.rinkBottom - 120),
+    };
   }
 
   // HD-32: opponent shot selection. A low-quality look = far from the net or a wide angle.
@@ -1625,9 +1685,10 @@ export class HogsSim {
           target.dekeCooldown = Math.max(target.dekeCooldown, 0.55);
         }
         const power = (attacker.mass / target.mass) * (attacker.traits.grit || 1.0) * dekeMitigate;
-        target.vx += nx * 210 * power;
-        target.vy += ny * 210 * power;
-        target.stunTimer = Math.max(target.stunTimer, 0.28 * dekeMitigate);
+        const balanceResist = target.traits.balance || 1.0; // #9 Zane: above-average skating balance
+        target.vx += nx * 210 * power / balanceResist;
+        target.vy += ny * 210 * power / balanceResist;
+        target.stunTimer = Math.max(target.stunTimer, 0.28 * dekeMitigate / balanceResist);
         target.animAction = "recoil";
         target.animDuration = 0.36;
         target.animTimer = 0.36;
@@ -1819,7 +1880,8 @@ export class HogsSim {
   checkPokeContact(attacker) {
     const p = this.puck;
     if (!p) return false;
-    const reach = 48; // 46-50 px stick reach from skater center
+    // 46-50 px stick reach from skater center; #9 Zane's poke tenacity extends it slightly.
+    const reach = 48 + ((attacker.traits.pokeTenacity || 1) - 1) * 8;
     const tipX = attacker.x + attacker.pokeDirX * reach;
     const tipY = attacker.y + attacker.pokeDirY * reach;
     const d = pointToSegDist(p.x, p.y, attacker.x, attacker.y, tipX, tipY);
@@ -1836,6 +1898,8 @@ export class HogsSim {
         owner.dekeCooldown = Math.max(owner.dekeCooldown, 0.55);
       }
       p.ownerId = null;
+      if (attacker.team === "hogs") owner.pokeRecoverLock = 0.6;
+      if (attacker.team === "hogs") owner.stunTimer = Math.max(owner.stunTimer, 0.28 / (owner.traits.balance || 1.0)); // stick-lift: poked carrier is briefly tied up and needs a beat to re-gather the loose puck
       p.pickupLock = 0.22;
     } else {
       p.pickupLock = 0.12;
@@ -1847,6 +1911,18 @@ export class HogsSim {
     p.vx = Math.cos(ang) * pokeSpd;
     p.vy = Math.sin(ang) * pokeSpd;
     p.lastTeam = attacker.team;
+    // Same safety as body-check strips: a Hogs poke in front of its own net that would send the
+    // loose puck back toward the Hogs goal is angled off toward the boards instead.
+    if (attacker.team === "hogs") {
+      const pspd = hypot(p.vx, p.vy) || 1;
+      if (p.vy / pspd > 0.25 && Math.abs(p.y - this.botGoalY) < 260) {
+        const sx = (p.x >= this.centerX ? 1 : -1) * 0.85;
+        const sy = -0.52;
+        const sl = hypot(sx, sy);
+        p.vx = (sx / sl) * pspd;
+        p.vy = (sy / sl) * pspd;
+      }
+    }
     p.hadouken = false;
     p.isOneTimer = false;
 
@@ -1899,6 +1975,7 @@ export class HogsSim {
     this.puck.pickupLock = 0.14;
     this.puck.lastTeam = passer.team;
     this.puck.lastShooterId = passer.id;
+    this.puck.shotSeq = (this.puck.shotSeq || 0) + 1; // new puck flight → fresh block roll
     this.puck.isOneTimer = false;
     this.puck.hadouken = false;
     this.puck.vx = ax * speed;
@@ -1947,6 +2024,7 @@ export class HogsSim {
     this.puck.pickupLock = 0.16;
     this.puck.lastTeam = shooter.team;
     this.puck.lastShooterId = shooter.id;
+    this.puck.shotSeq = (this.puck.shotSeq || 0) + 1; // new shot → skaters get a fresh block roll
     this.puck.isOneTimer = !!isOneTimer;
     this.puck.hadouken = isHadouken;
     this.puck.isDirtyDangle = !!(isHogs && shooter.dirtyDangleWindow > 0);
@@ -2048,6 +2126,7 @@ export class HogsSim {
       for (const s of this.skaters) {
         if (this.phase === "shootout" && !s.activeInShootout) continue;
         if (s.stunTimer > 0 || s.role === "goalie") continue;
+        if (s.pokeRecoverLock > 0) continue;
 
         const d = (!hitBoards && spd > 800)
           ? pointToSegDist(s.x, s.y, frameStartX, frameStartY, p.x, p.y)
@@ -2055,7 +2134,11 @@ export class HogsSim {
 
         // HD-32: symmetric shot blocks — skaters on either team have a 25% chance to block
         // a shot fired by the other team (was Hogs-only).
-        if (p.lastTeam && s.team !== p.lastTeam && spd > 360 && d < s.radius + p.r + 12) {
+        // Frame-rate parity: each skater gets ONE 25% block roll per shot. The roll is locked to
+        // the shot's shotSeq, so a puck that lingers in range for more frames (120 Hz) never earns extra rolls.
+        if (p.lastTeam && s.team !== p.lastTeam && spd > 360 && d < s.radius + p.r + 12 &&
+            s.blockRollSeq !== p.shotSeq) {
+          s.blockRollSeq = p.shotSeq;
           if (Math.random() < 0.25) {
             sound.save();
             p.vx *= -0.35;
