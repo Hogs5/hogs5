@@ -154,6 +154,18 @@ class SoundEngine {
     this.tone(166, 0.85, "sawtooth", 0.12, 162);
     this.noise(0.65, 950, 0.11, 0.7);
   }
+  // HD-40: hat trick — celebratory second horn blast (~0.35 s after the goal horn)
+  hatTrickHorn() {
+    if (this.muted || !this.ctx) return;
+    this.tone(146, 0.7, "sawtooth", 0.14, 142);
+    this.tone(184, 0.7, "sawtooth", 0.11, 180);
+    this.noise(0.5, 1100, 0.08, 0.8);
+  }
+  // HD-40: hat plops into a crew bucket / shovel
+  hatPlop() {
+    if (this.muted || !this.ctx) return;
+    this.tone(320, 0.05, "triangle", 0.05, 180);
+  }
   buzzer() {
     this.tone(112, 0.65, "sawtooth", 0.15, 108);
     this.tone(149, 0.65, "square", 0.09, 145);

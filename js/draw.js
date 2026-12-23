@@ -359,15 +359,24 @@ export function drawGame(ctx, canvas, sim) {
   if (sim.phase === "goal") {
     drawGoalCheerOverlay(g, sim);
   }
+  // HD-40: hat-trick crowd (about half the fans bare-headed, arms up after tossing hats)
+  if (sim.hatTrick && sim.hatTrick.active) drawHatTrickCrowdOverlay(g, sim);
+  // HD-40: Lane Arena dads' beers (Lane only) + Queen City Royals bottom-left mezzanine restaurant
+  drawLaneDadBeers(g, sim);
+  drawRoyalsMezzanine(g, sim);
 
   // 1c. Lane Arena (Red Rink @ WCC) heater-kid Easter egg + landmark overlays (dynamic, per frame)
   if (sim.rink && (sim.rink.isRedRink || sim.rink.id === "invisalign")) {
     drawLaneArenaLandmarks(g, sim);
-    drawLaneHeaterEasterEgg(g, sim);
   }
 
   // 2. Ice sheet, kickplate, dasher boards, glass stanchions, netting, Zamboni doors, lines & center logo
   drawIceSheet(g, sim);
+
+  // 2b. HD-40: hat-trick Zamboni doors swinging open for the ice crew
+  drawHatTrickDoors(g, sim);
+  // HD-40: heater kid drawn above the boards/glass so his full-concourse sprint is never hidden
+  if (sim.rink && (sim.rink.isRedRink || sim.rink.id === "invisalign")) drawLaneHeaterEasterEgg(g, sim);
 
   // 3. Championship banners (hanging at Hogs home rink / north rafters)
   if (sim.banners && sim.banners.length > 0 && sim.rink.isHogsHome) {
@@ -415,6 +424,9 @@ export function drawGame(ctx, canvas, sim) {
     if (bs && sim.isBlueShotCharging(bs)) drawBlueChargePuckCluster(g, sim, bs);
   }
 
+  // 6b. HD-40: hat-trick hats on the ice + ice-crew helpers
+  drawHatTrickOnIce(g, sim);
+
   // 7. Crisp 16-bit Pixel Sparks (blue line energy, hits, goals, cones, snow spray)
   for (const sp of sim.sparks) {
     g.globalAlpha = Math.max(0, Math.min(1, sp.ttl * 2.2));
@@ -434,6 +446,9 @@ export function drawGame(ctx, canvas, sim) {
 
   // 8b. Lane Arena heater-kid crowd cheer bubble (screen-space)
   drawLaneHeaterBubble(g, sim, bubbleView);
+
+  // 8c. HD-40: Queen City Royals mezzanine hockey-dad yells (screen-space)
+  drawRoyalsDadBubbles(g, sim, bubbleView);
 
   // 9. Classic NHL 2002 (GBA) Picture-in-Picture Faceoff Square (top-left inset during faceoffs!)
   // Scale the faceoff layout so its sprites/text rasterize at native resolution (crisp, not muddy)
@@ -5611,45 +5626,94 @@ function drawLaneHeaterEasterEgg(ctx, sim) {
     }
   }
 
-  // --- Heater Kid ---
+  // --- Heater Kid (HD-40: full-concourse sprint) ---
+  // Route: bottom-end bleachers / south end of the left concourse -> all the way UP the
+  // concourse strip beside the red stands -> across to the wall button below the corner organ
+  // -> press -> hustle back down the full concourse to the bottom-end bleachers.
+  // Phone view keeps the red stands' outer aisle on screen (the strip further left is off-screen on 390px phones),
+  // so the kid sprints up the outer aisle of the bottom-end bleachers / stands where players can see him.
+  const kidLaneX = L - 31; // HD-40: inner aisle beside the boards — fully on screen on 390px phones for the whole run
+  const kidStartY = sim.rinkBottom + 6; // bottom-end bleachers / south concourse
   let kidVisible = false;
   let kidX = kidBtnX;
   let kidY = kidBtnY;
   let frame = "kid_run1";
   let flip = false;
-  const runFrame = () => "kid_run" + (1 + (Math.floor(t * 10) % 4));
+  let faceNorth = true;
+  const RUN_UP = 5.0;
+  const runFrame = () => "kid_run" + (1 + (Math.floor(t * 14) % 4));
+  const ease = (k) => k;
   if (phase === "run") {
-    const k = Math.min(1, h.t / 2.2);
     kidVisible = true;
-    kidY = kidTopY + (kidBtnY - kidTopY) * k;
-    kidX = standX + 8 + (kidBtnX - standX - 8) * k;
+    const k = Math.min(1, h.t / RUN_UP);
+    if (k < 0.84) {
+      // sprint up the concourse
+      const kk = ease(k / 0.84);
+      kidX = kidLaneX;
+      kidY = kidStartY + (kidBtnY + 26 - kidStartY) * kk;
+    } else {
+      // cut across into the top of the red stands to the button
+      const kk = (k - 0.84) / 0.16;
+      kidX = kidLaneX + (kidBtnX - kidLaneX) * kk;
+      kidY = kidBtnY + 26 - 26 * kk;
+    }
     frame = runFrame();
+    faceNorth = true;
   } else if (phase === "press") {
     kidVisible = true;
     frame = "kid_press";
-    flip = true; // press sprite faces left; button is to the kid's right? see placement
-    flip = false;
   } else if (phase === "cheer") {
     kidVisible = true;
     frame = h.t < 0.25 ? "kid_press" : "kid_cheer";
     kidX = kidBtnX;
   } else if (phase === "return") {
-    const k = Math.min(1, h.t / 1.8);
+    const RET = 4.2;
+    const k = Math.min(1, h.t / RET);
     kidVisible = true;
-    kidY = kidBtnY + (kidTopY - kidBtnY) * k;
-    kidX = kidBtnX + (standX + 8 - kidBtnX) * k;
+    if (k < 0.14) {
+      const kk = k / 0.14;
+      kidX = kidBtnX + (kidLaneX - kidBtnX) * kk;
+      kidY = kidBtnY + 26 * kk;
+    } else {
+      const kk = (k - 0.14) / 0.86;
+      kidX = kidLaneX;
+      kidY = kidBtnY + 26 + (kidStartY - kidBtnY - 26) * kk;
+    }
     frame = runFrame();
-    flip = true; // jog back down into the stands (facing south)
+    faceNorth = false;
   }
+  // Run sprites are side views facing right: rotate them to run vertically along the concourse.
+  flip = !faceNorth;
   if (kidVisible) {
+    // HD-40: the phone camera pans with the puck, so the left concourse can slide off-screen.
+    // Keep the sprinting kid just inside the left screen edge so players always catch the full-length run.
+    const mtx = ctx.getTransform();
+    if (mtx.a > 0) {
+      const visLeft = (0 - mtx.e) / mtx.a;
+      const minX = visLeft + 19;
+      if (kidX < minX) kidX = minX;
+    }
+    const bob = frame.startsWith("kid_run") ? -Math.abs(Math.sin(t * 14)) * 3 : 0;
     // tiny drop shadow
     ctx.fillStyle = "rgba(0,0,0,0.28)";
     ctx.beginPath();
     ctx.ellipse(kidX, kidY + 1, 11, 3.5, 0, 0, Math.PI * 2);
     ctx.fill();
-    const kh = frame === "kid_cheer" ? 58 : frame === "kid_press" ? 56 : 44;
-    // Run sprites are upright side views facing right: keep them upright; mirror when jogging back south.
-    const ok = drawLaneSprite(ctx, frame, kidX, kidY, kh, { flipX: frame.startsWith("kid_run") ? flip : false });
+    // speed streaks behind a sprinting kid
+    if (frame.startsWith("kid_run")) {
+      ctx.fillStyle = "rgba(248,250,252,0.55)";
+      const dir = faceNorth ? 1 : -1;
+      for (let i = 0; i < 3; i++) {
+        const sy = kidY + dir * (8 + i * 5) + ((Math.floor(t * 30) + i) % 3);
+        ctx.fillRect(Math.round(kidX - 9 + i * 7), Math.round(sy), 4, 2);
+      }
+    }
+    const kh = frame === "kid_cheer" ? 58 : frame === "kid_press" ? 56 : 58;
+    const running = frame.startsWith("kid_run");
+    const ok = drawLaneSprite(ctx, frame, kidX, kidY + bob, kh, {
+      // Keep the side-view run sprites upright (rotating them swings the sprite off the left screen edge on phones)
+      flipX: running ? !faceNorth : false,
+    });
     if (!ok) {
       ctx.fillStyle = "#b91c1c";
       ctx.fillRect(kidX - 6, kidY - 26, 12, 18);
@@ -5671,4 +5735,450 @@ function drawLaneHeaterBubble(ctx, sim, view) {
   const text = h.cycle % 2 === 0 ? "WAY TO GO KID!" : "HEAT'S ON!";
   const p = worldToScreen(view, sim.rinkLeft - 72 + 4, sim.rinkTop + 236);
   drawSpeechBubble(ctx, view, text, p.x, p.y, { fontPx: 10.5, color: "#9f1239", topSafe: 62 });
+}
+
+// =========================================================================
+// HD-40: HAT-TRICK CELEBRATION DRAWING (crowd hat toss, hats on ice, ice crew)
+// =========================================================================
+function drawHatPixel(ctx, hat, x, y, scale = 1) {
+  const c = hat.color;
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  const rot = hat.rot || 0;
+  if (rot) ctx.rotate(rot);
+  ctx.scale(1.15 * scale, 1.15 * scale);
+  const R = (x0, y0, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x0, y0, w, h); };
+  const O = "#0b0f17";
+  if (hat.kind === "cap") {
+    // baseball cap seen from above/side: domed crown + stiff brim
+    const dir = hat.backwards ? -1 : 1;
+    R(-8, -8, 16, 12, O);
+    R(-10, 1, 20, 5, O);
+    R(dir > 0 ? 6 : -15, 0, 9, 5, O);
+    R(-7, -7, 14, 10, c);
+    R(-5, -9, 10, 2, O);
+    R(-4, -8, 8, 2, c);
+    R(-9, 2, 18, 3, c);
+    R(dir > 0 ? 7 : -14, 1, 7, 3, c);
+    R(dir > 0 ? 7 : -14, 3, 7, 1, "rgba(0,0,0,0.35)");
+    R(-5, -6, 3, 3, "rgba(255,255,255,0.55)"); // highlight
+    R(-1, -9, 2, 2, O); // crown button
+    R(-7, 1, 14, 1, "rgba(0,0,0,0.3)"); // brim seam
+  } else if (hat.kind === "beanie") {
+    // knit toque with folded cuff + pom-pom
+    R(-3, -13, 6, 5, O);
+    R(-2, -12, 4, 3, "#ffffff");
+    R(-8, -9, 16, 15, O);
+    R(-7, -8, 14, 9, c);
+    R(-7, 1, 14, 4, "#f1f5f9"); // folded cuff
+    for (let i = -6; i < 7; i += 3) R(i, 1, 1, 4, "#cbd5e1");
+    R(-5, -7, 2, 6, "rgba(255,255,255,0.4)");
+  } else {
+    // bucket hat: soft crown + wide drooping brim all around
+    R(-7, -9, 14, 8, O);
+    R(-12, -2, 24, 8, O);
+    R(-6, -8, 12, 6, c);
+    R(-11, -1, 22, 5, c);
+    R(-11, 2, 22, 2, "rgba(0,0,0,0.3)");
+    R(-6, -3, 12, 1, "rgba(0,0,0,0.35)");
+    R(-4, -7, 3, 2, "rgba(255,255,255,0.45)");
+  }
+  ctx.restore();
+}
+
+function drawHatTrickCrowdOverlay(ctx, sim) {
+  const h = sim.hatTrick;
+  if (!h || !h.active || h.t < 0.45) return;
+  const k = Math.min(1, (h.t - 0.45) / 0.25);
+  const id = sim.rink ? sim.rink.id : "";
+  const L = sim.rinkLeft, R = sim.rinkRight, T = sim.rinkTop, B = sim.rinkBottom;
+  // Spectator edges per rink: [x, yTop, yBottom] vertical strips, plus horizontal end strips
+  const strips = [];
+  if (id === "invisalign") strips.push([L - 72, T + 150, B - 50]);
+  else if (id === "charlotte") { strips.push([L - 68, T + 44, T + 36 + sim.iceH * 0.48]); }
+  else strips.push([L - 64, T + 60, B - 60]);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  const skins = ["#fde6c4", "#f5cfa0", "#e2b285", "#c58c5f"];
+  const jackets = ["#14161b", "#d42027", "#1e3a8a", "#334155", "#f8fafc", "#166534"];
+  let idx = 0;
+  const fan = (x, y, up) => {
+    idx++;
+    if (idx % 2 === 0) return; // ~half the crowd
+    const bob = Math.round(Math.abs(Math.sin(sim.elapsed * 9 + idx)) * 2 * k);
+    // jacket
+    ctx.fillStyle = jackets[idx % jackets.length];
+    ctx.fillRect(Math.round(x - 5), Math.round(y - 2 - bob), 10, 9);
+    // raised arms
+    const armUp = Math.round(7 * k);
+    ctx.fillStyle = jackets[idx % jackets.length];
+    ctx.fillRect(Math.round(x - 7), Math.round(y - 2 - armUp - bob), 2, armUp + 3);
+    ctx.fillRect(Math.round(x + 5), Math.round(y - 2 - armUp - bob), 2, armUp + 3);
+    ctx.fillStyle = skins[idx % skins.length];
+    ctx.fillRect(Math.round(x - 7), Math.round(y - 4 - armUp - bob), 2, 2);
+    ctx.fillRect(Math.round(x + 5), Math.round(y - 4 - armUp - bob), 2, 2);
+    // bare head (hat tossed!) with hair
+    ctx.fillStyle = skins[idx % skins.length];
+    ctx.fillRect(Math.round(x - 3), Math.round(y - 9 - bob), 6, 6);
+    ctx.fillStyle = idx % 3 === 0 ? "#78350f" : "#1f2937";
+    ctx.fillRect(Math.round(x - 3), Math.round(y - 10 - bob), 6, 2);
+  };
+  for (const [sx, y0, y1] of strips) {
+    for (let y = y0; y < y1; y += 26) {
+      for (const ox of [-22, 0, 22]) fan(sx + ox, y, true);
+    }
+  }
+  if (id === "charlotte") {
+    for (let x = L + 40; x < R - 40; x += 24) fan(x, T - 62 + ((x / 24) % 2) * 20, true);
+  }
+  ctx.restore();
+}
+
+function drawHatTrickDoors(ctx, sim) {
+  const h = sim.hatTrick;
+  if (!h || !h.active || h.doorOpen <= 0.01) return;
+  const north = h.north;
+  const doorY = north ? sim.rinkTop : sim.rinkBottom;
+  const outDir = north ? -1 : 1;
+  const doorW = 68;
+  const cx = sim.centerX;
+  ctx.save();
+  // dark tunnel opening
+  ctx.fillStyle = "#111827";
+  ctx.fillRect(cx - doorW * 0.5, north ? doorY - 12 : doorY, doorW, 12);
+  ctx.fillStyle = "#1f2937";
+  ctx.fillRect(cx - doorW * 0.6, north ? doorY - 40 : doorY + 2, doorW * 1.2, 38);
+  const swing = h.doorOpen * (Math.PI * 0.48);
+  ctx.strokeStyle = "#f8fafc";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(cx - doorW * 0.5, doorY);
+  ctx.lineTo(cx - doorW * 0.5 + Math.cos(swing) * (doorW * 0.5), doorY + outDir * Math.sin(swing) * (doorW * 0.5));
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx + doorW * 0.5, doorY);
+  ctx.lineTo(cx + doorW * 0.5 - Math.cos(swing) * (doorW * 0.5), doorY + outDir * Math.sin(swing) * (doorW * 0.5));
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawHatCrewMember(ctx, sim, c) {
+  const h = sim.hatTrick;
+  const stride = c.moving ? Math.sin(sim.elapsed * 22 + c.band) : 0;
+  const x = Math.round(c.x), y = Math.round(c.y);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(x, y);
+  ctx.scale(1.5, 1.5);
+  ctx.translate(-x, -y);
+  ctx.fillStyle = "rgba(15,23,42,0.28)";
+  ctx.beginPath();
+  ctx.ellipse(x, y + 2, 11, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // skates
+  ctx.fillStyle = "#e5e7eb";
+  ctx.fillRect(x - 6, y - 2 + Math.round(stride * 1.5), 5, 2);
+  ctx.fillRect(x + 1, y - 2 - Math.round(stride * 1.5), 5, 2);
+  ctx.fillStyle = "#111827";
+  ctx.fillRect(x - 5, y - 6, 4, 4);
+  ctx.fillRect(x + 1, y - 6, 4, 4);
+  // Hogs warm-up: red jacket with black shoulders / white stripe
+  ctx.fillStyle = "#0b0f17";
+  ctx.fillRect(x - 8, y - 20, 16, 14);
+  ctx.fillStyle = "#d42027";
+  ctx.fillRect(x - 7, y - 18, 14, 11);
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillRect(x - 7, y - 13, 14, 2);
+  ctx.fillStyle = "#0b0f17";
+  ctx.fillRect(x - 8, y - 20, 3, 5);
+  ctx.fillRect(x + 5, y - 20, 3, 5);
+  // arms
+  const scoop = c.scoopT > 0 ? 3 : 0;
+  ctx.fillStyle = "#d42027";
+  ctx.fillRect(x - 10, y - 17 + scoop, 3, 7);
+  ctx.fillRect(x + 7, y - 17 + scoop, 3, 7);
+  // head + helmet/beanie
+  ctx.fillStyle = "#f5cfa0";
+  ctx.fillRect(x - 4, y - 27, 8, 7);
+  ctx.fillStyle = "#14161b";
+  ctx.fillRect(x - 5, y - 30, 10, 4);
+  ctx.fillStyle = "#d42027";
+  ctx.fillRect(x - 5, y - 28, 10, 1);
+
+  // tool in front (toward movement direction)
+  const fy = c.face >= 0 ? 1 : -1;
+  if (c.tool === "shovel") {
+    ctx.strokeStyle = "#92400e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 8, y - 14);
+    ctx.lineTo(x + 13, y + fy * 8);
+    ctx.stroke();
+    ctx.fillStyle = "#0b0f17";
+    ctx.fillRect(x + 8, y + fy * 8 - 4, 11, 8);
+    ctx.fillStyle = "#f97316";
+    ctx.fillRect(x + 9, y + fy * 8 - 3, 9, 6);
+  } else {
+    // 5-gallon bucket
+    ctx.fillStyle = "#0b0f17";
+    ctx.fillRect(x + 7, y - 2, 12, 12);
+    ctx.fillStyle = "#ea580c";
+    ctx.fillRect(x + 8, y - 1, 10, 10);
+    ctx.fillStyle = "#fdba74";
+    ctx.fillRect(x + 8, y - 1, 10, 2);
+    // hats stacked in the bucket
+    const n = Math.min(4, c.carried);
+    for (let i = 0; i < n; i++) {
+      ctx.fillStyle = i % 2 ? "#14161b" : "#d42027";
+      ctx.fillRect(x + 9, y - 3 - i * 2, 8, 2);
+    }
+  }
+  if (c.tool === "shovel" && c.carried > 0) {
+    const n = Math.min(3, c.carried);
+    for (let i = 0; i < n; i++) {
+      ctx.fillStyle = i % 2 ? "#1e3a8a" : "#f8fafc";
+      ctx.fillRect(x + 10, y + fy * 8 - 5 - i * 2, 7, 2);
+    }
+  }
+  ctx.restore();
+}
+
+function drawHatTrickOnIce(ctx, sim) {
+  const h = sim.hatTrick;
+  if (!h || !h.active || sim.phase !== "goal") return;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  // shadows
+  for (const hat of h.hats) {
+    if (!hat.launched || hat.collected) continue;
+    const a = Math.max(0.08, 0.32 - hat.z * 0.0025);
+    ctx.fillStyle = `rgba(15,23,42,${a.toFixed(3)})`;
+    ctx.beginPath();
+    ctx.ellipse(hat.x, hat.y + 2, Math.max(2.5, 5 - hat.z * 0.02), Math.max(1.2, 2.2 - hat.z * 0.008), 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const hat of h.hats) {
+    if (!hat.launched || hat.collected) continue;
+    const sc = 1 + Math.min(0.6, hat.z * 0.006);
+    hat.rot = hat.landed ? 0 : Math.sin(hat.spin || 0) * 0.6;
+    drawHatPixel(ctx, hat, hat.x, hat.y - hat.z, sc);
+  }
+  // pickup pops (hat shrinking into the scoop)
+  for (const hat of h.hats) {
+    if (hat.collected && hat.collectT >= 0 && hat.collectT < 0.2) {
+      drawHatPixel(ctx, hat, hat.x, hat.y - hat.collectT * 30, 1 - hat.collectT * 4);
+    }
+  }
+  if (h.t >= HAT_TRICK_CREW_IN_DRAW) {
+    const crew = [...h.crew].filter((c) => !c.exited).sort((a, b) => a.y - b.y);
+    for (const c of crew) drawHatCrewMember(ctx, sim, c);
+  }
+  ctx.restore();
+}
+const HAT_TRICK_CREW_IN_DRAW = 1.8;
+
+// =========================================================================
+// HD-40: LANE ARENA — beers in some dads' hands in the red stands (Lane only)
+// =========================================================================
+function drawBeerCup16(ctx, x, y, s = 1) {
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  ctx.scale(s, s);
+  ctx.fillStyle = "#0b0f17";
+  ctx.fillRect(-3, -5, 6, 9);
+  ctx.fillStyle = "#f59e0b";
+  ctx.fillRect(-2, -2, 4, 5);
+  ctx.fillStyle = "#fbbf24";
+  ctx.fillRect(-2, -2, 1, 5);
+  ctx.fillStyle = "#fffbeb";
+  ctx.fillRect(-2, -4, 4, 2); // foam head
+  ctx.restore();
+}
+
+function drawLaneDadBeers(ctx, sim) {
+  if (!sim.rink || !(sim.rink.id === "invisalign" || sim.rink.isRedRink)) return;
+  const L = sim.rinkLeft, T = sim.rinkTop;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  // Deterministic seats across the red stands block (x: L-122 .. L-22, y: T+142 .. bottom)
+  const cols = [L - 84, L - 60, L - 38]; // outer column (L-108) is off-screen on phones
+  const y0 = T + 160;
+  const y1 = sim.rinkBottom - 50;
+  let i = 0;
+  for (let y = y0; y < y1; y += 24) {
+    for (let c = 0; c < cols.length; c++) {
+      i++;
+      // skip the center aisle
+      if (Math.abs(y - sim.centerY) < 20) continue;
+      // roughly every third spectator is a dad with a beer
+      if ((i * 7 + c * 3) % 3 !== 0) continue;
+      const raise = Math.sin(sim.elapsed * 2.2 + i) > 0.93 ? -2 : 0;
+      drawBeerCup16(ctx, cols[c] + 7, y + 5 + raise, 1.7);
+    }
+  }
+  ctx.restore();
+}
+
+// =========================================================================
+// HD-40: QUEEN CITY ROYALS (charlotte) — bottom-left mezzanine restaurant
+// =========================================================================
+const ROYALS_DAD_YELLS = ["SKATE!", "SHOOT IT!", "PASS!", "GET BACK ON D!", "KEEP MOVING!"];
+function royalsMezzRect(sim) {
+  return { x: sim.rinkLeft + 34, y: sim.rinkBottom + 12, w: 226, h: 104 };
+}
+
+function drawRoyalsMezzanine(ctx, sim) {
+  if (!sim.rink || sim.rink.id !== "charlotte") return;
+  const m = royalsMezzRect(sim);
+  const t = sim.elapsed || 0;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  // drop shadow (elevated balcony)
+  ctx.fillStyle = "rgba(0,0,0,0.45)";
+  ctx.fillRect(m.x + 5, m.y + 6, m.w, m.h);
+  // warm restaurant interior
+  ctx.fillStyle = "#3b2214";
+  ctx.fillRect(m.x, m.y, m.w, m.h);
+  ctx.fillStyle = "#5a3420";
+  ctx.fillRect(m.x + 4, m.y + 16, m.w - 8, m.h - 20);
+  // warm glow
+  const glow = ctx.createRadialGradient(m.x + m.w * 0.5, m.y + 60, 6, m.x + m.w * 0.5, m.y + 60, m.w * 0.6);
+  glow.addColorStop(0, "rgba(251,191,36,0.30)");
+  glow.addColorStop(1, "rgba(251,191,36,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(m.x + 4, m.y + 16, m.w - 8, m.h - 20);
+  // back bar with bottles & taps (left side)
+  ctx.fillStyle = "#2a160b";
+  ctx.fillRect(m.x + 8, m.y + 62, 54, 40);
+  ctx.fillStyle = "#78350f";
+  ctx.fillRect(m.x + 8, m.y + 62, 54, 5);
+  const bottleCols = ["#16a34a", "#b45309", "#f8fafc", "#d42027", "#1d4ed8"];
+  for (let i = 0; i < 9; i++) {
+    ctx.fillStyle = bottleCols[i % bottleCols.length];
+    ctx.fillRect(m.x + 11 + i * 5.5, m.y + 70 + (i % 2) * 2, 3, 9);
+  }
+  ctx.fillStyle = "#d1d5db";
+  ctx.fillRect(m.x + 30, m.y + 84, 3, 8);
+  ctx.fillRect(m.x + 38, m.y + 84, 3, 8);
+  // hanging lamps
+  for (const lx of [m.x + 40, m.x + 120, m.x + 196]) {
+    ctx.fillStyle = "#1c1917";
+    ctx.fillRect(lx, m.y + 16, 1, 8);
+    ctx.fillStyle = "#fde68a";
+    ctx.fillRect(lx - 4, m.y + 24, 9, 4);
+  }
+  // tables
+  for (const [tx, ty] of [[m.x + 92, m.y + 78], [m.x + 150, m.y + 80], [m.x + 204, m.y + 76]]) {
+    ctx.fillStyle = "#92400e";
+    ctx.beginPath();
+    ctx.arc(tx, ty, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#451a03";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    drawBeerCup16(ctx, tx - 3, ty - 1, 0.9);
+    drawBeerCup16(ctx, tx + 4, ty + 2, 0.9);
+  }
+  // striped awning / sign across the top
+  for (let i = 0; i < Math.floor(m.w / 12); i++) {
+    ctx.fillStyle = i % 2 ? "#f8fafc" : "#1d4ed8";
+    ctx.fillRect(m.x + i * 12, m.y, 12, 12);
+  }
+  ctx.fillStyle = "#0b0f17";
+  ctx.fillRect(m.x + 44, m.y + 1, m.w - 88, 11);
+  ctx.fillStyle = "#facc15";
+  ctx.font = '900 8px "Press Start 2P", monospace, sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("MEZZANINE", m.x + m.w * 0.5, m.y + 6.5);
+
+  // Dads standing at the railing (ice side = top edge of mezzanine), holding beers, yelling
+  const dadXs = [m.x + 84, m.x + 124, m.x + 164, m.x + 204];
+  // HD-40: bigger, unmistakable dads on phones
+  ctx.save();
+  ctx.translate(m.x + m.w * 0.62, m.y + 40);
+  ctx.scale(1.35, 1.35);
+  ctx.translate(-(m.x + m.w * 0.62), -(m.y + 40));
+  const shirts = ["#1d4ed8", "#374151", "#eab308", "#0f766e"];
+  dadXs.forEach((dx, i) => {
+    const ph = t * 3.1 + i * 1.7;
+    const lean = Math.sin(ph) * 2; // leaning over the railing
+    const wave = Math.sin(ph * 1.6) > 0.2 ? -4 : 0;
+    const y = m.y + 30 + lean;
+    // body
+    ctx.fillStyle = "#0b0f17";
+    ctx.fillRect(dx - 8, y - 2, 16, 20);
+    ctx.fillStyle = shirts[i];
+    ctx.fillRect(dx - 7, y - 1, 14, 18);
+    // head (facing up toward the ice)
+    ctx.fillStyle = "#0b0f17";
+    ctx.fillRect(dx - 5, y - 12, 10, 10);
+    ctx.fillStyle = ["#f5cfa0", "#e2b285", "#fde6c4", "#c58c5f"][i];
+    ctx.fillRect(dx - 4, y - 11, 8, 8);
+    ctx.fillStyle = i % 2 ? "#78350f" : "#1f2937";
+    ctx.fillRect(dx - 4, y - 12, 8, 3);
+    // open yelling mouth
+    if (Math.sin(ph * 2) > -0.2) {
+      ctx.fillStyle = "#7f1d1d";
+      ctx.fillRect(dx - 1, y - 6, 3, 2);
+    }
+    // left arm raised waving / pointing at the ice
+    ctx.fillStyle = shirts[i];
+    ctx.fillRect(dx - 11, y - 8 + wave, 4, 10);
+    ctx.fillStyle = "#f5cfa0";
+    ctx.fillRect(dx - 11, y - 10 + wave, 4, 3);
+    // right arm holding a beer up
+    ctx.fillStyle = shirts[i];
+    ctx.fillRect(dx + 7, y - 2, 4, 8);
+    drawBeerCup16(ctx, dx + 10, y - 6, 1.7);
+  });
+  ctx.restore();
+
+  // railing along the ice-side edge (in front of the dads' lower bodies)
+  const ry = m.y + 40;
+  ctx.fillStyle = "#d1d5db";
+  ctx.fillRect(m.x + 2, ry, m.w - 4, 3);
+  ctx.fillStyle = "#6b7280";
+  for (let rx = m.x + 6; rx < m.x + m.w - 4; rx += 14) ctx.fillRect(rx, ry + 3, 2, 8);
+  ctx.fillStyle = "#9ca3af";
+  ctx.fillRect(m.x + 2, ry + 10, m.w - 4, 2);
+  // balcony front face
+  ctx.fillStyle = "#1e293b";
+  ctx.fillRect(m.x, m.y + 52, m.w, 0);
+  ctx.strokeStyle = "#eab308";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(m.x + 1, m.y + 1, m.w - 2, m.h - 2);
+  // HD-40: redraw the awning sign on top so the scaled dads' heads never cover "MEZZANINE"
+  for (let i = 0; i < Math.floor(m.w / 12); i++) {
+    ctx.fillStyle = i % 2 ? "#f8fafc" : "#1d4ed8";
+    ctx.fillRect(m.x + i * 12, m.y, 12, 12);
+  }
+  ctx.fillStyle = "#0b0f17";
+  ctx.fillRect(m.x + 44, m.y + 1, m.w - 88, 11);
+  ctx.fillStyle = "#facc15";
+  ctx.font = '900 8px "Press Start 2P", monospace, sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("MEZZANINE", m.x + m.w * 0.5, m.y + 6.5);
+  ctx.strokeStyle = "#eab308";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(m.x + 1, m.y + 1, m.w - 2, m.h - 2);
+  ctx.restore();
+}
+
+function drawRoyalsDadBubbles(ctx, sim, view) {
+  if (!sim.rink || sim.rink.id !== "charlotte") return;
+  if (sim.mode !== "quick" && sim.mode !== "season") return;
+  const m = royalsMezzRect(sim);
+  const t = sim.elapsed || 0;
+  const period = 2.6;
+  const slot = Math.floor(t / period);
+  const local = t - slot * period;
+  if (local > 1.9) return;
+  const dadXs = [m.x + 84, m.x + 124, m.x + 164, m.x + 204];
+  const di = slot % dadXs.length;
+  const text = ROYALS_DAD_YELLS[(slot * 3 + di) % ROYALS_DAD_YELLS.length];
+  const p = worldToScreen(view, dadXs[di], m.y + 16);
+  const alpha = Math.min(1, local * 5, (1.9 - local) * 4);
+  drawSpeechBubble(ctx, view, text, p.x, p.y, { alpha, fontPx: 9.5, color: "#1e3a8a", topSafe: 62 });
 }

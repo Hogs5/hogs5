@@ -20,6 +20,13 @@ import { sound } from "./audio.js";
 
 // HD-20: kids skate ~14% faster everywhere (5v5, 3v3, OT, Skills). Relative HOG_TRAITS preserved.
 const SKATE_SPEED_SCALE = 1.14;
+// HD-40: hat-trick celebration timeline (seconds since the goal). Total goal phase = 4.8 s (<= 5.0 s).
+const HAT_TRICK_DURATION = 4.8;
+const HAT_TRICK_CREW_IN = 1.8;
+const HAT_TRICK_CREW_OUT = 4.2;
+const HAT_POOL = 36;
+const LANE_KID_RUN_DUR = 5.0;
+const LANE_KID_RETURN_DUR = 4.2;
 // HD-38 #47 blue-line shot: half-width of the offensive blue-line band (px) and the minimum
 // wind-up beat so the blue sparkly aura is always clearly visible before the blue fireball launches.
 const HD38_BLUE_BAND = 28;
@@ -182,6 +189,7 @@ export class HogsSim {
     };
     this.elapsed = 0;
     this.resetLaneHeater();
+    this.resetHatTrick(); // HD-40
     this.crowdTimer = 2.0;
     this.benchTimer = 4.5;
 
@@ -429,6 +437,7 @@ export class HogsSim {
   }
 
   resetFaceoff(fx, fy) {
+    this.resetHatTrick(); // HD-40
     // HD-32: shift-intensity wave resets toward neutral on whistles / face-offs (goals, periods).
     if (this.oppStory) this.oppStory.shiftT = 0;
     this.puck.x = fx;
@@ -739,6 +748,233 @@ export class HogsSim {
   // =========================================================================
   // MAIN STEP
   // =========================================================================
+
+  // =========================================================================
+  // HD-40: HAT-TRICK CELEBRATION (4.8 s total, strictly <= 5.0 s)
+  // A Hogs skater's 3rd goal of the match: double horn + "HAT TRICK!" banner,
+  // ~half the crowd tosses hats (30 hats in 3 waves) -> 3 ice-crew helpers
+  // skate out of the Zamboni doors and scoop every hat -> crew exits, doors close.
+  // =========================================================================
+  resetHatTrick() {
+    this.hatTrick = null;
+  }
+
+  startHatTrick(scorer) {
+    const rng = mulberry32(((Math.random() * 1e9) >>> 0) || 7);
+    const north = this.rink && this.rink.id === "sportsplex";
+    const L = this.rinkLeft, R = this.rinkRight, T = this.rinkTop, B = this.rinkBottom;
+    const hats = [];
+    const N = 30;
+    let creaseTop = 0, creaseBot = 0;
+    const inCrease = (x, y, top) => {
+      const gy = top ? this.topGoalY : this.botGoalY;
+      const dy = top ? y - gy : gy - y;
+      return Math.abs(x - this.centerX) < this.netHalfW + 22 && dy > -this.netDepth - 6 && dy < 62;
+    };
+    const waves = [[0.35, 0.55], [0.70, 0.90], [1.05, 1.25]];
+    for (let i = 0; i < N; i++) {
+      const wave = Math.floor(i / 10);
+      const launchAt = waves[wave][0] + rng() * (waves[wave][1] - waves[wave][0]);
+      // Launch from real spectator edges: mostly the left stands, some from the end galleries / bench side
+      const sideRoll = rng();
+      let sx, sy;
+      if (sideRoll < 0.62) { sx = L - 30 - rng() * 50; sy = T + 120 + rng() * (this.iceH - 240); }
+      else if (sideRoll < 0.80) { sx = R + 26 + rng() * 50; sy = T + 140 + rng() * (this.iceH - 280); }
+      else if (sideRoll < 0.90) { sx = L + 60 + rng() * (this.iceW - 120); sy = T - 30 - rng() * 30; }
+      else { sx = L + 60 + rng() * (this.iceW - 120); sy = B + 30 + rng() * 30; }
+      let tx = 0, ty = 0;
+      for (let tries = 0; tries < 30; tries++) {
+        tx = L + 34 + rng() * (this.iceW - 68);
+        ty = T + 40 + rng() * (this.iceH - 80);
+        const ct = inCrease(tx, ty, true), cb = inCrease(tx, ty, false);
+        if (ct && creaseTop >= 4) continue;
+        if (cb && creaseBot >= 4) continue;
+        if (!this.isPointInsideIce(tx, ty, 22)) continue;
+        if (ct) creaseTop++;
+        if (cb) creaseBot++;
+        break;
+      }
+      const flight = 0.62 + rng() * 0.16;
+      const kr = rng();
+      const kind = kr < 0.62 ? "cap" : kr < 0.90 ? "beanie" : "bucket";
+      const capColors = ["#d42027", "#14161b", "#f8fafc", "#1e3a8a", "#6b7280", "#166534", "#cc0000"];
+      const beanieColors = ["#d42027", "#14161b", "#1d4ed8", "#f8fafc", "#b45309"];
+      const bucketColors = ["#f8fafc", "#1e3a8a", "#d42027"];
+      const pal = kind === "cap" ? capColors : kind === "beanie" ? beanieColors : bucketColors;
+      hats.push({
+        sx, sy, tx, ty, x: sx, y: sy, z: 0, vz: 0, vx: 0, vy: 0,
+        launchAt, flight, launched: false, landed: false, bounces: 0,
+        kind, color: pal[Math.floor(rng() * pal.length)],
+        backwards: kind === "cap" && rng() < 0.18,
+        spin: rng() * Math.PI * 2, spinV: (rng() - 0.5) * 14,
+        collected: false, collectT: -1,
+      });
+    }
+    const doorY = north ? T : B;
+    const crew = [];
+    for (let i = 0; i < 3; i++) {
+      crew.push({
+        band: i,
+        x: this.centerX + (i - 1) * 14,
+        y: doorY + (north ? -26 : 26),
+        vx: 0, vy: 0, face: north ? 1 : -1,
+        target: -1, carried: 0, scoopT: 0, exited: false,
+        tool: i === 1 ? "bucket" : "shovel",
+        delay: i * 0.08,
+      });
+    }
+    this.hatTrick = {
+      active: true, t: 0, scorerId: scorer ? scorer.id : null,
+      north, hats, crew, secondHorn: false, doorOpen: 0,
+      pops: [],
+    };
+  }
+
+  updateHatTrick(dt) {
+    const h = this.hatTrick;
+    if (!h || !h.active) return;
+    if (this.phase !== "goal") { this.resetHatTrick(); return; }
+    h.t += dt;
+    const t = h.t;
+    if (!h.secondHorn && t >= 0.35) {
+      h.secondHorn = true;
+      if (sound && sound.hatTrickHorn) sound.hatTrickHorn();
+    }
+    const G = 520;
+    for (const hat of h.hats) {
+      if (hat.collected) {
+        if (hat.collectT >= 0) hat.collectT += dt;
+        continue;
+      }
+      if (!hat.launched) {
+        if (t >= hat.launchAt) hat.launched = true;
+        else continue;
+      }
+      hat.spin += hat.spinV * dt;
+      if (!hat.landed) {
+        const k = Math.min(1, (t - hat.launchAt) / hat.flight);
+        hat.x = hat.sx + (hat.tx - hat.sx) * k;
+        hat.y = hat.sy + (hat.ty - hat.sy) * k;
+        // parabolic arc: peak ~70-95 px
+        const peak = 78;
+        hat.z = 4 * peak * k * (1 - k) + 10 * (1 - k);
+        if (k >= 1) {
+          hat.landed = true;
+          hat.z = 0;
+          hat.vz = 150;
+          const dx = hat.tx - hat.sx, dy = hat.ty - hat.sy;
+          const d = Math.hypot(dx, dy) || 1;
+          hat.vx = (dx / d) * 70;
+          hat.vy = (dy / d) * 70;
+        }
+        continue;
+      }
+      // bounce + slide
+      if (hat.z > 0 || hat.vz > 0) {
+        hat.z += hat.vz * dt;
+        hat.vz -= G * dt;
+        if (hat.z <= 0) {
+          hat.z = 0;
+          hat.bounces++;
+          hat.vz = hat.bounces <= 2 ? -hat.vz * 0.38 : 0;
+          if (hat.vz < 30) hat.vz = 0;
+        }
+      }
+      hat.x += hat.vx * dt;
+      hat.y += hat.vy * dt;
+      const fr = Math.pow(hat.z > 0 ? 0.985 : 0.9, dt * 60);
+      hat.vx *= fr; hat.vy *= fr;
+      if (Math.abs(hat.vx) < 2) hat.vx = 0;
+      if (Math.abs(hat.vy) < 2) hat.vy = 0;
+      hat.x = clamp(hat.x, this.rinkLeft + 14, this.rinkRight - 14);
+      hat.y = clamp(hat.y, this.rinkTop + 14, this.rinkBottom - 14);
+      hat.spinV *= Math.pow(0.95, dt * 60);
+    }
+
+    // Doors: open 1.80 -> 2.05, close 4.40 -> 4.65
+    if (t < HAT_TRICK_CREW_IN) h.doorOpen = 0;
+    else if (t < HAT_TRICK_CREW_IN + 0.25) h.doorOpen = (t - HAT_TRICK_CREW_IN) / 0.25;
+    else if (t < 4.40) h.doorOpen = 1;
+    else h.doorOpen = Math.max(0, 1 - (t - 4.40) / 0.25);
+
+    const north = h.north;
+    const doorX = this.centerX;
+    const doorY = north ? this.rinkTop : this.rinkBottom;
+    const outY = doorY + (north ? -30 : 30);
+    const speed = 640; // ~1.4x normal skater top speed
+    const bandW = this.iceW / 3;
+    const exiting = t >= HAT_TRICK_CREW_OUT;
+    const remaining = () => h.hats.filter((q) => q.landed && !q.collected);
+
+    if (t >= HAT_TRICK_CREW_IN + 0.12) {
+      for (const c of h.crew) {
+        if (c.exited) continue;
+        if (c.scoopT > 0) c.scoopT = Math.max(0, c.scoopT - dt);
+        let tx, ty;
+        if (exiting) {
+          tx = doorX + (c.band - 1) * 12; ty = outY;
+        } else {
+          // validate / pick target
+          let tgt = c.target >= 0 ? h.hats[c.target] : null;
+          if (tgt && tgt.collected) tgt = null;
+          if (!tgt) {
+            const free = remaining().filter((q) => !h.crew.some((o) => o !== c && o.target >= 0 && h.hats[o.target] === q));
+            // Prefer own third of the ice (by x band); after 3.4 s any helper takes any leftover hat
+            let pool = t < 3.4 ? free.filter((q) => Math.min(2, Math.max(0, Math.floor((q.x - this.rinkLeft) / bandW))) === c.band) : free;
+            if (!pool.length && t >= 3.0) pool = free;
+            if (!pool.length && t >= 3.6) pool = remaining();
+            let best = null, bd = Infinity;
+            for (const q of pool) {
+              const d = Math.hypot(q.x - c.x, q.y - c.y);
+              if (d < bd) { bd = d; best = q; }
+            }
+            if (best) { c.target = h.hats.indexOf(best); tgt = best; }
+            else c.target = -1;
+          }
+          if (tgt) { tx = tgt.x; ty = tgt.y; }
+          else {
+            // idle in own band near middle until reassignment
+            tx = this.rinkLeft + bandW * (c.band + 0.5);
+            ty = this.centerY + (c.band - 1) * 120;
+          }
+        }
+        const dx = tx - c.x, dy = ty - c.y;
+        const d = Math.hypot(dx, dy);
+        // During the safety window speed up so every helper reaches the door by 4.8 s
+        const spd = exiting ? Math.max(speed, d / Math.max(0.12, HAT_TRICK_DURATION - 0.06 - t)) : speed * (t > 3.4 ? 1.35 : 1);
+        if (d > 1) {
+          const step = Math.min(d, spd * dt);
+          c.x += (dx / d) * step;
+          c.y += (dy / d) * step;
+          if (Math.abs(dy) > 0.5) c.face = dy > 0 ? 1 : -1;
+          c.moving = step > 0.2;
+        } else c.moving = false;
+        if (exiting) {
+          if (d <= 3) c.exited = true;
+          continue;
+        }
+        // pickup
+        if (c.target >= 0) {
+          const q = h.hats[c.target];
+          if (q && !q.collected && Math.hypot(q.x - c.x, q.y - c.y) < 16) {
+            q.collected = true;
+            q.collectT = 0;
+            c.carried++;
+            c.scoopT = 0.18;
+            c.target = -1;
+            if (sound && sound.hatPlop && (h.lastPlop == null || t - h.lastPlop > 0.09)) { h.lastPlop = t; sound.hatPlop(); }
+          }
+        }
+      }
+    }
+    // Guaranteed safety sweep at 4.2 s: any hat somehow left is scooped (should never trigger)
+    if (t >= HAT_TRICK_CREW_OUT) {
+      for (const q of h.hats) {
+        if (!q.collected) { q.collected = true; q.collectT = 0; }
+      }
+    }
+  }
+
   // =========================================================================
   // LANE ARENA (Red Rink @ WCC) EASTER EGG: 30s overhead ceiling-heater timer.
   // Heaters glow ON -> timer expires -> heaters click OFF, crowd shivers, the
@@ -772,7 +1008,8 @@ export class HogsSim {
         h.buttonLit = false;
       }
     } else if (h.phase === "run") {
-      if (h.t >= 2.2) {
+      // HD-40: longer run — the kid sprints the full concourse from the bottom-end bleachers
+      if (h.t >= LANE_KID_RUN_DUR) {
         h.phase = "press";
         h.t = 0;
       }
@@ -797,7 +1034,8 @@ export class HogsSim {
       }
     } else if (h.phase === "return") {
       h.timer = Math.max(0, h.timer - dt);
-      if (h.t >= 1.8) {
+      // HD-40: hustle all the way back down the concourse to the bottom-end bleachers
+      if (h.t >= LANE_KID_RETURN_DUR) {
         h.phase = "on";
         h.t = 0;
       }
@@ -1026,8 +1264,10 @@ export class HogsSim {
     if (this.phase !== "play") this.idleAutoplay = false;
     if (this.phase === "faceoff" || this.phase === "goal" || this.phase === "intermission") {
       this.phaseTimer -= dt;
+      if (this.hatTrick) this.updateHatTrick(dt); // HD-40
       if (this.phaseTimer <= 0) {
         if (this.phase === "goal") {
+          this.resetHatTrick(); // HD-40: no leftover hats / crew after the celebration
           if (this.period === 4) {
             // Sudden-death OT winner!
             this.finishMatch();
@@ -2539,6 +2779,14 @@ export class HogsSim {
       this.goalLog.push({ team: scoringTeam, number: scorer.number, name: scorer.name, period: this.period });
     }
 
+    // HD-40: per-player goal count this match (goalLog only records 5v5 / OT goals, never shootout goals)
+    let scorerGoals = 0;
+    if (scorer) {
+      scorerGoals = this.goalLog.filter((gl) => gl.team === scoringTeam && gl.number === scorer.number && gl.name === scorer.name).length;
+    }
+    const hogsHatTrick = !!scorer && scoringTeam === "hogs" && scorerGoals === 3;
+    this.resetHatTrick();
+
     // IMPORTANT: "ONE-TIMER!" banner ONLY appears AFTER the goal is actually scored!
     let title = scoringTeam === "hogs" ? "HOGS GOAL!" : `${this.rink.opponent.shortName} GOAL!`;
     if (this.puck.isOneTimer) {
@@ -2564,8 +2812,17 @@ export class HogsSim {
       this.spawnCrowdBubble(getCrowdLineForPlayer(scorer), "top");
     }
 
-    const sub = scorer ? `#${scorer.number} ${scorer.name}${scorer.onFire ? " 🔥 ON FIRE!" : ""}` : "";
-    this.showBanner(title, sub, 2.1);
+    let sub = scorer ? `#${scorer.number} ${scorer.name}${scorer.onFire ? " 🔥 ON FIRE!" : ""}` : "";
+    let bannerDur = 2.1;
+    if (scorer && scorerGoals === 3) {
+      title = "HAT TRICK!";
+      sub = `#${scorer.number} ${scorer.name} — 3 GOALS!`;
+      if (hogsHatTrick) bannerDur = 2.8;
+    } else if (scorer && scoringTeam === "hogs" && scorerGoals >= 4) {
+      title = `${scorerGoals} GOALS!`;
+      sub = `#${scorer.number} ${scorer.name}`;
+    }
+    this.showBanner(title, sub, bannerDur);
 
     this.puck.vx *= 0.12;
     this.puck.vy *= 0.12;
@@ -2574,6 +2831,19 @@ export class HogsSim {
     this.puck.trail = [];
     this.phase = "goal";
     this.phaseTimer = 2.1;
+    if (hogsHatTrick) {
+      // HD-40: extended 4.8 s hat-trick celebration (OT sudden-death winner still ends in finishMatch)
+      this.phaseTimer = HAT_TRICK_DURATION;
+      this.startHatTrick(scorer);
+      scorer.animDuration = 3.0;
+      scorer.animTimer = 3.0;
+      for (const sk of this.skaters) {
+        if (sk.team === "hogs" && sk.role === "skater" && sk !== scorer) {
+          sk.animDuration = 2.8;
+          sk.animTimer = 2.8;
+        }
+      }
+    }
   }
 
   // =========================================================================
@@ -2702,6 +2972,7 @@ export class HogsSim {
   }
 
   finishMatch() {
+    this.resetHatTrick(); // HD-40
     this.phase = "over";
     this.finished = true;
     this.onFinish({
@@ -2987,6 +3258,7 @@ export class HogsSim {
     // Do not snapshot mid-celebration after an OT sudden-death winner (game is already decided)
     if (this.phase === "goal" && this.period >= 4) return null;
     const savedPhase = this.phase === "goal" ? "faceoff" : this.phase;
+    // HD-40: transient hats/crew are never serialized; goal phase is saved as a faceoff
     return {
       mode: this.mode,
       rinkId: this.rink.id,
@@ -3027,6 +3299,7 @@ export class HogsSim {
   }
 
   restoreState(snap) {
+    this.resetHatTrick(); // HD-40
     if (!snap) return;
     // HD-31 QA (P3): restore the match's own Hogs jersey (legacy saves without it keep the current pref).
     if (snap.hogsJerseyId && snap.hogsJerseyId !== this.hogsJerseyId) {

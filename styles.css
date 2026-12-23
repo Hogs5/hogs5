@@ -437,6 +437,7 @@ html, body, #app {
 .banner-sub {
   font-family: var(--font-arcade);
   font-size: 12px; font-weight: 700; color: var(--gold); margin-top: 5px;
+  white-space: nowrap; /* HD-40: keep "#47 NAME — 3 GOALS!" on one line */
 }
 
 /* Mobile Controls Layer — Tactile GBA / SNES Arcade Controls */
