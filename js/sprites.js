@@ -167,9 +167,17 @@ function recolorFrame(srcImageData, mode, frameIdx, opts) {
   const jerseyTone   = makeToneRgb(opts.jersey || "#14161b");
   const shoulderTone = makeToneRgb(opts.shoulder || opts.trim || "#d42027");
   const trimTone     = makeToneRgb(opts.trim || "#d42027");
-  const helmetHex    = mode === "goalie" ? "#f1f5f9" : (opts.helmet || "#181a20");
+  // HD-33: goalie masks stay classic white unless a team opts into a colored mask (Triad Storm red).
+  const helmetHex    = mode === "goalie" ? (opts.goalieHelmet || "#f1f5f9") : (opts.helmet || "#181a20");
   const helmetTone   = makeToneRgb(helmetHex);
   const pantsHex     = opts.pants || "#14161b";
+  // HD-33: optional richer kit striping — team-colored socks + sock bands, chest / waist stripes.
+  const socksHex     = opts.socks || null;
+  const recolorSocks = !!socksHex;
+  const socksTone    = recolorSocks ? makeToneRgb(socksHex) : null;
+  const sockBandTone = opts.sockBand ? makeToneRgb(opts.sockBand) : null;
+  const chestTone    = opts.chestStripe ? makeToneRgb(opts.chestStripe) : null;
+  const waistTone    = opts.waistStripe ? makeToneRgb(opts.waistStripe) : null;
   const recolorPants = !isNearBlack(pantsHex);
   const pantsTone    = recolorPants ? makeToneRgb(pantsHex) : null;
   const loganMask    = mode === "goalie" && opts.customMask === "hogs_logan";
@@ -190,6 +198,62 @@ function recolorFrame(srcImageData, mode, frameIdx, opts) {
   // Track head bounding box for precise per-kid hair / ponytail / fishbowl placement
   let helmMinX = 64, helmMaxX = 0, helmMinY = 64, helmMaxY = 0;
 
+  // HD-33: pre-classify template pixels so socks (dark lower-leg pixels hugging the red sock
+  // stripes) can be told apart from pants, gloves & stick.
+  const N = FRAME_SIZE * FRAME_SIZE;
+  const cls = new Uint8Array(N); // 0 transparent, 1 helmet, 2 red trim, 3 white, 4 dark cloth, 5 other
+  for (let y = 0; y < FRAME_SIZE; y++) {
+    for (let x = 0; x < FRAME_SIZE; x++) {
+      const i = y * FRAME_SIZE + x;
+      const idx = i * 4;
+      if (srcD[idx + 3] < 128) { cls[i] = 0; continue; }
+      const r = srcD[idx], g = srcD[idx + 1], b = srcD[idx + 2];
+      const sat = Math.max(r, g, b) - Math.min(r, g, b);
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      if (b - Math.max(r, g) > 26 && b > 75 && y < 34) cls[i] = 1;
+      else if (r - g > 58 && r - b > 58 && g < 115 && r > 90) cls[i] = 2;
+      else if (sat < 30 && lum > 0.50) cls[i] = 3;
+      else if (sat < 24 && lum >= 0.11 && lum <= 0.36) cls[i] = 4;
+      else cls[i] = 5;
+    }
+  }
+  const sockStripe = new Uint8Array(N);
+  const sockBody = new Uint8Array(N);
+  if ((recolorSocks || sockBandTone) && mode !== "goalie") {
+    const sockTop = mode === "bench" ? 45 : 43;
+    // Sock stripes = template red pixels low on the legs
+    for (let y = sockTop; y < 58; y++) {
+      for (let x = 0; x < FRAME_SIZE; x++) {
+        if (cls[y * FRAME_SIZE + x] === 2) sockStripe[y * FRAME_SIZE + x] = 1;
+      }
+    }
+    // Sock body = dark cloth pixels below the stripe line, within 5px of a sock stripe,
+    // reached by stepping through dark cloth / outline pixels (never across the background).
+    const dist = new Int16Array(N).fill(-1);
+    const queue = [];
+    for (let i = 0; i < N; i++) if (sockStripe[i]) { dist[i] = 0; queue.push(i); }
+    for (let qi = 0; qi < queue.length; qi++) {
+      const i = queue[qi];
+      if (dist[i] >= 5) continue;
+      const x = i % FRAME_SIZE, y = (i / FRAME_SIZE) | 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < sockTop || nx >= FRAME_SIZE || ny >= 58) continue;
+          const j = ny * FRAME_SIZE + nx;
+          if (dist[j] >= 0) continue;
+          const cj = cls[j];
+          if (cj !== 4 && cj !== 5 && cj !== 2) continue;
+          const r = srcD[j * 4], g = srcD[j * 4 + 1], b = srcD[j * 4 + 2];
+          if (cj === 5 && Math.max(r, g, b) >= 20) continue; // skip warm stick / skin tones
+          dist[j] = dist[i] + 1;
+          queue.push(j);
+          if (cj === 4) sockBody[j] = 1;
+        }
+      }
+    }
+  }
+
   for (let y = 0; y < FRAME_SIZE; y++) {
     for (let x = 0; x < FRAME_SIZE; x++) {
       const idx = (y * FRAME_SIZE + x) * 4;
@@ -203,6 +267,7 @@ function recolorFrame(srcImageData, mode, frameIdx, opts) {
       const g = srcD[idx + 1];
       const b = srcD[idx + 2];
       let nr = r, ng = g, nb = b;
+      const pix = y * FRAME_SIZE + x;
 
       const maxC = Math.max(r, g, b);
       const minC = Math.min(r, g, b);
@@ -235,7 +300,7 @@ function recolorFrame(srcImageData, mode, frameIdx, opts) {
       // Require low green (g < 115) & strong red dominance so warm skin & wooden sticks are NEVER recolored!
       else if (r - g > 58 && r - b > 58 && g < 115 && r > 90) {
         const t = Math.max(0, Math.min(1, (r - 90) / 145));
-        const tone = y <= shoulderYMax ? shoulderTone : trimTone;
+        const tone = sockStripe[pix] && sockBandTone ? sockBandTone : (y <= shoulderYMax ? shoulderTone : trimTone);
         const col = pickTone(tone, t);
         nr = col[0]; ng = col[1]; nb = col[2];
       }
@@ -245,14 +310,31 @@ function recolorFrame(srcImageData, mode, frameIdx, opts) {
         const inCellyFace = isCelly && y < 23 && x >= 26 && x <= 38;
         if (!inCellyFace) {
           const t = Math.max(0, Math.min(1, (lum - 0.52) / 0.45));
-          const col = pickTone(jerseyTone, t);
+          let stripeTone = null;
+          if (mode !== "goalie") {
+            const yc = isCelly ? y + 1 : y; // celly arms-up frame sits ~1px higher
+            if (chestTone && yc >= 23 && yc <= 24) stripeTone = chestTone;
+            else if (waistTone && yc >= 29 && yc <= 30) stripeTone = waistTone;
+          }
+          const col = pickTone(stripeTone || jerseyTone, t);
           nr = col[0]; ng = col[1]; nb = col[2];
         }
       }
       // 4. Dark Charcoal Hockey Pants (recolored for #26 Hawkins red pants & colored team pants)
-      else if (recolorPants && sat < 24 && lum >= 0.11 && lum <= 0.36 && y >= pantsYMin && y <= pantsYMax) {
+      else if (sat < 24 && lum >= 0.11 && lum <= 0.36 && y >= pantsYMin && y <= pantsYMax) {
         const t = Math.max(0, Math.min(1, (lum - 0.11) / 0.24));
-        const col = pickTone(pantsTone, t);
+        if (sockBody[pix] && socksTone) {
+          const col = pickTone(socksTone, t);
+          nr = col[0]; ng = col[1]; nb = col[2];
+        } else if (recolorPants && !(sockBody[pix] && recolorSocks)) {
+          const col = pickTone(pantsTone, t);
+          nr = col[0]; ng = col[1]; nb = col[2];
+        }
+      }
+      // HD-33: lower socks / skate socks below the pants band
+      else if (sockBody[pix] && socksTone && y > pantsYMax) {
+        const t = Math.max(0, Math.min(1, (lum - 0.11) / 0.24));
+        const col = pickTone(socksTone, t);
         nr = col[0]; ng = col[1]; nb = col[2];
       }
       // 5. Optional skin tone variation on bench players
@@ -349,6 +431,11 @@ function makeSkaterKey(prefix, opts) {
     opts.ponytail || "",
     opts.shield || "",
     opts.customMask || "",
+    opts.socks || "",
+    opts.sockBand || "",
+    opts.chestStripe || "",
+    opts.waistStripe || "",
+    opts.goalieHelmet || "",
   ].join("|");
 }
 
@@ -407,6 +494,10 @@ export function getBenchPlayerSprite(opts) {
     opts.pants || "",
     opts.helmet || "",
     opts.skin || "",
+    opts.socks || "",
+    opts.sockBand || "",
+    opts.chestStripe || "",
+    opts.waistStripe || "",
   ].join("|");
   if (sheetCache.has(key)) return sheetCache.get(key);
 

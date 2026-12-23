@@ -239,16 +239,20 @@ export const RINKS = [
         sockBand: "#00aed9",
 
       },
+      // HD-33 distinct Away: white + royal navy yoke, bold cyan chest/waist stripes, navy pants,
+      // cyan socks with navy bands, white helmet, navy numbers.
       away: {
         isLight: true,
         jersey: "#ffffff",
         shoulder: "#24337a",
         trim: "#00aed9",
+        chestStripe: "#00aed9",
+        waistStripe: "#24337a",
         numberColor: "#24337a",
         pants: "#24337a",
         helmet: "#f5f8fc",
-        socks: "#24337a",
-        sockBand: "#00aed9",
+        socks: "#00aed9",
+        sockBand: "#24337a",
 
       },
       rosterNames: ["Cole", "Mason", "Eli", "Hunter", "Owen", "Gabe"],
@@ -294,23 +298,28 @@ export const RINKS = [
         sockBand: "#14161b",
 
       },
+      // HD-33 distinct Away: white + bold red yoke, black chest stripe + red waist stripe,
+      // red pants, black socks with red bands, red helmet, red numbers.
       away: {
         isLight: true,
         jersey: "#ffffff",
         shoulder: "#cc0000",
         trim: "#14161b",
+        chestStripe: "#14161b",
+        waistStripe: "#cc0000",
         numberColor: "#cc0000",
         pants: "#cc0000",
         helmet: "#cc0000",
-        socks: "#cc0000",
-        sockBand: "#14161b",
+        socks: "#14161b",
+        sockBand: "#cc0000",
 
       },
-      rosterNames: ["Aiden", "Landon", "Vance", "Kaleb", "Jude", "Trey"],
+      rosterNames: ["Aiden", "Thomas", "Ryan", "Kaleb", "Jude", "Trey"],
       roster: [
         { number: 88, name: "Aiden Callahan", shortName: "Aiden", slot: "F", tier: "large", hair: "brown" },
-        { number: 21, name: "Landon Mercer", shortName: "Landon", slot: "F", tier: "average", hair: "blonde" },
-        { number: 16, name: "Vance Delgado", shortName: "Vance", slot: "F", tier: "inbetween", hair: "black" },
+        // HD-33: #49 Thomas Geiger & #25 Ryan Nguyen join the Jr. Canes (starting forward lines)
+        { number: 49, name: "Thomas Geiger", shortName: "Thomas", slot: "F", tier: "average", hair: "brown" },
+        { number: 25, name: "Ryan Nguyen", shortName: "Ryan", slot: "F", tier: "inbetween", hair: "black" },
         { number: 55, name: "Kaleb Thornton", shortName: "Kaleb", slot: "D", tier: "big", hair: "brownish-black" },
         { number: 4,  name: "Jude Novak", shortName: "Jude", slot: "D", tier: "average", hair: "dirty blonde" },
         { number: 30, name: "Trey Whitaker", shortName: "Trey", slot: "G", tier: "average", hair: "brown" },
@@ -347,16 +356,20 @@ export const RINKS = [
         sockBand: "#f1c531",
 
       },
+      // HD-33 distinct Away: white + forest green yoke, gold chest stripe + green waist stripe,
+      // forest pants, gold socks with forest bands, forest helmet, green numbers.
       away: {
         isLight: true,
         jersey: "#ffffff",
         shoulder: "#1c5c39",
         trim: "#f1c531",
+        chestStripe: "#f1c531",
+        waistStripe: "#1c5c39",
         numberColor: "#1c5c39",
         pants: "#133f26",
         helmet: "#1c5c39",
-        socks: "#1c5c39",
-        sockBand: "#f1c531",
+        socks: "#f1c531",
+        sockBand: "#1c5c39",
 
       },
       rosterNames: ["Grant", "Miles", "Logan", "Tanner", "Chase", "Brett"],
@@ -400,16 +413,20 @@ export const RINKS = [
         sockBand: "#7abdea",
 
       },
+      // HD-33 distinct Away: white + light-blue yoke, navy chest/waist stripes, navy pants,
+      // light-blue socks with navy bands, white helmet, navy numbers.
       away: {
         isLight: true,
         jersey: "#ffffff",
-        shoulder: "#003667",
-        trim: "#7abdea",
+        shoulder: "#7abdea",
+        trim: "#003667",
+        chestStripe: "#003667",
+        waistStripe: "#7abdea",
         numberColor: "#003667",
         pants: "#002447",
         helmet: "#f5f8fc",
-        socks: "#003667",
-        sockBand: "#7abdea",
+        socks: "#7abdea",
+        sockBand: "#003667",
 
       },
       rosterNames: ["Drew", "Caden", "Colton", "Reid", "Bryce", "Sam"],
@@ -452,15 +469,19 @@ export const RINKS = [
         sockBand: "#f8c72d",
 
       },
+      // HD-33 distinct Away: white + bright orange yoke, royal blue chest stripe + gold waist stripe,
+      // navy pants, orange socks with gold bands, royal blue helmet, orange numbers.
       away: {
         isLight: true,
         jersey: "#fbfbfc",
         shoulder: "#e85d12",
         trim: "#1c4ea8",
-        numberColor: "#1c4ea8",
+        chestStripe: "#1c4ea8",
+        waistStripe: "#f8c72d",
+        numberColor: "#d94f0a",
         pants: "#18305a",
         helmet: "#1c4ea8",
-        socks: "#1c4ea8",
+        socks: "#e85d12",
         sockBand: "#f8c72d",
 
       },
@@ -484,7 +505,7 @@ export const RINKS = [
     length: 1340, // Olympic 200x100 ft wider sheet!
     width: 830,
     cornerRadius: 128,
-    rimColor: "#6d2a8e",
+    rimColor: "#002244", // HD-33: Raleigh Rabbits Seattle Seahawks palette (college navy boards)
     wallColor: "#eef1f6",
     iceTint: "#edf4ff",
     description: "Olympic 200×100 ft wide ice sheet with wooden bleachers along the left wall.",
@@ -492,29 +513,33 @@ export const RINKS = [
       id: "rabbits",
       name: "Raleigh Rabbits",
       shortName: "RABBITS",
+      // HD-33: Raleigh Rabbits rebranded to a Seattle Seahawks palette —
+      // College Navy #002244, Action Green #69BE28, Wolf Grey #A5ACAF, White #f6f8fb.
       home: {
         isLight: false,
-        jersey: "#6b2587",
-        shoulder: "#e84a98",
-        trim: "#f2c12e",
-        numberColor: "#fff9fc",
-        pants: "#431559",
-        helmet: "#6b2587",
-        socks: "#e84a98",
-        sockBand: "#f2c12e",
+        jersey: "#002244",
+        shoulder: "#69BE28",
+        trim: "#A5ACAF",
+        chestStripe: "#69BE28",
+        numberColor: "#f6f8fb",
+        pants: "#002244",
+        helmet: "#002244",
+        socks: "#002244",
+        sockBand: "#69BE28",
 
       },
       away: {
         isLight: true,
-        jersey: "#fdf7fb",
-        shoulder: "#e84a98",
-        trim: "#6b2587",
-        numberColor: "#6b2587",
-        pants: "#431559",
-        helmet: "#6b2587",
-        socks: "#6b2587",
-        sockBand: "#f2c12e",
-
+        jersey: "#f6f8fb",
+        shoulder: "#002244",
+        trim: "#69BE28",
+        chestStripe: "#69BE28",
+        waistStripe: "#002244",
+        numberColor: "#002244",
+        pants: "#002244",
+        helmet: "#002244",
+        socks: "#69BE28",
+        sockBand: "#002244",
       },
       rosterNames: ["Finn", "Dante", "Theo", "Milo", "Kieran", "Seth"],
       roster: [
@@ -552,22 +577,26 @@ export const RINKS = [
         trim: "#ffc940",
         numberColor: "#ffffff",
         pants: "#1a1a1f",
-        helmet: "#1a1a1f",
+        helmet: "#d42027", // HD-33: all Triad Storm players wear red helmets
+        goalieHelmet: "#d42027",
         socks: "#e31836",
         sockBand: "#ffc940",
-
       },
+      // HD-33 distinct Away: white + red yoke, gold chest stripe + black waist stripe,
+      // black pants, red socks with gold bands, red helmet, red numbers.
       away: {
         isLight: true,
         jersey: "#ffffff",
         shoulder: "#e31836",
         trim: "#ffc940",
-        numberColor: "#231f20",
+        chestStripe: "#ffc940",
+        waistStripe: "#231f20",
+        numberColor: "#d42027",
         pants: "#1a1a1f",
-        helmet: "#1a1a1f",
-        socks: "#231f20",
+        helmet: "#d42027",
+        goalieHelmet: "#d42027",
+        socks: "#e31836",
         sockBand: "#ffc940",
-
       },
       rosterNames: ["Knox", "Zeke", "Brogan", "Maddox", "Trent", "Nash"],
       roster: [
@@ -610,15 +639,19 @@ export const RINKS = [
         sockBand: "#f5b73e",
 
       },
+      // HD-33 distinct Away: white + purple yoke, gold chest stripe + black waist stripe,
+      // black pants, purple socks with gold bands, black helmet, purple numbers.
       away: {
         isLight: true,
         jersey: "#ffffff",
         shoulder: "#724c9f",
         trim: "#f5b73e",
+        chestStripe: "#f5b73e",
+        waistStripe: "#14161b",
         numberColor: "#724c9f",
         pants: "#14161b",
         helmet: "#14161b",
-        socks: "#14161b",
+        socks: "#724c9f",
         sockBand: "#f5b73e",
 
       },
@@ -663,16 +696,20 @@ export const RINKS = [
         sockBand: "#e5b73b",
 
       },
+      // HD-33 distinct Away: white + black yoke, gold chest/waist stripes, black pants,
+      // gold socks with black bands, black helmet, black numbers.
       away: {
         isLight: true,
         jersey: "#ffffff",
         shoulder: "#14161b",
         trim: "#e5b73b",
+        chestStripe: "#e5b73b",
+        waistStripe: "#14161b",
         numberColor: "#14161b",
         pants: "#14161b",
         helmet: "#14161b",
-        socks: "#14161b",
-        sockBand: "#e5b73b",
+        socks: "#e5b73b",
+        sockBand: "#14161b",
 
       },
       rosterNames: ["Camden", "Grayson", "Weston", "Preston", "Easton", "Hayes"],

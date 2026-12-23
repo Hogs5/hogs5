@@ -161,6 +161,10 @@ function drawFaceoffSquare(ctx, bufW, bufH, sim) {
       trim: kit.trim,
       pants: isHogs ? (sk.pants === "red" ? "#d42027" : "#14161b") : (sk.pants === "red" ? "#d42027" : (sk.pants || kit.pants)),
       helmet: isHogs ? (sk.helmet || "#181a20") : (sk.helmet || kit.helmet),
+      socks: isHogs ? null : (kit.socks || null),
+      sockBand: isHogs ? null : (kit.sockBand || null),
+      chestStripe: isHogs ? null : (kit.chestStripe || null),
+      waistStripe: isHogs ? null : (kit.waistStripe || null),
       hair: sk.hair || "brown",
       ponytail: sk.ponytail || null,
       shield: sk.shield || "cage",
@@ -1260,6 +1264,10 @@ function drawBenchKid(ctx, x, y, kit, side = "right", seed = 1) {
     trim: kit.trim || "#d42027",
     pants: kit.pants || "#14161b",
     helmet,
+    socks: (kit.isHogs || (kit.jersey || "").toLowerCase() === "#14161b") ? null : (kit.socks || null),
+    sockBand: (kit.isHogs || (kit.jersey || "").toLowerCase() === "#14161b") ? null : (kit.sockBand || null),
+    chestStripe: (kit.isHogs || (kit.jersey || "").toLowerCase() === "#14161b") ? null : (kit.chestStripe || null),
+    waistStripe: (kit.isHogs || (kit.jersey || "").toLowerCase() === "#14161b") ? null : (kit.waistStripe || null),
     skin,
     frameIdx: Math.floor(rng() * 2),
     hasStick: true,
@@ -2015,9 +2023,9 @@ function renderStaticArenaExterior(ctx, sim) {
       "vertical",
       "wood",
       seedBase + 21,
-      { facing: "right", hogBias: 0.3, density: 0.70, palette: ["#6d2a8e", "#14161b", "#f8fafc", "#475569", "#d42027"] }
+      { facing: "right", hogBias: 0.3, density: 0.70, palette: ["#002244", "#69BE28", "#A5ACAF", "#14161b", "#f8fafc"] } // HD-33 Seahawks palette
     );
-    ctx.strokeStyle = "#6d2a8e";
+    ctx.strokeStyle = "#69BE28"; // HD-33 Raleigh Rabbits action-green accent line (Seahawks palette)
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(sim.rinkLeft + 24, sim.rinkTop - 28);
@@ -3462,6 +3470,12 @@ export function drawSkater(ctx, sim, s) {
     ponytail: s.ponytail || null,
     shield: s.shield || "cage",
     customMask: s.customMask || null,
+    // HD-33: richer opponent kit striping (team socks, sock bands, chest / waist stripes)
+    socks: isHogs ? null : (kit.socks || null),
+    sockBand: isHogs ? null : (kit.sockBand || null),
+    chestStripe: isHogs ? null : (kit.chestStripe || null),
+    waistStripe: isHogs ? null : (kit.waistStripe || null),
+    goalieHelmet: isHogs ? null : (kit.goalieHelmet || null),
   };
 
   let frameCanvas = null;
@@ -3604,7 +3618,8 @@ export function drawSkater(ctx, sim, s) {
   ctx.lineWidth = 4;
   ctx.strokeStyle = "#070a12";
   ctx.strokeText(numStr, numX, numY);
-  ctx.fillStyle = isHogs ? "#ffffff" : "#fde047";
+  // HD-33: opponents show bold team-colored number tags (dark outline keeps them crisp on white ice)
+  ctx.fillStyle = isHogs ? "#ffffff" : (kit.numberColor || "#fde047");
   ctx.fillText(numStr, numX, numY);
   ctx.restore();
 }
