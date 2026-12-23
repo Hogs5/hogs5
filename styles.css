@@ -2192,7 +2192,9 @@ html, body, #app {
     inset 0 -2px 0 rgba(27, 26, 23, 0.10),
     0 2px 0 rgba(27, 26, 23, 0.55);
 }
-#game-hud #hud-left .tape-spacer { flex: 1 1 auto; }
+/* HD-30 QA: keep HOGS 0 and 0 OPP together on the tape (no wide blank gap when AUTO is off) */
+#game-hud #hud-left .tape-spacer { flex: 0 0 auto; width: 12px; }
+@media (max-width: 430px) { #game-hud #hud-left .tape-spacer { width: 8px; } }
 
 /* Goal / period banner: cloth-tape card with marker lettering */
 .game-banner {
@@ -2427,4 +2429,14 @@ html, body, #app {
   #game-hud .led-auto { font-size: 12px; }
   #game-hud .hud-btn { width: 28px; height: 28px; font-size: 12px; }
   #game-hud #hud-center .led-sep { display: none; }
+}
+
+/* HD-30 QA (P3c): possession-flip button labels swap instantly (no 110ms cross-fade stacking SHOOT/CHECK etc.) */
+.arc-face,
+.arc-face.face-def,
+.arc-zone[data-ctx="defense"] .arc-primary .face-off,
+.arc-zone[data-ctx="defense"] .arc-secondary .face-off,
+.layout-arc3 .arc-zone[data-ctx="offense"] .arc-extra .face-poke,
+.layout-arc3 .arc-zone[data-ctx="defense"] .arc-extra .face-deke {
+  transition: transform 80ms steps(2, end) !important;
 }

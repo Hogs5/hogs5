@@ -4172,6 +4172,13 @@ function drawSpeechBubble(ctx, view, text, cx, cy, opts = {}) {
     tailDown = false;
   }
   top = Math.max(margin, Math.min(H - margin - bh, top));
+  // HD-30 QA (P3b): on phones, keep speech bubbles above the bottom touch-control zone (DEKE reaches ~255 CSS px up, so reserve 275)
+  // so low-ice bubbles never slide behind PASS / SHOOT / DEKE.
+  if (W / dpr <= 500) {
+    const ctrlTop = H - 275 * dpr;
+    const extent = bh + (tailDown ? tailH : 0);
+    if (top + extent > ctrlTop) top = Math.max(margin + topSafe, Math.round(ctrlTop - extent));
+  }
   const r = Math.min(6 * dpr, bh / 2);
 
   ctx.fillStyle = "rgba(5, 7, 12, 0.55)";

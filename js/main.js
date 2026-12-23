@@ -759,7 +759,7 @@ function updateHud(sim) {
   } else if (sim.phase === "shootout") {
     const so = sim.shootout;
     $("hud-left").innerHTML = `<span class="led-team">HOGS</span> <span class="led-score led-red">${so.hogsGoals}</span><span class="tape-spacer"></span><span class="led-score">${so.oppGoals}</span> <span class="led-team">${sim.rink.opponent.shortName}</span>`;
-    $("hud-center").innerHTML = `<span class="led-per">SO RD ${so.round}</span> <span class="led-sep">•</span> <span class="led-clock">${so.turn === "hogs" ? "YOUR SHOT" : "DEFEND"}</span>`;
+    $("hud-center").innerHTML = `<span class="led-per">SO R${so.round}</span> <span class="led-sep">·</span> <span class="led-clock">${so.turn === "hogs" ? "YOU" : "CPU"}</span>`;
   } else {
     const perLabel = sim.period <= 3 ? `P${sim.period}` : sim.period === 4 ? "OT" : "SO";
     const ctrl = sim.skaters.find((s) => s.id === sim.controlledId);
