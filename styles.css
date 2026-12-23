@@ -3114,3 +3114,21 @@ html, body, #app {
   .install-card .install-icon { width: 52px; height: 52px; margin-bottom: 4px; }
   .install-card .modal-actions .btn { min-height: 42px; }
 }
+
+/* HD-44 polish: keep INSTALL APP above the fold on phones when a Saved Match card AND championship banners are both showing */
+@media (max-width: 899px) {
+  #screen-menu:has(#menu-resume-box:not(.hidden)):has(#menu-banner-count:not(:empty)) .start-hero {
+    height: clamp(150px, 22.5vh, 200px);
+  }
+  #screen-menu:has(#menu-resume-box:not(.hidden)):has(#menu-banner-count:not(:empty)) .resume-box.start-resume:not(.hidden) ~ .install-btn {
+    margin-top: 8px;
+  }
+}
+@media (max-width: 899px) and (max-height: 680px) {
+  #screen-menu:has(#menu-resume-box:not(.hidden)):has(#menu-banner-count:not(:empty)) .start-hero {
+    height: clamp(104px, 18vh, 124px);
+  }
+  #screen-menu:has(#menu-resume-box:not(.hidden)):has(#menu-banner-count:not(:empty)) .start-banners {
+    margin-top: 4px;
+  }
+}

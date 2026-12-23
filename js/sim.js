@@ -487,6 +487,15 @@ export class HogsSim {
     }
     this.cam.x = fx;
     this.cam.y = fy;
+    // HD-44: fresh face-off — clear pressurer / role memory so the centers take the draw
+    if (this.tactics) {
+      for (const team of ["hogs", "opp"]) {
+        this.tactics[team].pressurerId = null;
+        this.tactics[team].challengerId = null;
+        this.tactics[team].challengerT = 0;
+      }
+    }
+    for (const sk of this.skaters) { sk.aiRole = null; sk.aiRoleAge = 0; sk.aiSmX = null; sk.aiSmY = null; }
   }
 
   // =========================================================================
@@ -1388,6 +1397,11 @@ export class HogsSim {
     const autoplayActive = liveIdleMode && (this.elapsed - this.input.lastManualInputAt > IDLE_AUTOPLAY_SECONDS);
     this.idleAutoplay = autoplayActive;
 
+    // HD-44: assign 5v5 roles / pressurer once per step before skaters move
+    this.updateTactics(dt);
+    // Lucas carry tracking: a carry ends when he no longer has the puck
+    for (const s of this.skaters) { if (s.id === "lucas17" && this.puck.ownerId !== s.id) s.lucasCarryOwner = false; }
+
     // Update all skaters
     for (const s of this.skaters) {
       if (s.hitCooldown > 0) s.hitCooldown = Math.max(0, s.hitCooldown - dt);
@@ -1679,12 +1693,525 @@ export class HogsSim {
     return this.oppStory ? 1 + this.oppStory.goalieForm : 1;
   }
 
+  // =========================================================================
+  // HD-44: 5v5 strategic positioning (roles, zones, strong/weak side, one pressurer)
+  // =========================================================================
+  teamGeom(team) {
+    const isHogs = team === "hogs";
+    const attackY = isHogs ? this.topGoalY : this.botGoalY;
+    const defendY = isHogs ? this.botGoalY : this.topGoalY;
+    const fwd = isHogs ? -1 : 1; // attack direction along y
+    const attackBlueY = isHogs ? this.blueTopY : this.blueBotY;
+    const ownBlueY = isHogs ? this.blueBotY : this.blueTopY;
+    return {
+      isHogs, attackY, defendY, fwd, gSign: -fwd, attackBlueY, ownBlueY,
+      blueDepth: Math.abs(attackBlueY - attackY),
+      ownBlueDepth: Math.abs(defendY - ownBlueY),
+    };
+  }
+
+  zoneOfY(team, y) {
+    const g = this.teamGeom(team);
+    const d = (y - g.attackY) * -g.fwd; // depth from attacking goal line toward own end
+    if (d < g.blueDepth) return "OZ";
+    if (d > Math.abs(g.ownBlueY - g.attackY)) return "DZ"; // depth of own blue line from the attacking goal line
+    return "NZ";
+  }
+
+  teamSkaters(team) {
+    return this.skaters.filter((s) => s.team === team && s.role === "skater");
+  }
+
+  // Called once per simulation step (before skaters update).
+  updateTactics(dt) {
+    if (!this.tactics) {
+      this.tactics = {
+        hogs: { strong: 0, pressurerId: null, pressurerT: 0, challengerId: null, challengerT: 0, possTeam: null, teamPossSeq: 0 },
+        opp: { strong: 0, pressurerId: null, pressurerT: 0, challengerId: null, challengerT: 0 },
+      };
+    }
+    const T = this.tactics;
+    const owner = this.getPuckOwner();
+    const ownerTeam = owner ? owner.team : null;
+    // Team possession sequence: increments when a team gains the puck from the other team
+    // (passes within a team keep the same possession).
+    if (ownerTeam && ownerTeam !== T.hogs.possTeam) {
+      T.hogs.possTeam = ownerTeam;
+      T.hogs.teamPossSeq++;
+    }
+    const px = this.puck.x;
+    const band = 0.06 * this.iceW;
+    for (const team of ["hogs", "opp"]) {
+      const t = T[team];
+      if (!t.strong) t.strong = px < this.centerX ? -1 : 1;
+      else if (t.strong < 0 && px > this.centerX + band) t.strong = 1;
+      else if (t.strong > 0 && px < this.centerX - band) t.strong = -1;
+      const sk = this.teamSkaters(team);
+      for (const s of sk) {
+        s.aiRoleAge = (s.aiRoleAge || 0) + dt;
+        if (s.aiRoleLock > 0) s.aiRoleLock = Math.max(0, s.aiRoleLock - dt);
+      }
+      const hasPuck = ownerTeam === team;
+      const zone = this.zoneOfY(team, this.puck.y);
+      t.zone = zone;
+      t.hasPuck = hasPuck;
+      t.owner = owner;
+      t.roles = {};
+      if (hasPuck) {
+        this.assignOffenseRoles(team, t, owner, zone);
+        t.pressurerId = null;
+      } else {
+        this.assignDefenseRoles(team, t, owner, zone);
+        this.pickPressurer(team, t, dt, zone);
+      }
+    }
+  }
+
+  setRole(s, role) {
+    if (s.aiRole !== role) {
+      // 0.3 s role-swap hysteresis: keep the previous role briefly unless the skater has no role yet
+      if (s.aiRole && s.aiRoleAge < 0.3 && s.aiRoleLock > 0) return;
+      s.aiRole = role;
+      s.aiRoleAge = 0;
+    }
+  }
+
+  assignOffenseRoles(team, t, owner, zone) {
+    const sk = this.teamSkaters(team);
+    const F = sk.filter((s) => s.slot !== "D");
+    const D = sk.filter((s) => s.slot === "D");
+    const strong = t.strong;
+    const sideOf = (s) => (s.x < this.centerX ? -1 : 1);
+    // F1: carrier if a forward, else the forward closest to the puck
+    let f1 = null;
+    if (owner.slot !== "D" && F.includes(owner)) f1 = owner;
+    else {
+      let bd = Infinity;
+      for (const f of F) { const d = hypot(f.x - this.puck.x, f.y - this.puck.y); if (d < bd) { bd = d; f1 = f; } }
+    }
+    const rest = F.filter((f) => f !== f1);
+    let f2 = null, f3 = null;
+    if (rest.length === 2) {
+      const [a, b] = rest;
+      const aStrong = a.lane === strong || (a.lane === 0 && sideOf(a) === strong);
+      const bStrong = b.lane === strong || (b.lane === 0 && sideOf(b) === strong);
+      if (aStrong && !bStrong) { f2 = a; f3 = b; }
+      else if (bStrong && !aStrong) { f2 = b; f3 = a; }
+      else if (a.lane === 0) { f2 = a; f3 = b; }
+      else if (b.lane === 0) { f2 = b; f3 = a; }
+      else { f2 = a; f3 = b; }
+    } else if (rest.length === 1) {
+      f2 = rest[0];
+    }
+    if (f1) t.roles[f1.id] = "F1";
+    if (f2) t.roles[f2.id] = "F2";
+    if (f3) t.roles[f3.id] = "F3";
+    // D1 strong-side point, D2 weak-side point / safety. A D carrying the puck is D1.
+    let d1 = null, d2 = null;
+    if (D.length === 2) {
+      const [a, b] = D;
+      if (owner === a) { d1 = a; d2 = b; }
+      else if (owner === b) { d1 = b; d2 = a; }
+      else if ((a.lane < 0 ? -1 : 1) === strong) { d1 = a; d2 = b; }
+      else { d1 = b; d2 = a; }
+    } else if (D.length === 1) d1 = D[0];
+    if (d1) t.roles[d1.id] = "D1";
+    if (d2) t.roles[d2.id] = "D2";
+    for (const s of sk) this.setRole(s, t.roles[s.id] || null);
+    t.f1 = f1; t.f2 = f2; t.f3 = f3; t.d1 = d1; t.d2 = d2;
+
+    // HD-44 hero hockey: #18 Connor & #82 Ezra on D join as a 4th attacker ONLY during Hogs O-zone possession.
+    t.heroId = null;
+    if (team === "hogs" && zone === "OZ") {
+      const heroes = D.filter((d) => d.id === "connor18" || d.id === "ezra82");
+      const seq = this.tactics.hogs.teamPossSeq;
+      const willing = [];
+      for (const h of heroes) {
+        if (h.heroKey !== seq) {
+          h.heroKey = seq;
+          h.heroJoin = Math.random() < (h.id === "ezra82" ? 0.8 : 0.7);
+        }
+        if (h.heroJoin && owner !== h) willing.push(h);
+      }
+      if (willing.length) {
+        willing.sort((a, b) => hypot(a.x - this.puck.x, a.y - this.puck.y) - hypot(b.x - this.puck.x, b.y - this.puck.y));
+        t.heroId = willing[0].id;
+      }
+    }
+  }
+
+  assignDefenseRoles(team, t, owner, zone) {
+    const sk = this.teamSkaters(team);
+    const F = sk.filter((s) => s.slot !== "D");
+    const D = sk.filter((s) => s.slot === "D");
+    const strong = t.strong;
+    // Strong-side D = the D on the puck side; in the DZ, don't swap to the far corner while the
+    // new strong D is far away (weak D holds the net, strong D rotates).
+    let sd = null, wd = null;
+    if (D.length === 2) {
+      const [a, b] = D;
+      const aSide = a.lane < 0 ? -1 : 1;
+      let want = aSide === strong ? a : b;
+      const prev = D.find((d) => d.aiRole === "SD");
+      if (prev && prev !== want && zone === "DZ") {
+        const dWant = hypot(want.x - this.puck.x, want.y - this.puck.y);
+        if (dWant > 120 && (prev.aiRoleAge || 0) < 2.5) want = prev;
+      }
+      sd = want; wd = want === a ? b : a;
+    } else if (D.length === 1) sd = D[0];
+    if (sd) t.roles[sd.id] = "SD";
+    if (wd) t.roles[wd.id] = "WD";
+    let c = F.find((f) => f.lane === 0) || null;
+    const wings = F.filter((f) => f !== c);
+    if (!c && F.length) { c = F[0]; }
+    const ws = wings.filter((f) => f !== c);
+    let sw = null, ww = null;
+    if (ws.length === 2) {
+      const [a, b] = ws;
+      if ((a.lane < 0 ? -1 : 1) === strong) { sw = a; ww = b; } else { sw = b; ww = a; }
+    } else if (ws.length === 1) sw = ws[0];
+    if (c && c !== sw && c !== ww) t.roles[c.id] = "C";
+    if (sw) t.roles[sw.id] = "SW";
+    if (ww) t.roles[ww.id] = "WW";
+    for (const s of sk) { if (!t.roles[s.id]) t.roles[s.id] = "C"; this.setRole(s, t.roles[s.id]); }
+    t.sd = sd; t.wd = wd; t.c = c; t.sw = sw; t.ww = ww;
+  }
+
+  pickPressurer(team, t, dt, zone) {
+    const sk = this.teamSkaters(team);
+    const strong = t.strong;
+    const px = this.puck.x;
+    const corner = Math.abs(px - this.centerX) > 0.2 * this.iceW;
+    const eligible = sk.filter((s) => {
+      const role = t.roles[s.id];
+      if (zone === "DZ") {
+        if (role === "WD") {
+          // weak-side D anchors the net-front and never leaves it to pressure the puck
+          return false;
+        }
+        if (role === "SD") {
+          const mySide = s.lane < 0 ? -1 : 1;
+          return mySide === strong || Math.abs(px - this.centerX) < 0.08 * this.iceW;
+        }
+      }
+      return true;
+    });
+    let pool = eligible.length ? eligible : sk;
+    // HD-44: a human-controlled Hogs skater (not idle auto-play) isn't driven by the AI, so never
+    // rely on them as the lone pressurer — otherwise nobody pressures while the player is idle.
+    const humanId = team === "hogs" && !this.idleAutoplay ? this.controlledId : null;
+    if (humanId && pool.some((q) => q.id !== humanId)) pool = pool.filter((q) => q.id !== humanId);
+    const dist = (s) => hypot(s.x - this.puck.x, s.y - this.puck.y);
+    let best = null, bd = Infinity;
+    for (const s of pool) {
+      let d = dist(s);
+      // prefer a strong-side forward in the DZ when the D can't go
+      if (zone === "DZ" && t.roles[s.id] === "SW") d -= 20;
+      if (d < bd) { bd = d; best = s; }
+    }
+    const cur = pool.find((s) => s.id === t.pressurerId) || null;
+    if (!cur) {
+      t.pressurerId = best ? best.id : null;
+      t.challengerId = null; t.challengerT = 0;
+    } else if (best && best !== cur && dist(cur) - dist(best) >= 30) {
+      if (t.challengerId === best.id) t.challengerT += dt; else { t.challengerId = best.id; t.challengerT = dt; }
+      if (t.challengerT >= 0.25) { t.pressurerId = best.id; t.challengerId = null; t.challengerT = 0; }
+    } else {
+      t.challengerId = null; t.challengerT = 0;
+    }
+    if (t.pressurerId && !sk.some((s) => s.id === t.pressurerId)) t.pressurerId = best ? best.id : null;
+  }
+
+  // Returns { x, y, anchor } target for an off-puck AI skater, or null to fall back.
+  tacticalTarget(s, owner) {
+    if (!this.tactics) return null;
+    const team = s.team;
+    const t = this.tactics[team];
+    const g = this.teamGeom(team);
+    const W = this.iceW;
+    const cx = this.centerX;
+    const strong = t.strong;
+    const role = t.roles ? t.roles[s.id] : null;
+    const fwd = g.fwd;
+    const L = this.rinkLeft, R = this.rinkRight;
+    const laneX = (f) => cx + f * W;
+    const clampX = (x) => clamp(x, L + 40, R - 40);
+    const isPressurer = !t.hasPuck && t.pressurerId === s.id;
+    const zone = t.zone;
+    let tx, ty, anchor = false, desire = 0.84;
+
+    if (t.hasPuck) {
+      const puckZone = zone;
+      if (puckZone === "OZ") {
+        const puckDepth = (this.puck.y - g.attackY) * -fwd;
+        const puckLow = puckDepth < 0.55 * g.blueDepth;
+        const hero = t.heroId;
+        if (s.id === hero) {
+          // 4th offensive option: weak-side slot / backdoor
+          tx = laneX(-strong * 0.18); ty = g.attackY - fwd * 95; desire = 0.96;
+        } else if (role === "F1") {
+          // low support / forecheck spot near the puck, goal side-ish
+          tx = this.puck.x + strong * 0; ty = this.puck.y;
+          if (owner && owner.slot === "D") { tx = laneX(strong * 0.14); ty = g.attackY - fwd * 120; }
+          else { tx = laneX(strong * 0.20); ty = g.attackY - fwd * 60; }
+        } else if (role === "F2") {
+          if (puckLow) { tx = laneX(strong * 0.05); ty = g.attackY - fwd * 72; anchor = true; }
+          else { tx = laneX(strong * 0.12); ty = g.attackY - fwd * 150; }
+        } else if (role === "F3") {
+          if (puckLow) { tx = laneX(-strong * 0.14); ty = g.attackY - fwd * 200; }
+          else { tx = laneX(-strong * 0.26); ty = g.attackY - fwd * 115; }
+        } else if (role === "D1") {
+          tx = laneX(strong * 0.24); ty = g.attackBlueY - fwd * 18; desire = 0.74;
+          if (hero) { /* other D stays middle safety */ }
+        } else if (role === "D2") {
+          tx = laneX(-strong * 0.08); ty = g.attackBlueY - fwd * 26; desire = 0.74;
+        } else {
+          tx = laneX(s.lane * 0.25); ty = g.attackBlueY - fwd * 30;
+        }
+        if (hero && s.slot === "D" && s.id !== hero) {
+          // the partner of a pinching hero holds the middle as safety
+          tx = cx; ty = g.attackBlueY - fwd * 26; desire = 0.74;
+        }
+        // Non-hitting Hogs forwards slide into open ice for a pass
+        if (team === "hogs" && s.slot !== "D" && s.traits.hitter !== true && s.id !== hero) {
+          const open = this.openSpaceOffset(s, tx, ty);
+          tx = lerp(tx, open.x, 0.5); ty = lerp(ty, open.y, 0.5);
+        }
+      } else if (puckZone === "NZ") {
+        // 3-lane rush
+        const lanes = [-0.28 * W, 0, 0.28 * W];
+        const carrier = owner || s;
+        let ci = 0, bd = Infinity;
+        for (let i = 0; i < 3; i++) { const d = Math.abs(carrier.x - (cx + lanes[i])); if (d < bd) { bd = d; ci = i; } }
+        if (s.slot === "D") {
+          tx = cx + (s.lane < 0 ? -1 : 1) * 0.16 * W;
+          ty = this.puck.y - fwd * 0.18 * this.iceH;
+          desire = 0.76;
+        } else {
+          const others = this.teamSkaters(team).filter((o) => o.slot !== "D" && o.id !== carrier.id);
+          const free = [0, 1, 2].filter((i) => i !== ci);
+          // assign by lane order
+          others.sort((a, b) => a.lane - b.lane);
+          const idx = others.indexOf(s);
+          const li = idx >= 0 && idx < free.length ? free[idx] : ci;
+          tx = cx + lanes[li];
+          const middle = li === 1;
+          ty = this.puck.y + (middle ? -fwd * 60 : fwd * 70);
+          desire = 0.88;
+          // HD-26 jump-up stretch for Lucas/Ezra/Connor (forwards) kept as a lane runner ahead
+        }
+      } else {
+        // Breakout from own DZ
+        const gs = g.gSign;
+        if (s.slot === "D") {
+          if (owner && owner.slot === "D" && owner !== s) {
+            tx = laneX(-strong * 0.16); ty = g.defendY - gs * 70;
+          } else {
+            tx = laneX(-strong * 0.16); ty = g.defendY - gs * 70;
+          }
+          desire = 0.78;
+        } else if (role === "F1" || s.lane === 0) {
+          tx = cx; ty = g.defendY - gs * 190; // center curls low middle
+        } else {
+          const mySide = s.lane < 0 ? -1 : 1;
+          if (mySide === strong) { tx = strong < 0 ? L + 0.10 * W : R - 0.10 * W; ty = g.defendY - gs * 0.20 * this.iceH; }
+          else { tx = strong < 0 ? R - 0.12 * W : L + 0.12 * W; ty = g.ownBlueY - gs * 20; } // stretch
+        }
+      }
+    } else {
+      // Defending or loose puck
+      if (isPressurer) {
+        tx = this.puck.x; ty = this.puck.y; desire = 0.96;
+        if (team === "opp" && s.aiReactTimer > 0) desire = 0.35;
+        // NZ gap: a defending D pressuring a rush holds gap instead of lunging at center ice
+        if (zone === "NZ" && s.slot === "D" && owner) {
+          const gap = 120;
+          const gs = g.gSign;
+          const gy = owner.y + gs * gap;
+          // stay goal-side
+          const goalSide = gs > 0 ? s.y > owner.y : s.y < owner.y;
+          if (goalSide && Math.abs(s.y - owner.y) > 60) { ty = gy; tx = lerp(owner.x, cx + (s.lane < 0 ? -0.18 : 0.18) * W, 0.3); }
+        }
+      } else if (zone === "DZ") {
+        const gs = g.gSign;
+        if (role === "SD") {
+          tx = lerp(this.puck.x, cx, 0.15);
+          ty = this.puck.y + gs * 40;
+          const halfLo = strong < 0 ? L : cx - strong * 0.05 * W;
+          const halfHi = strong < 0 ? cx - strong * 0.05 * W : R;
+          tx = clamp(tx, Math.min(halfLo, halfHi), Math.max(halfLo, halfHi));
+          // don't go behind own goal line too far
+          ty = gs > 0 ? Math.min(ty, g.defendY + 30) : Math.max(ty, g.defendY - 30);
+        } else if (role === "WD") {
+          tx = laneX(-strong * 0.06); ty = g.defendY - gs * 65; anchor = true; // net-front, toward center ice
+        } else if (role === "C") {
+          tx = laneX(strong * 0.10); ty = g.defendY - gs * 150;
+        } else if (role === "SW") {
+          tx = strong < 0 ? L + 0.14 * W : R - 0.14 * W; ty = g.ownBlueY + gs * 10;
+        } else if (role === "WW") {
+          tx = laneX(-strong * 0.22); ty = g.ownBlueY - gs * 30;
+        } else {
+          tx = cx; ty = g.defendY - gs * 150;
+        }
+        desire = 0.8;
+      } else if (zone === "NZ") {
+        const gs = g.gSign;
+        if (s.slot === "D") {
+          // gap control: hold ~120 px (2.5 sticks) goal-side of the lead rusher, shade own lane
+          const rusher = owner || this.puck;
+          const gap = 120;
+          // anticipate an advancing rusher so the D starts skating backward before the gap collapses
+          const closing = Math.max(0, (rusher.vy || 0) * gs);
+          let ty0 = rusher.y + gs * (gap + Math.min(90, closing * 0.45));
+          // never retreat past own blue line + a bit; never chase above the rusher
+          tx = lerp(rusher.x, cx + (s.lane < 0 ? -0.18 : 0.18) * W, 0.55);
+          ty = ty0;
+          desire = 0.86;
+        } else {
+          const li = s.lane;
+          tx = cx + li * 0.26 * W;
+          ty = this.puck.y + gs * 110;
+          desire = 0.82;
+        }
+      } else {
+        // puck in our OZ (we are forechecking / opponent breaking out): one pressurer, others hold lanes
+        const gs = g.gSign;
+        // Opponent has the puck in our OZ: our D don't pinch — they fall back goal-side toward the NZ / own blue.
+        const rushOut = !!owner && owner.team !== team;
+        if (s.slot === "D" && rushOut && !isPressurer) {
+          // Opponent breaking out toward our net: D skate back goal-side with a ~96-120 px gap
+          const rusher = owner;
+          ty = rusher.y + gs * 110;
+          tx = lerp(rusher.x, cx + (s.lane < 0 ? -0.18 : 0.18) * W, 0.55);
+          desire = 0.95;
+        } else if (s.slot === "D") {
+          tx = cx + (s.lane < 0 ? -0.18 : 0.18) * W;
+          ty = g.attackBlueY + gs * 40; // hold the offensive blue line
+          desire = 0.74;
+        } else {
+          tx = cx + s.lane * 0.24 * W;
+          ty = this.puck.y + gs * 120;
+          desire = 0.82;
+        }
+      }
+      // D leash: a non-pressurer D never strays more than ~0.42 iceH from own goal line when defending own end
+      if (s.slot === "D" && !isPressurer && zone === "DZ") {
+        const gs = g.gSign;
+        const maxUp = 0.42 * this.iceH;
+        // stay within maxUp of own goal line (toward center ice is -gs)
+        if (gs > 0) ty = Math.max(ty, g.defendY - maxUp); else ty = Math.min(ty, g.defendY + maxUp);
+      }
+    }
+    // HD-44: gap control — a defending D that is already goal-side of the attacking carrier never
+    // skates back up-ice toward a shallower gap spot; it holds its depth and gives ground slowly.
+    if (!t.hasPuck && s.slot === "D" && !isPressurer && zone !== "DZ") {
+      const threat = owner && owner.team !== team ? owner : (!owner ? this.puck : null);
+      if (threat) {
+        const gs = g.gSign;
+        const goalSide = (s.y - threat.y) * gs > 20;
+        const targetUpIce = (ty - s.y) * gs < -8;
+        if (goalSide && targetUpIce) {
+          ty = s.y + gs * 6; // hold depth, drift slightly toward own net
+        }
+      }
+    }
+    // HD-44: a defending D caught up-ice of the puck carrier (odd-man rush) sprints back goal-side
+    if (!t.hasPuck && s.slot === "D" && owner && owner.team !== team && zone !== "DZ") {
+      const gs = g.gSign;
+      const upIce = (s.y - owner.y) * gs < -10;
+      if (upIce) {
+        const backY = owner.y + gs * 100;
+        if ((backY - ty) * gs > 0) ty = backY;
+        desire = 1.0;
+        anchor = false;
+        s.aiBackcheck = upIce;
+      } else s.aiBackcheck = false;
+    } else s.aiBackcheck = false;
+    tx = clampX(tx);
+    ty = clamp(ty, this.rinkTop + 60, this.rinkBottom - 60);
+    return { x: tx, y: ty, anchor, desire, pressurer: isPressurer };
+  }
+
+  // Anti-bunching: push this skater's target away from teammates closer than R = 0.17 iceW.
+  applyRepulsion(s, tx, ty, anchor) {
+    if (anchor) return { x: tx, y: ty };
+    const Rm = 0.17 * this.iceW;
+    let ox = 0;
+    for (const o of this.skaters) {
+      if (o === s || o.team !== s.team || o.role !== "skater") continue;
+      if (this.puck.ownerId === o.id) continue;
+      const d = hypot(o.x - s.x, o.y - s.y);
+      if (d < Rm && d > 0.01) {
+        const sgn = s.x === o.x ? (s.lane <= o.lane ? -1 : 1) : Math.sign(s.x - o.x);
+        ox += sgn * (Rm - d) * 0.5;
+      }
+    }
+    return { x: clamp(tx + clamp(ox, -50, 50), this.rinkLeft + 40, this.rinkRight - 40), y: ty };
+  }
+
+  // HD-44: Hogs AI body-check hierarchy (per 60 Hz frame). Everyone else: 0 (poke / contain only).
+  hogsHitChance(s) {
+    switch (s.id) {
+      case "ezra82": return 0.26;
+      case "karen74": return 0.18;
+      case "jack83": return 0.13;
+      case "hawkins26": return 0.10;
+      case "connor18": return 0.03;
+      default: return 0;
+    }
+  }
+
+  // Contest the opposing carrier: body checks (hierarchy) + stick poke checks. Runs for every
+  // defending AI skater, not only the pressurer, but hitters only check when the carrier is near
+  // their role spot (no hunting across the ice).
+  aiContest(s, owner, actDt, lever, roleTarget) {
+    if (!owner || owner.team === s.team || owner.role === "goalie") return;
+    const isHogs = s.team === "hogs";
+    const dOwner = hypot(owner.x - s.x, owner.y - s.y);
+    const contact = s.radius + owner.radius;
+    if (isHogs) {
+      const p = this.hogsHitChance(s);
+      const ezra = s.id === "ezra82";
+      if (p > 0 && dOwner < contact + 14 + (ezra ? 8 : 0) && s.hitCooldown <= 0) {
+        const leash = ezra ? 130 : 90;
+        const nearRole = !roleTarget || hypot(owner.x - roleTarget.x, owner.y - roleTarget.y) <= leash ||
+          hypot(s.x - roleTarget.x, s.y - roleTarget.y) < 40;
+        if (nearRole && Math.random() < chancePerStep(p, actDt)) { this.performHitOrPoke(s); return; }
+      }
+      if (p <= 0 && dOwner < contact + 26 + ((s.traits.pokeTenacity || 1) - 1) * 12 &&
+          s.pokeCooldown <= 0 && s.pokeTimer <= 0) {
+        const pokeProb = HOGS_AI_POKE_CHANCE * (s.traits.pokeTenacity || 1);
+        if (Math.random() < chancePerStep(pokeProb, actDt)) {
+          const pdx = owner.x - s.x, pdy = owner.y - s.y;
+          const pdl = hypot(pdx, pdy) || 1;
+          s.dirX = pdx / pdl; s.dirY = pdy / pdl;
+          this.performPoke(s);
+        }
+      }
+    } else {
+      if (dOwner < contact + 14 && s.hitCooldown <= 0 && this.canOpponentBodyCheck(s, owner)) {
+        // HD-42: opponent checks are rare, tier-scaled, single-defender, and never chain hits.
+        const hitProb = (this.diff.aiCheckChance ?? 0.02) * lever;
+        if (Math.random() < chancePerStep(hitProb, actDt)) { this.performHitOrPoke(s); return; }
+      }
+      if ((this.diff.aiPokeChance || 0) > 0 && dOwner < contact + 26 && s.pokeCooldown <= 0 && s.pokeTimer <= 0) {
+        if (Math.random() < chancePerStep(this.diff.aiPokeChance * lever, actDt)) {
+          const pdx = owner.x - s.x, pdy = owner.y - s.y;
+          const pdl = hypot(pdx, pdy) || 1;
+          s.dirX = pdx / pdl; s.dirY = pdy / pdl;
+          this.performPoke(s);
+        }
+      }
+    }
+  }
+
   updateAiSkater(s, dt) {
     if (s.stunTimer > 0) return;
     if (s.blueWindup) return; // HD-38: committed to the blue-line wind-up
     const isHogs = s.team === "hogs";
     const attackY = isHogs ? this.topGoalY : this.botGoalY;
     const defendY = isHogs ? this.botGoalY : this.topGoalY;
+    const fwd = isHogs ? -1 : 1;
     const hasPuck = this.puck.ownerId === s.id;
     const owner = this.getPuckOwner();
     const teamHasPuck = owner && owner.team === s.team;
@@ -1692,6 +2219,8 @@ export class HogsSim {
     let tx = this.puck.x;
     let ty = this.puck.y;
     let desire = 0.85;
+    let anchor = false;
+    let roleTarget = null;
 
     // HD-32: opponent decision cadence. Opponents re-decide actions every aiDecisionDelay seconds
     // (hesitant on House, crisp on AAA); each decision rolls the probability accumulated since the
@@ -1725,8 +2254,15 @@ export class HogsSim {
 
       const distToNet = hypot(this.centerX - s.x, attackY - s.y);
 
-      // HD-26 breakaway drivers: #17 Lucas likes to drive the puck; #82 Ezra & #18 Connor always look to break away.
-      const hogsDriver = isHogs && (s.id === "lucas17" || s.id === "ezra82" || s.id === "connor18");
+      // HD-44: #17 Lucas signature drive — straight to the net, one classic side-deke per carry
+      // at 70-120 px from the net, then a shot right in the crease.
+      if (isHogs && s.id === "lucas17") {
+        if (this.aiLucasDrive(s, dt, distToNet, attackY, fwd)) return;
+        tx = s.aiTx; ty = s.aiTy; desire = 1.0;
+      } else {
+
+      // HD-26 breakaway drivers: #82 Ezra & #18 Connor always look to break away.
+      const hogsDriver = isHogs && (s.id === "ezra82" || s.id === "connor18");
       // HD-32: opponents get graduated breakaway reads (aiBreakawayDrive), rolled once per possession.
       // Opponent drivers only attack an OPEN lane (never the #82/#18 "always break" read).
       let oppDriver = false;
@@ -1740,7 +2276,7 @@ export class HogsSim {
       }
       const driver = hogsDriver || oppDriver;
       if (driver) {
-        const alwaysBreak = hogsDriver && s.id !== "lucas17";
+        const alwaysBreak = hogsDriver;
         const laneOpen = this.isBreakawayLaneOpen(s, attackY, isHogs);
         if (laneOpen || alwaysBreak) {
           const side = this.openLaneSide(s, attackY, isHogs);
@@ -1754,7 +2290,7 @@ export class HogsSim {
         }
         // Keep driving instead of giving the puck away while the lane is open
         if (!laneOpen && distToNet > 200 && Math.random() < chancePerStep(0.012, actDt)) {
-          this.firePass(s, 0.7);
+          this.firePass(s, 0.7, true);
           return;
         }
       } else {
@@ -1770,124 +2306,48 @@ export class HogsSim {
         }
       }
 
-      // Pass to open teammate occasionally
-      const passChance = (isHogs ? 0.018 : this.diff.aiPassChance * 0.035) * (isHogs ? 1 : lever);
+      // HD-44: #47 Benjamin (AI) takes a normal heavy point shot from the offensive blue line when a
+      // teammate is at the net front. Never the hidden blue fireball (strictly human-only).
+      if (isHogs && s.id === "benjamin47" && this.zoneOfY("hogs", s.y) !== "DZ") {
+        const blueY = this.blueTopY;
+        if (Math.abs(s.y - blueY) < 46) {
+          const netFront = this.teamSkaters("hogs").some((o) => o !== s && Math.abs(o.y - this.topGoalY) < 120 && Math.abs(o.x - this.centerX) < 110);
+          if (netFront && Math.random() < chancePerStep(0.10, actDt)) {
+            this.fireShot(s, 0.85 + Math.random() * 0.15, false);
+            return;
+          }
+        }
+      }
+
+      // Pass to open teammate (HD-44: Hogs AI use the passing triangle more in the O-zone)
+      let passChance = (isHogs ? 0.018 : this.diff.aiPassChance * 0.035) * (isHogs ? 1 : lever);
+      if (isHogs && this.zoneOfY("hogs", s.y) === "OZ" && this.aiHasOpenOutlet(s)) passChance = 0.035;
       if (distToNet > 180 && Math.random() < chancePerStep(passChance, actDt)) {
-        this.firePass(s, 0.65);
+        this.firePass(s, 0.65, true);
         return;
       }
       }
-    } else if (teamHasPuck) {
-      const isHeroDef = s.slot === "D" && s.traits.heroDefense; // #18 Connor & #82 Ezra hero hockey!
-      let jumper = isHogs && owner !== s && (s.id === "lucas17" || s.id === "ezra82" || s.id === "connor18");
-      if (!isHogs && owner !== s && (this.diff.aiBreakawayDrive || 0) > 0) {
-        const key = this.possessionSeq || 0;
-        if (s.aiJumpKey !== key) {
-          s.aiJumpKey = key;
-          s.aiJumpOn = Math.random() < this.diff.aiBreakawayDrive;
-        }
-        jumper = !!s.aiJumpOn;
-      }
-      const jumpLane = jumper && this.isBreakawayLaneOpen(s, attackY, isHogs) &&
-        (isHogs ? s.y > this.puck.y - 40 : s.y < this.puck.y + 40);
-      if (s.slot === "D" && !isHeroDef) {
-        // Regular defense hangs back near blue line / point
-        tx = clamp(this.centerX + s.lane * 140, this.rinkLeft + 70, this.rinkRight - 70);
-        ty = isHogs ? Math.max(this.puck.y + 160, this.blueTopY + 35) : Math.min(this.puck.y - 160, this.blueBotY - 35);
-        desire = 0.72;
-      } else {
-        // Forwards (and #18/#82 hero defense!) drive open ice toward the net
-        tx = clamp(this.centerX + s.lane * 145, this.rinkLeft + 70, this.rinkRight - 70);
-        ty = clamp(this.puck.y + (isHogs ? -155 : 155), this.rinkTop + 140, this.rinkBottom - 140);
-        desire = isHeroDef ? 0.96 : 0.86;
-      }
-      if (isHogs && s.traits.hitter !== true && !jumpLane) {
-        // Non-hitting Hogs: slide away from the nearest defender into open ice to get open for a pass.
-        const open = this.openSpaceOffset(s, tx, ty);
-        tx = open.x;
-        ty = open.y;
-      }
-      if (jumpLane) {
-        // HD-26: jump up into the open lane ahead of the puck for a breakaway stretch pass
-        tx = clamp(this.centerX + (s.lane || 0) * 90, this.rinkLeft + 70, this.rinkRight - 70);
-        ty = clamp(this.puck.y + (isHogs ? -250 : 250), this.rinkTop + 150, this.rinkBottom - 150);
-        desire = 1.0;
       }
     } else {
-      const closestToPuck = this.isClosestSkaterToPuck(s);
-      const isHeroDef = s.slot === "D" && s.traits.heroDefense;
-      if (closestToPuck || isHeroDef) {
-        tx = this.puck.x;
-        ty = this.puck.y;
-        desire = 0.96;
-        // HD-32: opponents hesitate briefly after a turnover / loose puck (aiReactionDelay).
-        if (!isHogs && s.aiReactTimer > 0) desire = 0.35;
-        const dOwner = owner ? hypot(owner.x - s.x, owner.y - s.y) : Infinity;
-        // Hogs roster play-style: only the 4 Hogs hitters (#82, #74, #83, #26) throw AI body checks,
-        // in proportion to their aggression. Everyone else on the Hogs contests with stick pokes.
-        const hogsHitter = isHogs && s.traits.hitter === true;
-        if (owner && owner.team !== s.team && dOwner < s.radius + owner.radius + 14 && s.hitCooldown <= 0 &&
-            (!isHogs || hogsHitter)) {
-          if (isHogs) {
-            const hitProb = 0.14 * ((s.traits.aggression || 1.0) / 1.45);
-            if (Math.random() < chancePerStep(hitProb, actDt)) this.performHitOrPoke(s);
-          } else if (this.canOpponentBodyCheck(s, owner)) {
-            // HD-42: opponent checks are rare, tier-scaled, single-defender, and never chain hits.
-            const hitProb = (this.diff.aiCheckChance ?? 0.02) * lever;
-            if (Math.random() < chancePerStep(hitProb, actDt)) this.performHitOrPoke(s);
-          }
-        }
-        // HD-32: opponent defensive poke-check pressure (aiPokeChance), telegraphed by the poke animation.
-        if (isHogs && s.traits.hitter !== true && owner && owner.team !== s.team &&
-            dOwner < s.radius + owner.radius + 26 + ((s.traits.pokeTenacity || 1) - 1) * 12 &&
-            s.pokeCooldown <= 0 && s.pokeTimer <= 0) {
-          // Non-hitting Hogs AI: stick poke checks (rate scaled by pokeTenacity; #9 Zane is tenacious).
-          const pokeProb = HOGS_AI_POKE_CHANCE * (s.traits.pokeTenacity || 1);
-          if (Math.random() < chancePerStep(pokeProb, actDt)) {
-            const pdx = owner.x - s.x, pdy = owner.y - s.y;
-            const pdl = hypot(pdx, pdy) || 1;
-            s.dirX = pdx / pdl;
-            s.dirY = pdy / pdl;
-            this.performPoke(s);
-          }
-        }
-        if (!isHogs && owner && owner.team !== s.team && (this.diff.aiPokeChance || 0) > 0 &&
-            dOwner < s.radius + owner.radius + 26 && s.pokeCooldown <= 0 && s.pokeTimer <= 0) {
-          if (Math.random() < chancePerStep(this.diff.aiPokeChance * lever, actDt)) {
-            const pdx = owner.x - s.x, pdy = owner.y - s.y;
-            const pdl = hypot(pdx, pdy) || 1;
-            s.dirX = pdx / pdl;
-            s.dirY = pdy / pdl;
-            this.performPoke(s);
-          }
-        }
-      } else if (isHogs && s.traits.hitter !== true && owner && owner.team !== s.team &&
-                 hypot(owner.x - s.x, owner.y - s.y) < s.radius + owner.radius + 26 + ((s.traits.pokeTenacity || 1) - 1) * 12 &&
-                 s.pokeCooldown <= 0 && s.pokeTimer <= 0 &&
-                 Math.random() < chancePerStep(HOGS_AI_POKE_CHANCE * (s.traits.pokeTenacity || 1), dt)) {
-        // Non-hitting Hogs covering nearby: stick-poke the carrier even when a teammate is the primary chaser.
-        const pdx = owner.x - s.x, pdy = owner.y - s.y;
-        const pdl = hypot(pdx, pdy) || 1;
-        s.dirX = pdx / pdl;
-        s.dirY = pdy / pdl;
-        this.performPoke(s);
-      } else if (s.slot === "D") {
-        // Defend slot
-        tx = clamp(this.centerX + s.lane * 100, this.rinkLeft + 75, this.rinkRight - 75);
-        ty = lerp(defendY, this.puck.y, 0.36);
-        desire = 0.78;
-      } else {
-        // Backcheck & cover lane
-        tx = clamp(this.puck.x + s.lane * 105, this.rinkLeft + 75, this.rinkRight - 75);
-        ty = lerp(defendY, this.puck.y, 0.58);
-        desire = 0.80;
+      const tt = this.tacticalTarget(s, owner);
+      if (tt) {
+        tx = tt.x; ty = tt.y; desire = tt.desire; anchor = tt.anchor;
+        roleTarget = { x: tt.x, y: tt.y };
+        const rp = this.applyRepulsion(s, tx, ty, anchor);
+        tx = rp.x; ty = rp.y;
+        // smooth role targets to avoid snapping
+        if (s.aiSmX == null || hypot(s.aiSmX - tx, s.aiSmY - ty) > 260) { s.aiSmX = tx; s.aiSmY = ty; }
+        else { const k = Math.min(1, dt * 8); s.aiSmX = lerp(s.aiSmX, tx, k); s.aiSmY = lerp(s.aiSmY, ty, k); }
+        tx = s.aiSmX; ty = s.aiSmY;
       }
+      if (!teamHasPuck) this.aiContest(s, owner, actDt, lever, roleTarget);
     }
 
-    // Add gentle randomness for lower difficulty opponents
+    // Add gentle randomness for lower difficulty opponents (HD-44: capped so structure survives)
     if (!isHogs && this.diff.aiRandomness > 0) {
-      tx += Math.sin(this.elapsed * 2.1 + s.number) * 85 * this.diff.aiRandomness;
-      ty += Math.cos(this.elapsed * 1.9 + s.number) * 85 * this.diff.aiRandomness;
+      const amp = Math.min(25, 85 * this.diff.aiRandomness);
+      tx += Math.sin(this.elapsed * 2.1 + s.number) * amp;
+      ty += Math.cos(this.elapsed * 1.9 + s.number) * amp;
     }
 
     const dx = tx - s.x;
@@ -1897,7 +2357,9 @@ export class HogsSim {
       const nx = dx / dist;
       const ny = dy / dist;
       const effort = clamp(dist / 65, 0.25, desire);
-      const maxSpeed = 232 * SKATE_SPEED_SCALE * s.traits.skate * skatePace(s.traits.skate) * (s.useGoalieSprite ? 0.93 : 1.0) * (isHogs ? 1 : this.oppSpeedScale());
+      // HD-44: a D caught up-ice of an attacking carrier turns and races back at full stride
+      const backcheckBoost = s.aiBackcheck && !hasPuck ? 1.16 : 1.0;
+      const maxSpeed = 232 * SKATE_SPEED_SCALE * s.traits.skate * skatePace(s.traits.skate) * (s.useGoalieSprite ? 0.93 : 1.0) * (isHogs ? 1 : this.oppSpeedScale()) * backcheckBoost;
       const accel = 840 * SKATE_SPEED_SCALE * SKATE_BASE_BOOST * (s.traits.agility || 1.0) * (s.useGoalieSprite ? 0.86 : 1.0);
       s.vx += nx * accel * effort * dt;
       s.vy += ny * accel * effort * dt;
@@ -1911,6 +2373,141 @@ export class HogsSim {
       const dl = hypot(s.dirX, s.dirY) || 1;
       s.dirX /= dl; s.dirY /= dl;
     }
+  }
+
+  aiHasOpenOutlet(s) {
+    for (const t of this.skaters) {
+      if (t.team !== s.team || t.id === s.id || t.role !== "skater") continue;
+      if (this.passLaneOpen(s, t) >= 0.4) return true;
+    }
+    return false;
+  }
+
+  passLaneOpen(a, b) {
+    let best = Infinity;
+    for (const o of this.skaters) {
+      if (o.team === a.team || o.role === "goalie") continue;
+      const d = pointToSegDist(o.x, o.y, a.x, a.y, b.x, b.y);
+      if (d < best) best = d;
+    }
+    if (best < 26) return 0;
+    if (best < 48) return 0.4;
+    return 1;
+  }
+
+  // HD-44 role-aware AI pass target score: alignment + open lane + role bonus - distance.
+  aiPassScore(passer, t) {
+    const dx = t.x - passer.x, dy = t.y - passer.y;
+    const dist = hypot(dx, dy) || 1;
+    const align = (dx / dist) * passer.dirX + (dy / dist) * passer.dirY;
+    let score = 1.4 * align + 0.9 * this.passLaneOpen(passer, t) - 0.0015 * dist;
+    const team = passer.team;
+    const tac = this.tactics ? this.tactics[team] : null;
+    if (tac && tac.roles && this.zoneOfY(team, passer.y) === "OZ") {
+      const role = tac.roles[t.id];
+      const g = this.teamGeom(team);
+      const strong = tac.strong;
+      if (role === "F3") {
+        const netClear = this.passLaneOpen(t, { x: this.centerX, y: g.attackY }) >= 0.4;
+        if (netClear) score += 0.8;
+      } else if (role === "D1" || role === "D2") {
+        let pressured = false;
+        for (const o of this.skaters) {
+          if (o.team !== team && o.role === "skater" && hypot(o.x - passer.x, o.y - passer.y) < 70) pressured = true;
+        }
+        const low = (passer.y - g.attackY) * -g.fwd < 0.45 * g.blueDepth;
+        if (pressured || low) score += 0.6;
+        if (t.id === "benjamin47" && team === "hogs") score += 0.5; // Benjamin point option (+1.1 total)
+      } else if (role === "F2") {
+        const belowDots = (passer.y - g.attackY) * -g.fwd < 0.5 * g.blueDepth;
+        if (belowDots && Math.abs(t.y - g.attackY) < 110) score += 0.5;
+      }
+      if (tac.heroId === t.id) score += 0.5;
+      void strong;
+    }
+    return score;
+  }
+
+  // HD-44: #17 Lucas Solander — drives straight to the net, one side-deke per carry at 70-120 px,
+  // then shoots in the crease. Returns true if Lucas shot this frame. Sets s.aiTx / s.aiTy.
+  aiLucasDrive(s, dt, distToNet, attackY, fwd) {
+    const carryKey = s.lucasCarrySeq || 0;
+    if (s.lucasCarryOwner !== true) {
+      // new carry
+      s.lucasCarryOwner = true;
+      s.lucasDekeDone = false;
+      s.lucasOutcome = null;
+      s.lucasDekeT = 0;
+      s.lucasSide = s.x < this.centerX ? 1 : -1;
+    }
+    void carryKey;
+    const side = s.lucasSide || 1;
+    s.aiTx = this.centerX + side * 22;
+    s.aiTy = attackY - fwd * 70; // drive to the top of the crease, then shoot
+    if (s.lucasOutcome === "partial") s.aiTx = this.centerX + side * 70; // pushed wide: bad-angle shot
+
+    // one side-deke per carry, 70-120 px from the net
+    if (!s.lucasDekeDone && distToNet >= 70 && distToNet <= 120) {
+      if (this.performDeke(s)) {
+        s.lucasDekeDone = true;
+        s.lucasDekeT = 0;
+        const shift = { House: 0.10, A: 0.05, AA: 0, AAA: -0.10 }[this.diff.id] ?? 0;
+        const clean = 0.55 + shift;
+        const stuffed = 0.20 - shift;
+        const r = Math.random();
+        if (r < clean) s.lucasOutcome = "clean";
+        else if (r < clean + 0.25) s.lucasOutcome = "partial";
+        else s.lucasOutcome = "stuffed";
+        if (this.lucasStats) {
+          this.lucasStats.dekes++;
+          this.lucasStats[s.lucasOutcome]++;
+          this.lucasStats.dists.push(Math.round(distToNet));
+        }
+        if (s.lucasOutcome === "stuffed") {
+          // defender poke / goalie read: puck comes loose
+          this.puck.ownerId = null;
+          this.puck.pickupLock = 0.25;
+          this.puck.vx = side * 160 + (Math.random() - 0.5) * 60;
+          this.puck.vy = fwd * 120;
+          s.lucasCarryOwner = false;
+          return true;
+        }
+      }
+    }
+    if (s.lucasDekeDone) s.lucasDekeT += dt;
+    // shoot right in the crease
+    const afterDeke = s.lucasDekeDone && s.lucasDekeT > 0.25 + Math.random() * 0.2;
+    // Shoot right in the crease: just after the side-deke (0.25-0.45 s), once inside ~100 px, or if he
+    // reaches the crease edge. Never carry the puck onto the goal line / into the goalie.
+    const inCreaseShot = s.lucasDekeDone && s.lucasDekeT >= 0.2 && distToNet < 120;
+    if (distToNet < 80 || inCreaseShot || (s.lucasOutcome === "partial" && afterDeke) ||
+        (!s.lucasDekeDone && distToNet < 84)) {
+      if (this.lucasStats) { this.lucasStats.shots++; this.lucasStats.shotDists.push(Math.round(distToNet)); }
+      this.fireShot(s, 0.7 + Math.random() * 0.2, false);
+      // HD-44: the classic side-deke sometimes works and sometimes doesn't. Point-blank crease shots
+      // otherwise beat the goalie almost every time, so on a failed finish Lucas's shot is steered
+      // into the goalie's pads / just wide (clean deke: usually scores; partial: usually stopped).
+      if (this.puck.ownerId === null && this.puck.lastShooterId === s.id) {
+        const failP = s.lucasOutcome === "clean" ? 0.42 : s.lucasOutcome === "partial" ? 0.8 : 0.6;
+        if (Math.random() < failP) {
+          const g = this.skaters.find((q) => q.team !== "hogs" && q.role === "goalie");
+          if (g) {
+            const wide = Math.random() < 0.3;
+            const aimX = wide ? g.x + (s.x >= g.x ? 1 : -1) * (this.netHalfW + 16) : g.x + (Math.random() - 0.5) * 10;
+            const dx = aimX - this.puck.x, dy = g.y - this.puck.y;
+            const dl = hypot(dx, dy) || 1;
+            const spd = hypot(this.puck.vx, this.puck.vy);
+            this.puck.vx = (dx / dl) * spd;
+            this.puck.vy = (dy / dl) * spd;
+            if (this.lucasStats) this.lucasStats.failedFinish = (this.lucasStats.failedFinish || 0) + 1;
+          }
+        }
+      }
+      s.lucasCarryOwner = false;
+      return true;
+    }
+    // no early pull-up shots from distance
+    return false;
   }
 
   // Non-hitting Hogs support: nudge a support spot away from the nearest opponent defender
@@ -2370,7 +2967,7 @@ export class HogsSim {
     return true;
   }
 
-  firePass(passer, charge) {
+  firePass(passer, charge, structured = false) {
     // Pick best teammate in front / toward aim direction
     const teammates = this.skaters.filter((t) => t.team === passer.team && t.id !== passer.id && t.role === "skater");
     let best = null;
@@ -2380,7 +2977,8 @@ export class HogsSim {
       const dy = t.y - passer.y;
       const dist = hypot(dx, dy) || 1;
       const align = (dx / dist) * passer.dirX + (dy / dist) * passer.dirY;
-      const score = align * 2.2 - dist * 0.0018;
+      // HD-44: AI passes score by alignment + open lane + role (point / weak-side one-timer / net-front)
+      const score = structured ? this.aiPassScore(passer, t) : align * 2.2 - dist * 0.0018;
       if (score > bestScore) {
         bestScore = score;
         best = t;
