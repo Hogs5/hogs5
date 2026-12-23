@@ -168,6 +168,8 @@ function drawFaceoffSquare(ctx, bufW, bufH, sim) {
       hair: sk.hair || "brown",
       ponytail: sk.ponytail || null,
       shield: sk.shield || "cage",
+      crest: isHogs ? "hogs" : ((sim.rink && sim.rink.opponent && sim.rink.opponent.id) || null),
+      crestKit: kit.isLight ? "away" : "home",
     };
     const frames = getSkaterSheet("skating", opts);
     if (!frames || !frames[0]) return;
@@ -4430,6 +4432,9 @@ export function drawSkater(ctx, sim, s) {
     ponytail: s.ponytail || null,
     shield: s.shield || "cage",
     customMask: s.customMask || null,
+    // HD-40c: NCHL mini chest crest (skaters only; goalie frames never get stamped)
+    crest: isHogs ? "hogs" : ((sim.rink && sim.rink.opponent && sim.rink.opponent.id) || null),
+    crestKit: kit.isLight ? "away" : "home",
     // HD-33: richer opponent kit striping (team socks, sock bands, chest / waist stripes)
     socks: isHogs ? null : (kit.socks || null),
     sockBand: isHogs ? null : (kit.sockBand || null),
@@ -5955,65 +5960,121 @@ function drawLaneDadBeers(ctx, sim) {
   const L = sim.rinkLeft, T = sim.rinkTop;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  // Deterministic seats across the red stands block (x: L-122 .. L-22, y: T+142 .. bottom)
-  const cols = [L - 84, L - 60, L - 38]; // outer column (L-108) is off-screen on phones
+  // HD-40c (John: "the number of beers in the stands is too many... make it interspersed"):
+  // 8 dads total, scattered across the visible stand columns and different rows so no two line up
+  // in a straight vertical column. [column x, row index]
+  const colX = [L - 84, L - 60, L - 38];
+  const seats = [[1, 0], [0, 2], [2, 3], [1, 5], [0, 6], [2, 8], [0, 10], [1, 11]];
   const y0 = T + 160;
   const y1 = sim.rinkBottom - 50;
-  let i = 0;
-  for (let y = y0; y < y1; y += 24) {
-    for (let c = 0; c < cols.length; c++) {
-      i++;
-      // skip the center aisle
-      if (Math.abs(y - sim.centerY) < 20) continue;
-      // roughly every third spectator is a dad with a beer
-      if ((i * 7 + c * 3) % 3 !== 0) continue;
-      const raise = Math.sin(sim.elapsed * 2.2 + i) > 0.93 ? -2 : 0;
-      drawBeerCup16(ctx, cols[c] + 7, y + 5 + raise, 1.7);
-    }
-  }
+  const rowStep = 24;
+  const rows = Math.max(1, Math.floor((y1 - y0) / rowStep));
+  seats.forEach(([c, r], k) => {
+    if (r >= rows) return;
+    const y = y0 + r * rowStep;
+    if (Math.abs(y - sim.centerY) < 20) return; // center aisle
+    const raise = Math.sin(sim.elapsed * 2.2 + k * 2.3) > 0.93 ? -2 : 0;
+    drawBeerCup16(ctx, colX[c] + 7, y + 5 + raise, 1.7);
+  });
   ctx.restore();
 }
 
 // =========================================================================
 // HD-40: QUEEN CITY ROYALS (charlotte) — bottom-left mezzanine restaurant
 // HD-40b: sits in the old THE PUDDLE mini-rink spot on the left side, lower half
-// (John: "The mezzanine needs to replace the pond"). Railing faces the ice.
+// HD-40c: (John: "The mezzanine needs to be longer and just extend to the bottom of
+// the screen... this mezzanine is the balcony that is off of that restaurant.")
+// The balcony now runs from the old pond spot all the way down past the south end
+// and off the bottom of the screen; the restaurant facade (warm windows + doorway)
+// sits along the outer-left wall. No stairs / entry are shown.
 // =========================================================================
 const ROYALS_DAD_YELLS = ["SKATE!", "SHOOT IT!", "PASS!", "GET BACK ON D!", "KEEP MOVING!"];
 function royalsMezzRect(sim) {
-  return { x: sim.rinkLeft - 140, y: sim.rinkTop + sim.iceH * 0.58, w: 120, h: 248 };
+  const y = sim.rinkTop + sim.iceH * 0.58;
+  const bottom = sim.rinkBottom + 520; // well past the lowest on-screen edge on phones & desktop
+  return { x: sim.rinkLeft - 140, y, w: 120, h: bottom - y };
 }
 function royalsMezzDadYs(m) {
-  return [m.y + 52, m.y + 98, m.y + 144, m.y + 190];
+  return [m.y + 52, m.y + 128, m.y + 204, m.y + 280, m.y + 356];
 }
 
 function drawRoyalsMezzanine(ctx, sim) {
   if (!sim.rink || sim.rink.id !== "charlotte") return;
   const m = royalsMezzRect(sim);
   const t = sim.elapsed || 0;
+  const bot = m.y + m.h;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  // gold outer deck rim (same footprint the old mini-rink had)
+  // gold balcony rim: rounded top corners, square bottom (runs off-screen)
   ctx.fillStyle = "rgba(0,0,0,0.45)";
-  roundRectPath(ctx, m.x - 1, m.y, m.w + 12, m.h + 12, 16);
-  ctx.fill();
-  ctx.fillStyle = "#d4a62a";
-  roundRectPath(ctx, m.x - 6, m.y - 6, m.w + 12, m.h + 12, 16);
+  ctx.beginPath();
+  ctx.moveTo(m.x - 6, bot + 6);
+  ctx.lineTo(m.x - 6, m.y - 6 + 16);
+  ctx.quadraticCurveTo(m.x - 6, m.y - 6, m.x + 10, m.y - 6);
+  ctx.lineTo(m.x + m.w + 6 - 16, m.y - 6);
+  ctx.quadraticCurveTo(m.x + m.w + 6, m.y - 6, m.x + m.w + 6, m.y + 10);
+  ctx.lineTo(m.x + m.w + 6, bot + 6);
+  ctx.closePath();
   ctx.fill();
   ctx.strokeStyle = "#0f172a";
   ctx.lineWidth = 2;
   ctx.stroke();
-  // warm restaurant interior
-  ctx.fillStyle = "#3b2214";
-  ctx.fillRect(m.x, m.y, m.w, m.h);
-  ctx.fillStyle = "#5a3420";
-  ctx.fillRect(m.x + 3, m.y + 16, m.w - 6, m.h - 19);
-  const glow = ctx.createRadialGradient(m.x + 50, m.y + m.h * 0.55, 6, m.x + 50, m.y + m.h * 0.55, m.h * 0.55);
-  glow.addColorStop(0, "rgba(251,191,36,0.32)");
+  ctx.fillStyle = "#d4a62a";
+  ctx.fillRect(m.x - 4, m.y - 4, m.w + 8, bot - m.y + 4);
+
+  // ---- restaurant facade along the outer-left wall (warm lit windows + doorway) ----
+  const fx = m.x, fw = 24;
+  ctx.fillStyle = "#5b2d17";
+  ctx.fillRect(fx, m.y, fw, m.h);
+  ctx.fillStyle = "#7a3f20";
+  for (let y = m.y + 4; y < bot; y += 9) ctx.fillRect(fx + 1, y, fw - 2, 1); // brick courses
+  for (let y = m.y + 34; y < bot - 20; y += 64) {
+    // glowing restaurant window
+    ctx.fillStyle = "#fef3c7";
+    ctx.fillRect(fx + 5, y, fw - 10, 22);
+    ctx.fillStyle = "#fbbf24";
+    ctx.fillRect(fx + 6, y + 1, fw - 12, 20);
+    ctx.fillStyle = "#fde68a";
+    ctx.fillRect(fx + 6, y + 1, fw - 12, 8);
+    ctx.fillStyle = "#78350f";
+    ctx.fillRect(fx + Math.round(fw / 2) - 1, y, 2, 22);
+    ctx.fillRect(fx + 5, y + 11, fw - 10, 2);
+    ctx.fillStyle = "#451a03";
+    ctx.fillRect(fx + 3, y + 22, fw - 6, 2); // sill
+    // doorway between windows (a plain restaurant door, no stairs)
+    if (y + 34 < bot - 30 && ((y - (m.y + 34)) / 64) % 3 === 1) {
+      ctx.fillStyle = "#3b1d0d";
+      ctx.fillRect(fx + 7, y + 32, fw - 14, 26);
+      ctx.fillStyle = "#f59e0b";
+      ctx.fillRect(fx + 9, y + 34, fw - 18, 16);
+      ctx.fillStyle = "#facc15";
+      ctx.fillRect(fx + fw - 12, y + 45, 2, 2);
+    }
+  }
+  // small lit "RESTAURANT" plaque near the top of the facade
+  ctx.fillStyle = "#0b0f17";
+  ctx.fillRect(fx + 2, m.y + 18, fw - 4, 10);
+  ctx.fillStyle = "#fde68a";
+  ctx.fillRect(fx + 4, m.y + 22, fw - 8, 2);
+
+  // ---- wooden balcony deck ----
+  const dx0 = fx + fw;
+  ctx.fillStyle = "#8a5526";
+  ctx.fillRect(dx0, m.y + 16, m.w - fw, m.h - 16);
+  for (let y = m.y + 16; y < bot; y += 7) {
+    ctx.fillStyle = "#6b3f1a";
+    ctx.fillRect(dx0, y, m.w - fw, 1);
+    ctx.fillStyle = "#9c6530";
+    ctx.fillRect(dx0, y + 1, m.w - fw, 1);
+  }
+  // warm restaurant light spilling onto the deck
+  const glow = ctx.createLinearGradient(dx0, 0, dx0 + 40, 0);
+  glow.addColorStop(0, "rgba(251,191,36,0.30)");
   glow.addColorStop(1, "rgba(251,191,36,0)");
   ctx.fillStyle = glow;
-  ctx.fillRect(m.x + 3, m.y + 16, m.w - 6, m.h - 19);
-  // striped awning / sign across the top
+  ctx.fillRect(dx0, m.y + 16, 40, m.h - 16);
+
+  // striped awning / sign across the top (over the balcony, from the restaurant)
   for (let i = 0; i < Math.ceil(m.w / 12); i++) {
     ctx.fillStyle = i % 2 ? "#f8fafc" : "#1d4ed8";
     ctx.fillRect(m.x + i * 12, m.y, Math.min(12, m.w - i * 12), 13);
@@ -6025,29 +6086,14 @@ function drawRoyalsMezzanine(ctx, sim) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText("MEZZANINE", m.x + m.w * 0.5, m.y + 6.5);
-  // back bar with bottles & taps along the left (back) wall
-  ctx.fillStyle = "#2a160b";
-  ctx.fillRect(m.x + 4, m.y + 22, 16, m.h - 30);
-  ctx.fillStyle = "#78350f";
-  ctx.fillRect(m.x + 17, m.y + 22, 3, m.h - 30);
-  const bottleCols = ["#16a34a", "#b45309", "#f8fafc", "#d42027", "#1d4ed8"];
-  for (let i = 0; i < 16; i++) {
-    ctx.fillStyle = bottleCols[i % bottleCols.length];
-    ctx.fillRect(m.x + 7 + (i % 2) * 5, m.y + 27 + i * 13, 3, 8);
-  }
-  // hanging lamps
-  for (const ly of [m.y + 40, m.y + 122, m.y + 204]) {
-    ctx.fillStyle = "#fde68a";
-    ctx.fillRect(m.x + 26, ly - 3, 6, 6);
-    ctx.fillStyle = "#fffbeb";
-    ctx.fillRect(m.x + 28, ly - 1, 2, 2);
-  }
-  // round tables with beers between the bar and the dads
-  for (const [tx, ty] of [[m.x + 42, m.y + 76], [m.x + 40, m.y + 128], [m.x + 42, m.y + 180], [m.x + 40, m.y + 226]]) {
-    ctx.fillStyle = "#92400e";
-    ctx.beginPath();
-    ctx.arc(tx, ty, 10, 0, Math.PI * 2);
-    ctx.fill();
+
+  // high-top tables with beers on the deck, between the facade and the dads
+  for (let ty = m.y + 90; ty < bot - 20; ty += 76) {
+    const tx = dx0 + 16;
+    ctx.fillStyle = "rgba(0,0,0,0.25)";
+    ctx.beginPath(); ctx.ellipse(tx + 2, ty + 3, 11, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#a1622a";
+    ctx.beginPath(); ctx.arc(tx, ty, 10, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = "#451a03";
     ctx.lineWidth = 1.5;
     ctx.stroke();
@@ -6055,55 +6101,55 @@ function drawRoyalsMezzanine(ctx, sim) {
     drawBeerCup16(ctx, tx + 4, ty + 2, 0.9);
   }
 
-  // 4 dads standing at the railing on the ice side (right edge), holding beers, yelling toward the ice
+  // 5 dads standing at the railing on the ice side (right edge), holding beers, yelling toward the ice
   const dadYs = royalsMezzDadYs(m);
-  const shirts = ["#1d4ed8", "#374151", "#eab308", "#0f766e"];
+  const shirts = ["#1d4ed8", "#374151", "#eab308", "#0f766e", "#b91c1c"];
   dadYs.forEach((dy0, i) => {
     const ph = t * 3.1 + i * 1.7;
     const lean = Math.sin(ph) * 2; // leaning over the railing toward the ice
     const wave = Math.sin(ph * 1.6) > 0.2 ? 4 : 0;
     const dx = m.x + 76 + lean;
     const dy = dy0;
-    // body
     ctx.fillStyle = "#0b0f17";
     ctx.fillRect(dx - 9, dy - 10, 18, 20);
     ctx.fillStyle = shirts[i];
     ctx.fillRect(dx - 8, dy - 9, 16, 18);
-    // head (side profile facing right toward the ice)
     ctx.fillStyle = "#0b0f17";
     ctx.fillRect(dx + 5, dy - 7, 11, 13);
-    ctx.fillStyle = ["#f5cfa0", "#e2b285", "#fde6c4", "#c58c5f"][i];
+    ctx.fillStyle = ["#f5cfa0", "#e2b285", "#fde6c4", "#c58c5f", "#f0c39a"][i];
     ctx.fillRect(dx + 6, dy - 6, 9, 11);
     ctx.fillRect(dx + 15, dy - 1, 2, 3); // nose toward the ice
     ctx.fillStyle = i % 2 ? "#78350f" : "#1f2937";
     ctx.fillRect(dx + 5, dy - 7, 8, 4); // hair / cap
-    // open yelling mouth
     if (Math.sin(ph * 2) > -0.2) {
       ctx.fillStyle = "#7f1d1d";
       ctx.fillRect(dx + 12, dy + 2, 3, 2);
     }
-    // arm reaching toward the ice, waving / pointing
     ctx.fillStyle = shirts[i];
     ctx.fillRect(dx + 8, dy - 13, 8 + wave, 4);
     ctx.fillStyle = "#f5cfa0";
     ctx.fillRect(dx + 16 + wave, dy - 13, 3, 4);
-    // other arm holding a beer up
     ctx.fillStyle = shirts[i];
     ctx.fillRect(dx + 2, dy + 9, 8, 4);
     drawBeerCup16(ctx, dx + 13, dy + 12, 1.6);
   });
 
-  // railing along the ice-side edge (right edge), in front of the dads
+  // crisp railing along the ice-side edge (right edge), in front of the dads
   const rx = m.x + m.w - 16;
-  ctx.fillStyle = "#d1d5db";
-  ctx.fillRect(rx, m.y + 16, 3, m.h - 19);
+  ctx.fillStyle = "#e5e7eb";
+  ctx.fillRect(rx, m.y + 16, 3, m.h - 16);
   ctx.fillStyle = "#6b7280";
-  for (let ry = m.y + 20; ry < m.y + m.h - 4; ry += 14) ctx.fillRect(rx + 3, ry, 8, 2);
+  for (let ry = m.y + 20; ry < bot; ry += 14) ctx.fillRect(rx + 3, ry, 8, 2);
   ctx.fillStyle = "#9ca3af";
-  ctx.fillRect(rx + 10, m.y + 16, 2, m.h - 19);
+  ctx.fillRect(rx + 10, m.y + 16, 2, m.h - 16);
   ctx.strokeStyle = "#eab308";
   ctx.lineWidth = 2;
-  ctx.strokeRect(m.x + 1, m.y + 1, m.w - 2, m.h - 2);
+  ctx.beginPath();
+  ctx.moveTo(m.x + 1, bot);
+  ctx.lineTo(m.x + 1, m.y + 1);
+  ctx.lineTo(m.x + m.w - 1, m.y + 1);
+  ctx.lineTo(m.x + m.w - 1, bot);
+  ctx.stroke();
   ctx.restore();
 }
 

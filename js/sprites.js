@@ -414,6 +414,51 @@ function recolorFrame(srcImageData, mode, frameIdx, opts) {
   return c;
 }
 
+
+// =========================================================================
+// HD-40c: NCHL MINI 6x5 CHEST CRESTS (Artsy spec) + stick blades checked forward
+// Crests are baked into the cached per-kit skater frames (zero per-frame cost).
+// Anchor = top-left crest pixel on the unflipped (left-facing) 64x64 raw frame.
+// =========================================================================
+const CREST_ANCHORS = {
+  skating: [[25, 22], [32, 23], [34, 23], [30, 22]],
+  actions: [[30, 24], [32, 24], [31, 28], [30, 31]],
+};
+const CRESTS = {
+  hogs:    { m: [".MM.MM", "MMMMMM", "AMMMMM", "AMMKMM", ".MMMM."], home: { M: "#D42027", A: "#F4A3AD", K: "#14161B" }, away: { M: "#D42027", A: "#F4A3AD", K: "#14161B" } },
+  jrcanes: { m: [".MMMM.", "MM..MM", "M.KK.M", "MM..MM", ".MMMM."], home: { M: "#FFFFFF", K: "#14161B" }, away: { M: "#CC0000", K: "#14161B" } },
+  bears:   { m: ["MM..MM", "MMMMMM", "MKMMKM", "MMAAMM", ".MMMM."], home: { M: "#F1C531", A: "#FFF4C2", K: "#133F26" }, away: { M: "#1C5C39", A: "#F1C531", K: "#F1C531" } },
+  thunder: { m: ["...MMM", "..MMM.", ".MMMM.", "..MMM.", "..MM.."], home: { M: "#00AED9" }, away: { M: "#24337A" } },
+  raptors: { m: ["M...M.", ".M...M", ".M..M.", "M..M..", "M..M.."], home: { M: "#7ABDEA" }, away: { M: "#003667" } },
+  comets:  { m: ["AM....", ".AM...", "..AMM.", "...MMK", "...MMM"], home: { M: "#F8C72D", A: "#FBFBFC", K: "#1C4EA8" }, away: { M: "#E85D12", A: "#1C4EA8", K: "#F8C72D" } },
+  rabbits: { m: ["M..M..", "M..M..", "MMMMM.", "MKMMKM", ".MMMM."], home: { M: "#A5ACAF", K: "#002244" }, away: { M: "#002244", K: "#69BE28" } },
+  storm:   { m: [".MMM..", "MMMMMM", ".MAA..", "..AA..", ".AA..."], home: { M: "#231F20", A: "#FFC940" }, away: { M: "#231F20", A: "#E31836" } },
+  pirates: { m: [".MMMM.", "MMMMMM", "MKMMKM", ".MMMM.", ".MKKM."], home: { M: "#FFFFFF", K: "#14161B" }, away: { M: "#724C9F", K: "#14161B" } },
+  royals:  { m: ["M.MM.M", "MMMMMM", "MKMMKM", "MMMMMM", ".AAAA."], home: { M: "#E5B73B", K: "#D42027", A: "#FFFFFF" }, away: { M: "#14161B", K: "#E5B73B", A: "#E5B73B" } },
+};
+
+// Stamps the crest onto an unflipped frame canvas. The later ctx.scale(-1, 1) for
+// right-facing skaters mirrors the crest together with the sprite, so asymmetric
+// motifs (hog snout, comet tail) always point the way the skater faces.
+function stampChestCrest(canvas, srcKey, rawIdx, opts) {
+  const crest = opts && opts.crest ? CRESTS[opts.crest] : null;
+  const anchors = CREST_ANCHORS[srcKey];
+  if (!crest || !anchors || !anchors[rawIdx]) return canvas;
+  const pal = opts.crestKit === "away" ? crest.away : crest.home;
+  const [ax, ay] = anchors[rawIdx];
+  const ctx = canvas.getContext("2d");
+  for (let ry = 0; ry < 5; ry++) {
+    const row = crest.m[ry];
+    for (let rx = 0; rx < 6; rx++) {
+      const col = pal[row[rx]];
+      if (!col) continue;
+      ctx.fillStyle = col;
+      ctx.fillRect(ax + rx, ay + ry, 1, 1);
+    }
+  }
+  return canvas;
+}
+
 // =========================================================================
 // CACHED PUBLIC SPRITE API (DROP-IN COMPATIBLE WITH draw.js)
 // =========================================================================
@@ -436,6 +481,8 @@ function makeSkaterKey(prefix, opts) {
     opts.chestStripe || "",
     opts.waistStripe || "",
     opts.goalieHelmet || "",
+    opts.crest || "",
+    opts.crestKit || "",
   ].join("|");
 }
 
@@ -450,17 +497,17 @@ export function getSkaterSheet(sheetName, opts) {
 
   let frames;
   if (sheetName === "skating") {
-    frames = rawFrames.map((fd, i) => recolorFrame(fd, "skating", i, opts));
+    frames = rawFrames.map((fd, i) => stampChestCrest(recolorFrame(fd, "skating", i, opts), "skating", i, opts));
   } else if (sheetName === "slapshot") {
     // 0,1 = wind-up; 2,3 = follow-through
-    const windup = recolorFrame(rawFrames[0], "actions", 0, opts);
-    const follow = recolorFrame(rawFrames[1], "actions", 1, opts);
+    const windup = stampChestCrest(recolorFrame(rawFrames[0], "actions", 0, opts), "actions", 0, opts);
+    const follow = stampChestCrest(recolorFrame(rawFrames[1], "actions", 1, opts), "actions", 1, opts);
     frames = [windup, windup, follow, follow];
   } else {
     // "actions": 0=poke, 1=check, 2=recoil, 3=celly
-    const windup = recolorFrame(rawFrames[0], "actions", 0, opts);
-    const lunge  = recolorFrame(rawFrames[2], "actions", 2, opts);
-    const celly  = recolorFrame(rawFrames[3], "actions", 3, opts);
+    const windup = stampChestCrest(recolorFrame(rawFrames[0], "actions", 0, opts), "actions", 0, opts);
+    const lunge  = stampChestCrest(recolorFrame(rawFrames[2], "actions", 2, opts), "actions", 2, opts);
+    const celly  = stampChestCrest(recolorFrame(rawFrames[3], "actions", 3, opts), "actions", 3, opts);
     frames = [lunge, lunge, windup, celly];
   }
 
