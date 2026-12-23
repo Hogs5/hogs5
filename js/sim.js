@@ -5,6 +5,7 @@
 import {
   BENCH_YELLS,
   DIFFICULTIES,
+  OPP_BASE_SKATE,
   HOGS_BY_ID,
   HOGS_ROSTER,
   HOGS_CLUB,
@@ -37,6 +38,37 @@ const PUCK_SPEED_SCALE = 1.14;
 const FACEOFF_DURATION = 1.9;
 const FACEOFF_GOAL_DURATION = 1.1;
 
+// HD-32: convert a per-frame probability tuned at 60 Hz into the equivalent probability for this
+// step's dt, so 60 Hz and 120 Hz devices roll AI decisions at the same average rate per second.
+function chancePerStep(p60, dt) {
+  if (!(p60 > 0) || !(dt > 0)) return 0;
+  if (p60 >= 1) return 1;
+  return 1 - Math.pow(1 - p60, dt * 60);
+}
+
+// HD-32: subtle opponent-only "game story" variance (no stamina, no meters, never score-based).
+const OPP_STORY = {
+  teamForm: 0.04,      // pre-game opponent team form +/-4% on non-speed levers
+  goalieForm: 0.05,    // pre-game opponent goalie "dialed in / off" +/-5% on goalieReact
+  hotSkater: 0.035,    // one "hot" opponent skater gets +3.5% on decision speed / poke pressure
+  waveAmp: 0.03,       // shift-intensity wave +/-3% over ~30-45 s of active play
+  waveMinS: 30,
+  waveMaxS: 45,
+  speedShare: 0.25,    // speed only takes a quarter of the form/wave swing ...
+  speedClamp: 0.04,    // ... and total opponent speed variance is clamped to +/-4%
+  thirdPeriodWave: 0.85, // 3rd period (and OT) waves shrink slightly
+};
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function pointToSegDist(px, py, x1, y1, x2, y2) {
   const dx = x2 - x1;
   const dy = y2 - y1;
@@ -60,6 +92,8 @@ export class HogsSim {
     this.selectedSkaterId = opts.selectedSkaterId || "benjamin47";
     this.conesCourseNum = opts.conesCourseNum || 1;
     this.conesSeed = opts.conesSeed ?? null;
+    // HD-32: optional seed for the opponent "game story" rolls (reproducible QA / replays).
+    this.storySeed = Number.isFinite(opts.storySeed) ? opts.storySeed >>> 0 : null;
     this.banners = opts.banners || [];
     this.teamPhotoUrl = opts.teamPhotoUrl || null;
     this.onFinish = opts.onFinish || (() => {});
@@ -173,6 +207,7 @@ export class HogsSim {
 
     this.skaters = [];
     this.createTeams5v5();
+    this.initOppStory();
 
     this.puck = {
       x: this.centerX,
@@ -252,7 +287,8 @@ export class HogsSim {
         ponytail: rp?.ponytail || null,
         shield: rp?.shield || null,
         traits: {
-          skate: 0.96 * this.diff.aiSpeed,
+          // HD-32: opponents skate at ~Hogs team-average base; aiSpeed is a gentle tier factor.
+          skate: OPP_BASE_SKATE * this.diff.aiSpeed,
           shotPower: 0.96 + this.diff.baseScale * 1.4,
           aim: this.diff.aiShotAcc,
           grit: 0.95 + this.diff.level * 0.08,
@@ -374,6 +410,8 @@ export class HogsSim {
   }
 
   resetFaceoff(fx, fy) {
+    // HD-32: shift-intensity wave resets toward neutral on whistles / face-offs (goals, periods).
+    if (this.oppStory) this.oppStory.shiftT = 0;
     this.puck.x = fx;
     this.puck.y = fy;
     this.puck.prevX = fx;
@@ -454,7 +492,7 @@ export class HogsSim {
           id: "opp_so_s", number: 19, name: this.rink.opponent.rosterNames[0] || "Shooter",
           role: "skater", tier: "average", build: 1.0,
           helmet: this.oppKit.helmet, pants: this.oppKit.pants, ponytail: null,
-          traits: { skate: 1.02 * this.diff.aiSpeed, shotPower: 1.04, aim: this.diff.aiShotAcc, grit: 1.1, hitsToStrip: 2 },
+          traits: { skate: 1.02 * (this.diff.shootoutAiSpeed ?? this.diff.aiSpeed), shotPower: 1.04, aim: this.diff.aiShotAcc, grit: 1.1, hitsToStrip: 2 },
         },
         "opp", "F", 0
       )
@@ -920,6 +958,9 @@ export class HogsSim {
       return;
     }
 
+    // HD-32: advance opponent game-story wave (elapsed active play time only) + reaction tracking
+    this.updateOppStory(dt);
+
     // Active play clock
     this.clock = Math.max(0, this.clock - dt);
     if (this.clock <= 0) {
@@ -1166,6 +1207,80 @@ export class HogsSim {
     }
   }
 
+  // =========================================================================
+  // HD-32: OPPONENT "GAME STORY" VARIANCE (opponent-only, invisible, never score-based)
+  // =========================================================================
+  initOppStory() {
+    const seed = this.storySeed != null ? this.storySeed : Math.floor(Math.random() * 4294967296) >>> 0;
+    const rnd = mulberry32(seed ^ 0x9e3779b9);
+    const oppSkaters = this.skaters.filter((s) => s.team === "opp" && s.role === "skater");
+    this.oppStory = {
+      seed,
+      teamForm: (rnd() * 2 - 1) * OPP_STORY.teamForm,
+      goalieForm: (rnd() * 2 - 1) * OPP_STORY.goalieForm,
+      hotId: oppSkaters.length ? oppSkaters[Math.floor(rnd() * oppSkaters.length)].id : null,
+      wavePeriod: OPP_STORY.waveMinS + rnd() * (OPP_STORY.waveMaxS - OPP_STORY.waveMinS),
+      wavePhase: rnd() * Math.PI * 2,
+      shiftT: 0,
+    };
+    this.oppLastOwnerKey = null;
+  }
+
+  updateOppStory(dt) {
+    const st = this.oppStory;
+    if (!st) return;
+    if (this.phase === "play") st.shiftT += dt;
+    // Turnover / loose-puck change → opponents take aiReactionDelay seconds to read it.
+    const owner = this.getPuckOwner();
+    const key = owner ? owner.id : "loose";
+    if (this.oppLastOwnerKey !== null && key !== this.oppLastOwnerKey && this.phase === "play") {
+      const delay = this.diff.aiReactionDelay || 0;
+      if (delay > 0) {
+        for (const s of this.skaters) {
+          if (s.team === "opp" && s.role === "skater" && (!owner || owner.id !== s.id)) {
+            s.aiReactTimer = delay * this.oppDelayScale(s);
+          }
+        }
+      }
+      this.possessionSeq = (this.possessionSeq || 0) + 1;
+    }
+    this.oppLastOwnerKey = key;
+    for (const s of this.skaters) {
+      if (s.aiReactTimer > 0) s.aiReactTimer = Math.max(0, s.aiReactTimer - dt);
+    }
+  }
+
+  // Current opponent intensity swing (team form + shift wave), as a fraction.
+  oppStorySwing() {
+    const st = this.oppStory;
+    if (!st) return 0;
+    const amp = OPP_STORY.waveAmp * (this.period >= 3 ? OPP_STORY.thirdPeriodWave : 1);
+    const wave = amp * Math.sin((st.shiftT / st.wavePeriod) * Math.PI * 2 + st.wavePhase);
+    return st.teamForm + wave;
+  }
+
+  // Multiplier for opponent non-speed levers (pressure, poke, pass, decision speed).
+  oppLeverScale(s) {
+    let m = 1 + this.oppStorySwing();
+    if (s && this.oppStory && s.id === this.oppStory.hotId) m *= 1 + OPP_STORY.hotSkater;
+    return clamp(m, 0.9, 1.1);
+  }
+
+  // Delay multiplier (higher form → slightly shorter delays).
+  oppDelayScale(s) {
+    return 1 / this.oppLeverScale(s);
+  }
+
+  // Opponent effective speed multiplier: tiny share of the swing, clamped to +/-4%.
+  oppSpeedScale() {
+    const m = 1 + this.oppStorySwing() * OPP_STORY.speedShare;
+    return clamp(m, 1 - OPP_STORY.speedClamp, 1 + OPP_STORY.speedClamp);
+  }
+
+  oppGoalieReactScale() {
+    return this.oppStory ? 1 + this.oppStory.goalieForm : 1;
+  }
+
   updateAiSkater(s, dt) {
     if (s.stunTimer > 0) return;
     const isHogs = s.team === "hogs";
@@ -1179,6 +1294,23 @@ export class HogsSim {
     let ty = this.puck.y;
     let desire = 0.85;
 
+    // HD-32: opponent decision cadence. Opponents re-decide actions every aiDecisionDelay seconds
+    // (hesitant on House, crisp on AAA); each decision rolls the probability accumulated since the
+    // previous one, so average action rates stay the same and stay frame-rate independent.
+    let actDt = dt;
+    let lever = 1;
+    if (!isHogs) {
+      lever = this.oppLeverScale(s);
+      const delay = (this.diff.aiDecisionDelay || 0) * this.oppDelayScale(s);
+      s.aiDecideAccum = (s.aiDecideAccum || 0) + dt;
+      if (delay > 0 && s.aiDecideAccum < delay) {
+        actDt = 0;
+      } else {
+        actDt = s.aiDecideAccum;
+        s.aiDecideAccum = 0;
+      }
+    }
+
     if (hasPuck) {
       // Drive UP toward top net (Hogs) or DOWN toward bottom net (Opp)
       tx = this.centerX + s.lane * 55;
@@ -1186,7 +1318,7 @@ export class HogsSim {
       desire = 0.95;
 
       // #47 Benjamin loves firing from the blue line
-      if (s.blueSparkActive && Math.random() < 0.14) {
+      if (s.blueSparkActive && Math.random() < chancePerStep(0.14, dt)) {
         this.fireShot(s, 1.0, false);
         return;
       }
@@ -1194,9 +1326,21 @@ export class HogsSim {
       const distToNet = hypot(this.centerX - s.x, attackY - s.y);
 
       // HD-26 breakaway drivers: #17 Lucas likes to drive the puck; #82 Ezra & #18 Connor always look to break away.
-      const driver = isHogs && (s.id === "lucas17" || s.id === "ezra82" || s.id === "connor18");
+      const hogsDriver = isHogs && (s.id === "lucas17" || s.id === "ezra82" || s.id === "connor18");
+      // HD-32: opponents get graduated breakaway reads (aiBreakawayDrive), rolled once per possession.
+      // Opponent drivers only attack an OPEN lane (never the #82/#18 "always break" read).
+      let oppDriver = false;
+      if (!isHogs && (this.diff.aiBreakawayDrive || 0) > 0) {
+        const key = this.possessionSeq || 0;
+        if (s.aiDriveKey !== key) {
+          s.aiDriveKey = key;
+          s.aiDriveOn = Math.random() < this.diff.aiBreakawayDrive;
+        }
+        oppDriver = !!s.aiDriveOn;
+      }
+      const driver = hogsDriver || oppDriver;
       if (driver) {
-        const alwaysBreak = s.id !== "lucas17";
+        const alwaysBreak = hogsDriver && s.id !== "lucas17";
         const laneOpen = this.isBreakawayLaneOpen(s, attackY, isHogs);
         if (laneOpen || alwaysBreak) {
           const side = this.openLaneSide(s, attackY, isHogs);
@@ -1204,32 +1348,46 @@ export class HogsSim {
           ty = attackY + (isHogs ? 70 : -70);
           desire = 1.0;
         }
-        if (distToNet < 250 && Math.random() < (laneOpen ? 0.10 : 0.06)) {
+        if (distToNet < 250 && Math.random() < chancePerStep(laneOpen ? 0.10 : 0.06, actDt)) {
           this.fireShot(s, 0.7 + Math.random() * 0.3, false);
           return;
         }
         // Keep driving instead of giving the puck away while the lane is open
-        if (!laneOpen && distToNet > 200 && Math.random() < 0.012) {
+        if (!laneOpen && distToNet > 200 && Math.random() < chancePerStep(0.012, actDt)) {
           this.firePass(s, 0.7);
           return;
         }
       } else {
       const shootChance = isHogs ? 0.055 : this.diff.aiShotFreq;
-      if (distToNet < 310 && Math.random() < shootChance) {
-        this.fireShot(s, 0.55 + Math.random() * 0.45, false);
-        return;
+      if (distToNet < 310 && Math.random() < chancePerStep(shootChance, actDt)) {
+        // HD-32: shot selection — sharper opponents hold low-quality looks (far out / wide angle)
+        // and keep driving toward the slot instead of firing muffins.
+        if (!isHogs && this.oppHoldsShot(s, distToNet, attackY)) {
+          // keep skating toward the net
+        } else {
+          this.fireShot(s, 0.55 + Math.random() * 0.45, false);
+          return;
+        }
       }
 
       // Pass to open teammate occasionally
-      const passChance = isHogs ? 0.018 : this.diff.aiPassChance * 0.035;
-      if (distToNet > 180 && Math.random() < passChance) {
+      const passChance = (isHogs ? 0.018 : this.diff.aiPassChance * 0.035) * (isHogs ? 1 : lever);
+      if (distToNet > 180 && Math.random() < chancePerStep(passChance, actDt)) {
         this.firePass(s, 0.65);
         return;
       }
       }
     } else if (teamHasPuck) {
       const isHeroDef = s.slot === "D" && s.traits.heroDefense; // #18 Connor & #82 Ezra hero hockey!
-      const jumper = isHogs && owner !== s && (s.id === "lucas17" || s.id === "ezra82" || s.id === "connor18");
+      let jumper = isHogs && owner !== s && (s.id === "lucas17" || s.id === "ezra82" || s.id === "connor18");
+      if (!isHogs && owner !== s && (this.diff.aiBreakawayDrive || 0) > 0) {
+        const key = this.possessionSeq || 0;
+        if (s.aiJumpKey !== key) {
+          s.aiJumpKey = key;
+          s.aiJumpOn = Math.random() < this.diff.aiBreakawayDrive;
+        }
+        jumper = !!s.aiJumpOn;
+      }
       const jumpLane = jumper && this.isBreakawayLaneOpen(s, attackY, isHogs) &&
         (isHogs ? s.y > this.puck.y - 40 : s.y < this.puck.y + 40);
       if (s.slot === "D" && !isHeroDef) {
@@ -1256,9 +1414,23 @@ export class HogsSim {
         tx = this.puck.x;
         ty = this.puck.y;
         desire = 0.96;
-        if (owner && owner.team !== s.team && hypot(owner.x - s.x, owner.y - s.y) < s.radius + owner.radius + 14 && s.hitCooldown <= 0) {
-          const hitProb = isHogs ? 0.14 : 0.05 + this.diff.aiAggression * 0.10;
-          if (Math.random() < hitProb) this.performHitOrPoke(s);
+        // HD-32: opponents hesitate briefly after a turnover / loose puck (aiReactionDelay).
+        if (!isHogs && s.aiReactTimer > 0) desire = 0.35;
+        const dOwner = owner ? hypot(owner.x - s.x, owner.y - s.y) : Infinity;
+        if (owner && owner.team !== s.team && dOwner < s.radius + owner.radius + 14 && s.hitCooldown <= 0) {
+          const hitProb = (isHogs ? 0.14 : 0.05 + this.diff.aiAggression * 0.10) * (isHogs ? 1 : lever);
+          if (Math.random() < chancePerStep(hitProb, actDt)) this.performHitOrPoke(s);
+        }
+        // HD-32: opponent defensive poke-check pressure (aiPokeChance), telegraphed by the poke animation.
+        if (!isHogs && owner && owner.team !== s.team && (this.diff.aiPokeChance || 0) > 0 &&
+            dOwner < s.radius + owner.radius + 26 && s.pokeCooldown <= 0 && s.pokeTimer <= 0) {
+          if (Math.random() < chancePerStep(this.diff.aiPokeChance * lever, actDt)) {
+            const pdx = owner.x - s.x, pdy = owner.y - s.y;
+            const pdl = hypot(pdx, pdy) || 1;
+            s.dirX = pdx / pdl;
+            s.dirY = pdy / pdl;
+            this.performPoke(s);
+          }
         }
       } else if (s.slot === "D") {
         // Defend slot
@@ -1286,7 +1458,7 @@ export class HogsSim {
       const nx = dx / dist;
       const ny = dy / dist;
       const effort = clamp(dist / 65, 0.25, desire);
-      const maxSpeed = 232 * SKATE_SPEED_SCALE * s.traits.skate * skatePace(s.traits.skate) * (s.useGoalieSprite ? 0.93 : 1.0);
+      const maxSpeed = 232 * SKATE_SPEED_SCALE * s.traits.skate * skatePace(s.traits.skate) * (s.useGoalieSprite ? 0.93 : 1.0) * (isHogs ? 1 : this.oppSpeedScale());
       const accel = 840 * SKATE_SPEED_SCALE * SKATE_BASE_BOOST * (s.traits.agility || 1.0) * (s.useGoalieSprite ? 0.86 : 1.0);
       s.vx += nx * accel * effort * dt;
       s.vy += ny * accel * effort * dt;
@@ -1300,6 +1472,17 @@ export class HogsSim {
       const dl = hypot(s.dirX, s.dirY) || 1;
       s.dirX /= dl; s.dirY /= dl;
     }
+  }
+
+  // HD-32: opponent shot selection. A low-quality look = far from the net or a wide angle.
+  // Returns true when the opponent decides to hold the puck and keep driving instead of shooting.
+  oppHoldsShot(s, distToNet, attackY) {
+    const sel = this.diff.aiShotSelect || 0;
+    if (sel <= 0) return false;
+    const lateral = Math.abs(s.x - this.centerX);
+    const goodLook = (distToNet < 210 && lateral < 120) || s.oneTimerWindow > 0;
+    if (goodLook) return false;
+    return Math.random() < sel;
   }
 
   // HD-26: true when no opposing skater stands between s and the attacking net in a wide lane.
@@ -1338,7 +1521,7 @@ export class HogsSim {
       return;
     }
 
-    let react = isHogs ? 0.84 : this.diff.goalieReact;
+    let react = isHogs ? 0.84 : this.diff.goalieReact * this.oppGoalieReactScale();
     // Unpadded skater in net: weaker lateral goalie positioning (slower to slide across).
     if (isHogs && !g.useGoalieSprite) react *= 0.68;
     if (g.biteTimer > 0) g.biteTimer = Math.max(0, g.biteTimer - dt);
@@ -1870,13 +2053,14 @@ export class HogsSim {
           ? pointToSegDist(s.x, s.y, frameStartX, frameStartY, p.x, p.y)
           : hypot(p.x - s.x, p.y - s.y);
 
-        // User teammates have 25% chance to block opponent shots!
-        if (s.team === "hogs" && p.lastTeam === "opp" && spd > 360 && d < s.radius + p.r + 12) {
+        // HD-32: symmetric shot blocks — skaters on either team have a 25% chance to block
+        // a shot fired by the other team (was Hogs-only).
+        if (p.lastTeam && s.team !== p.lastTeam && spd > 360 && d < s.radius + p.r + 12) {
           if (Math.random() < 0.25) {
             sound.save();
             p.vx *= -0.35;
             p.vy *= 0.45;
-            p.lastTeam = "hogs";
+            p.lastTeam = s.team;
             p.pickupLock = 0.14;
             this.spawnSparks(p.x, p.y, "#e2e8f0", 5);
             return;
@@ -2182,7 +2366,7 @@ export class HogsSim {
         s.vy = lerp(s.vy, (dy / dist) * spd, Math.min(1, dt * 6));
         s.dirX = dx / dist;
         s.dirY = dy / dist;
-        if (this.puck.ownerId === s.id && s.y > this.botGoalY - 210 && Math.random() < 0.045 + this.diff.level * 0.015) {
+        if (this.puck.ownerId === s.id && s.y > this.botGoalY - 210 && Math.random() < chancePerStep(0.045 + this.diff.level * 0.015, dt)) {
           this.fireShot(s, 0.72 + Math.random() * 0.25, false);
           so.shotTaken = true;
         }
@@ -2449,6 +2633,8 @@ export class HogsSim {
       // HD-31 QA (P3): snapshot the kit this match started in so a Resume keeps it
       // even if the Lineup jersey pref is changed while the game is saved.
       hogsJerseyId: this.hogsJerseyId || null,
+      // HD-32: keep the opponent "game story" rolls across a mid-game Resume
+      oppStory: this.oppStory ? { ...this.oppStory } : null,
       activeSeasonGameIndex: meta.activeSeasonGameIndex ?? null,
       slotId: meta.slotId ?? null,
       seasonNumber: meta.seasonNumber ?? null,
@@ -2487,6 +2673,7 @@ export class HogsSim {
       this.hogsKit = kits.hogsKit;
       this.oppKit = kits.oppKit;
     }
+    if (snap.oppStory && typeof snap.oppStory === "object") this.oppStory = { ...snap.oppStory };
     this.period = snap.period ?? 1;
     this.clock = snap.clock ?? this.periodLength;
     this.score = snap.score ? { ...snap.score } : { hogs: 0, opp: 0 };

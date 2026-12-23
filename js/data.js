@@ -690,60 +690,90 @@ export const RINKS = [
 
 export const RINK_BY_ID = Object.fromEntries(RINKS.map((r) => [r.id, r]));
 
-// Difficulty scaling — gentle 0.025 base step (NOT 0.25!)
-// House barely scores (~0), A (~1), AA (~2), AAA (~3)
+// HD-32: 4-tier difficulty rebalance. AA is the parity tier (opponents play like the full-strength
+// Hogs AI); House / A scale down from AA and AAA scales up with fair levers (decision & reaction
+// timing, goalie tracking, shot selection, breakaway reads, poke pressure) instead of speed cheats.
+// Opponent skate rating = oppBaseSkate * aiSpeed (oppBaseSkate ~ Hogs team average), so aiSpeed is a
+// gentle tier factor around 1.00 (never above 1.05).
+// aiShotFreq / aiPassChance / aiPokeChance are per-frame probabilities at 60 Hz; sim.js converts
+// them (and the Hogs AI's fixed rates) to dt-scaled probabilities so 60 Hz and 120 Hz play alike.
+export const OPP_BASE_SKATE = 1.10;
 export const DIFFICULTIES = {
   House: {
     id: "House",
     label: "House",
     level: 0,
     baseScale: 0.025,
-    aiSpeed: 0.80,
+    aiSpeed: 0.92,
+    shootoutAiSpeed: 0.80, // skills shootout opponent pace unchanged by HD-32
     aiShotAcc: 0.14,      // wide/random shots
-    aiShotFreq: 0.003,    // HD-21/23: House opponents stay near ~0.05-0.20 goals/game
+    aiShotFreq: 0.003,    // House opponents stay near ~0 goals/game
     aiPassChance: 0.22,
-    aiAggression: 0.42,
+    aiAggression: 0.30,
     aiRandomness: 0.42,
-    goalieReact: 0.62,
+    goalieReact: 0.60,
+    aiDecisionDelay: 0.45,  // s between opponent AI action decisions
+    aiReactionDelay: 0.60,  // s opponents hesitate after a turnover / loose puck
+    aiBreakawayDrive: 0.00, // 0-1 chance an opponent uses breakaway drive / lane-jump reads
+    aiShotSelect: 0.10,     // 0-1 tendency to hold low-quality shots for a better look
+    aiPokeChance: 0.01,     // per-frame @60Hz poke-check chance when in stick range
   },
   A: {
     id: "A",
     label: "A",
     level: 1,
     baseScale: 0.050,
-    aiSpeed: 0.89,
-    aiShotAcc: 0.28,
+    aiSpeed: 0.96,
+    shootoutAiSpeed: 0.89, // skills shootout opponent pace unchanged by HD-32
+    aiShotAcc: 0.30,
     aiShotFreq: 0.028,
-    aiPassChance: 0.36,
+    aiPassChance: 0.38,
     aiAggression: 0.58,
-    aiRandomness: 0.26,
-    goalieReact: 0.72,
+    aiRandomness: 0.04,
+    goalieReact: 0.74,
+    aiDecisionDelay: 0.28,
+    aiReactionDelay: 0.35,
+    aiBreakawayDrive: 0.35,
+    aiShotSelect: 0.35,
+    aiPokeChance: 0.03,
   },
   AA: {
     id: "AA",
     label: "AA",
     level: 2,
     baseScale: 0.075,
-    aiSpeed: 0.98,
+    aiSpeed: 1.00,
+    shootoutAiSpeed: 0.98, // skills shootout opponent pace unchanged by HD-32
     aiShotAcc: 0.44,
-    aiShotFreq: 0.038,
+    aiShotFreq: 0.055,
     aiPassChance: 0.52,
-    aiAggression: 0.74,
-    aiRandomness: 0.14,
-    goalieReact: 0.82,
+    aiAggression: 0.90,
+    aiRandomness: 0.03,
+    goalieReact: 0.84,
+    aiDecisionDelay: 0.15,
+    aiReactionDelay: 0.18,
+    aiBreakawayDrive: 0.30,
+    aiShotSelect: 0.60,
+    aiPokeChance: 0.06,
   },
   AAA: {
     id: "AAA",
     label: "AAA",
     level: 3,
     baseScale: 0.100,
-    aiSpeed: 1.07,
-    aiShotAcc: 0.64,
-    aiShotFreq: 0.052,
-    aiPassChance: 0.68,
-    aiAggression: 0.90,
-    aiRandomness: 0.06,
+    aiSpeed: 1.03,
+    shootoutAiSpeed: 1.07, // skills shootout opponent pace unchanged by HD-32
+    aiShotAcc: 0.56,
+    aiShotFreq: 0.060,
+    aiPassChance: 0.70,
+    aiAggression: 1.00,
+    aiRandomness: 0.00,
     goalieReact: 0.90,
+    aiDecisionDelay: 0.08,
+    aiReactionDelay: 0.10,
+    aiBreakawayDrive: 0.30,
+    aiShotSelect: 0.85,
+    aiPokeChance: 0.09,
   },
 };
 
