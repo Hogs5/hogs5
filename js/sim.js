@@ -2446,6 +2446,9 @@ export class HogsSim {
       rinkId: this.rink.id,
       difficulty: this.difficultyKey,
       lineup: this.lineup,
+      // HD-31 QA (P3): snapshot the kit this match started in so a Resume keeps it
+      // even if the Lineup jersey pref is changed while the game is saved.
+      hogsJerseyId: this.hogsJerseyId || null,
       activeSeasonGameIndex: meta.activeSeasonGameIndex ?? null,
       slotId: meta.slotId ?? null,
       seasonNumber: meta.seasonNumber ?? null,
@@ -2477,6 +2480,13 @@ export class HogsSim {
 
   restoreState(snap) {
     if (!snap) return;
+    // HD-31 QA (P3): restore the match's own Hogs jersey (legacy saves without it keep the current pref).
+    if (snap.hogsJerseyId && snap.hogsJerseyId !== this.hogsJerseyId) {
+      this.hogsJerseyId = snap.hogsJerseyId;
+      const kits = resolveMatchKits(this.hogsJerseyId, this.rink.opponent);
+      this.hogsKit = kits.hogsKit;
+      this.oppKit = kits.oppKit;
+    }
     this.period = snap.period ?? 1;
     this.clock = snap.clock ?? this.periodLength;
     this.score = snap.score ? { ...snap.score } : { hogs: 0, opp: 0 };

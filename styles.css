@@ -1501,7 +1501,9 @@ html, body, #app {
   border-color: var(--hogs-red-top);
   background: linear-gradient(180deg, #32161c 0%, #201016 55%, #160b10 100%);
 }
-.pregame-meta { min-width: 0; }
+.pregame-meta { flex: 1 1 auto; min-width: 0; }
+/* HD-31 QA (P1): above 520px the bar is a row; don't let .btn-lg's width:100% squeeze the matchup text. */
+.pregame-drop-btn { width: auto; min-width: 200px; }
 .pregame-kicker {
   font-family: var(--font-pixel); font-size: 8px; letter-spacing: 0.6px; color: var(--gold);
   margin-bottom: 4px;
@@ -2443,8 +2445,12 @@ html, body, #app {
 
 /* HD-31: pre-game Hogs jersey picker (Coach's Board tape style, compact on 390px phones) */
 .lineup-jersey-panel { padding-top: 8px; padding-bottom: 8px; }
-.lineup-jersey-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
-.lineup-jersey-head h4 { margin: 0; }
+/* HD-31 QA (P3): dashed rule spans the full panel width like DIFFICULTY. */
+.lineup-jersey-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px;
+  border-bottom: 2px dashed rgba(245, 241, 230, 0.22); padding-bottom: 6px;
+}
+.lineup-jersey-head h4 { margin: 0; border-bottom: none; padding-bottom: 0; }
 .jersey-opp-note {
   font-family: var(--font-arcade); font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
   white-space: nowrap; opacity: 0.95;
@@ -2472,4 +2478,14 @@ html, body, #app {
   content: ""; position: absolute; left: 24%; right: 24%; bottom: 14%; height: 3px;
   background: var(--js-trim);
   box-shadow: 0 -4px 0 var(--js-yoke);
+}
+
+/* HD-31 QA (P2): keep all 4 difficulty pills (HOUSE / A / AA / AAA) fully visible on 360px phones. */
+@media (max-width: 380px) {
+  #lineup-diff-row,
+  #quick-diff-row,
+  #season-diff-row { gap: 5px; flex-wrap: nowrap; }
+  #lineup-diff-row .pill,
+  #quick-diff-row .pill,
+  #season-diff-row .pill { min-width: 0; padding-left: 4px; padding-right: 4px; font-size: 12px; letter-spacing: 0; }
 }
