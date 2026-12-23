@@ -2697,30 +2697,6 @@ function renderStaticArenaExterior(ctx, sim) {
 
     drawDetailedBleachers(ctx, sim.rinkLeft - 106, sim.rinkTop + 44, 84, sim.iceH - 88, "vertical", "metal", seedBase + 14, { facing: "right", hogBias: 0.3 });
 
-    // Signature WOOD-TONE BENCH WALL PATTERNED WITH RED DIAMONDS behind the right-side benches!
-    const dwX = sim.rinkRight + 94;
-    const dwY = sim.centerY - 300;
-    const dwW = 30;
-    const dwH = 600;
-    ctx.fillStyle = "#9c683a";
-    ctx.fillRect(dwX, dwY, dwW, dwH);
-    ctx.strokeStyle = "#4a2c12";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(dwX, dwY, dwW, dwH);
-    for (let dy = dwY + 18; dy < dwY + dwH - 12; dy += 28) {
-      ctx.fillStyle = "#cc0000";
-      ctx.beginPath();
-      ctx.moveTo(dwX + dwW * 0.5, dy - 9);
-      ctx.lineTo(dwX + dwW - 5, dy);
-      ctx.lineTo(dwX + dwW * 0.5, dy + 9);
-      ctx.lineTo(dwX + 5, dy);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = "#7f1d1d";
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-
     // Black hockey-player silhouette murals + blue shield banner on the right outer wall!
     for (const myS of [sim.rinkTop + 140, sim.rinkBottom - 140]) {
       const sx = sim.rinkRight + 132;
@@ -2762,6 +2738,30 @@ function renderStaticArenaExterior(ctx, sim) {
     drawPennantStrip16(ctx, sim.centerX + 86, sim.rinkBottom + 74, 5, false, ["#1d4ed8", "#cc0000", "#facc15"], 16);
 
     drawTeamBenchesAndScorer(ctx, sim);
+
+    // Signature WOOD-TONE BENCH WALL PATTERNED WITH RED DIAMONDS behind the right-side benches!
+    const dwX = sim.rinkRight + 94;
+    const dwY = sim.centerY - 300;
+    const dwW = 30;
+    const dwH = 600;
+    ctx.fillStyle = "#9c683a";
+    ctx.fillRect(dwX, dwY, dwW, dwH);
+    ctx.strokeStyle = "#4a2c12";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(dwX, dwY, dwW, dwH);
+    for (let dy = dwY + 18; dy < dwY + dwH - 12; dy += 28) {
+      ctx.fillStyle = "#cc0000";
+      ctx.beginPath();
+      ctx.moveTo(dwX + dwW * 0.5, dy - 9);
+      ctx.lineTo(dwX + dwW - 5, dy);
+      ctx.lineTo(dwX + dwW * 0.5, dy + 9);
+      ctx.lineTo(dwX + 5, dy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#7f1d1d";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
   } else if (r.id === "greenville") {
     // CAROLINA ICEZONE, GREENVILLE (Carolina Jr. Pirates — wood lobby walls w/ viewing windows & "SNACK BAR" sign, framed Canes player photos, US flag, HOME scoreboard!)
     drawPerimeterWallBands(ctx, x0, y0, w0, h0, {
