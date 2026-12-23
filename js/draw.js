@@ -221,7 +221,7 @@ function preloadCenterLogos() {
 preloadCenterLogos();
 
 
-// Hogs Five — Vertical (North-South) NHL '95 Zoomed Canvas 2D Renderer
+// Hogs Five — Vertical (North-South) Zoomed Canvas 2D Renderer
 // Hogs defend the BOTTOM (south) net and attack UP toward the TOP (north) net!
 
 function roundRectPath(ctx, x, y, w, h, r) {
@@ -326,7 +326,7 @@ export function drawGame(ctx, canvas, sim) {
   g.fillStyle = "#10141c";
   g.fillRect(0, 0, bufW, bufH);
 
-  // Vertical NHL 2002 GBA / NHL '95 Zoomed Camera:
+  // Vertical Zoomed Camera:
   let zoom;
   if (viewW < 640) {
     zoom = Math.max(0.54, Math.min(0.84, viewW / (sim.iceW + 136)));

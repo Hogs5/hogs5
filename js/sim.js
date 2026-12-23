@@ -108,7 +108,7 @@ export class HogsSim {
     this.hogsKit = kits.hogsKit;
     this.oppKit = kits.oppKit;
 
-    // Vertical NHL '95 Rink Geometry (North-South: Hogs defend BOTTOM, attack UP to TOP!)
+    // Vertical Rink Geometry (North-South: Hogs defend BOTTOM, attack UP to TOP!)
     this.marginX = 76;
     this.marginY = 88;
     this.rinkLeft = this.marginX;
@@ -128,7 +128,7 @@ export class HogsSim {
     this.netHalfW = 44;
     this.netDepth = 36;
 
-    // NHL '95-style zoomed tracking camera with critically damped velocity + directional look-ahead
+    // Zoomed tracking camera with critically damped velocity + directional look-ahead
     this.cam = {
       x: this.centerX,
       y: this.centerY,
@@ -845,7 +845,7 @@ export class HogsSim {
   }
 
   spawnCrowdBubble(text, side = "left") {
-    // Anchor near active camera Y along side boards so bubbles stay visible in vertical NHL '95 camera!
+    // Anchor near active camera Y along side boards so bubbles stay visible in vertical camera!
     const baseY = Number.isFinite(this.cam.y) ? this.cam.y : this.centerY;
     const y = clamp(baseY + (Math.random() - 0.5) * 220, this.rinkTop + 100, this.rinkBottom - 100);
     const x = side === "right" || side === "bottom" ? this.rinkRight - 46 : this.rinkLeft + 46;
@@ -1097,7 +1097,7 @@ export class HogsSim {
     // Update puck
     this.updatePuck(dt);
 
-    // NHL '95-style zoomed tracking camera:
+    // Zoomed tracking camera:
     // Carrying puck -> ~65% controlled skater + ~35% puck + directional look-ahead
     // Chasing/loose -> ~60% puck + ~40% controlled skater + subtle puck velocity lead
     const ctrl = this.skaters.find((s) => s.id === this.controlledId);
@@ -2831,7 +2831,7 @@ export class HogsSim {
       else dy -= Math.sign(dy) * dzY;
     }
 
-    // Critically damped spring smoothing for silky NHL '95 camera weight
+    // Critically damped spring smoothing for silky camera weight
     const omega = 6.2;
     const step = Math.min(dt, 0.05);
     const f = 1 + 2 * step * omega;

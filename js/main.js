@@ -96,7 +96,7 @@ function renderMenu() {
   $("menu-banner-count").textContent =
     state.banners.length > 0
       ? `🏆 ${state.banners.length} NCHL Championship Banner${state.banners.length > 1 ? "s" : ""} hanging at Sportsplex (Slot ${state.activeSlotId})`
-      : "10-Team North Carolina Hockey League (NCHL) • NHL '95 Arcade";
+      : "10-Team North Carolina Hockey League (NCHL)";
 
   const resumeBox = $("menu-resume-box");
   const saved = loadActiveGame();
