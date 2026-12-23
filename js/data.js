@@ -753,6 +753,11 @@ export const DIFFICULTIES = {
     aiBreakawayDrive: 0.00, // 0-1 chance an opponent uses breakaway drive / lane-jump reads
     aiShotSelect: 0.10,     // 0-1 tendency to hold low-quality shots for a better look
     aiPokeChance: 0.01,     // per-frame @60Hz poke-check chance when in stick range
+    // HD-42: opponent body-check restraint (per-frame @60Hz chance when the closest defender
+    // is in range; per-skater + team-wide seconds between opponent check attempts).
+    aiCheckChance: 0.00025,
+    aiCheckCooldown: 10.0,
+    aiCheckTeamCooldown: 120.0,
   },
   A: {
     id: "A",
@@ -772,6 +777,11 @@ export const DIFFICULTIES = {
     aiBreakawayDrive: 0.35,
     aiShotSelect: 0.35,
     aiPokeChance: 0.03,
+    // HD-42: opponent body-check restraint (per-frame @60Hz chance when the closest defender
+    // is in range; per-skater + team-wide seconds between opponent check attempts).
+    aiCheckChance: 0.0018,
+    aiCheckCooldown: 7.0,
+    aiCheckTeamCooldown: 40.0,
   },
   AA: {
     id: "AA",
@@ -791,6 +801,11 @@ export const DIFFICULTIES = {
     aiBreakawayDrive: 0.30,
     aiShotSelect: 0.60,
     aiPokeChance: 0.06,
+    // HD-42: opponent body-check restraint (per-frame @60Hz chance when the closest defender
+    // is in range; per-skater + team-wide seconds between opponent check attempts).
+    aiCheckChance: 0.0045,
+    aiCheckCooldown: 5.0,
+    aiCheckTeamCooldown: 22.0,
   },
   AAA: {
     id: "AAA",
@@ -810,6 +825,11 @@ export const DIFFICULTIES = {
     aiBreakawayDrive: 0.30,
     aiShotSelect: 0.85,
     aiPokeChance: 0.066,
+    // HD-42: opponent body-check restraint (per-frame @60Hz chance when the closest defender
+    // is in range; per-skater + team-wide seconds between opponent check attempts).
+    aiCheckChance: 0.008,
+    aiCheckCooldown: 4.0,
+    aiCheckTeamCooldown: 15.0,
   },
 };
 

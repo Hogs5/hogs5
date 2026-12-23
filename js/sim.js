@@ -52,6 +52,9 @@ function skatePace(skate) {
 }
 // HD-26: idle auto-play - after 5 s without any control input during live 5v5 play, the AI skates the user's skater.
 const IDLE_AUTOPLAY_SECONDS = 5.0;
+// HD-42: seconds after being knocked down by an opponent check during which a Hogs skater
+// cannot be knocked down / stunned by another opponent check.
+const HOGS_HIT_GRACE_SECONDS = 3.0;
 // HD-22: HD-20 made skaters 14% faster, so pass/shot launch speeds scale by the same 1.14
 // to restore the NHL '94 / NHL 2002 GBA puck-to-skater ratios (tap pass ~1.76x, full pass ~2.14x,
 // wrist ~2.24x, slap ~3.24x, one-timer slap ~3.37x of the ~285 px/s default skater).
@@ -223,6 +226,8 @@ export class HogsSim {
     this.score = { hogs: 0, opp: 0 };
     this.shots = { hogs: 0, opp: 0 };
     this.hits = { hogs: 0, opp: 0 };
+    // HD-42: team-wide opponent body-check cooldown (seconds until any opponent may attempt a check)
+    this.oppCheckTeamCd = 0;
     this.wentOT = false;
     this.wentSO = false;
     this.lastScorerId = null;
@@ -1386,6 +1391,8 @@ export class HogsSim {
     // Update all skaters
     for (const s of this.skaters) {
       if (s.hitCooldown > 0) s.hitCooldown = Math.max(0, s.hitCooldown - dt);
+      // HD-42: post-hit grace window — a Hogs skater who was just checked can't be knocked down again.
+      if (s.hitImmuneTimer > 0) s.hitImmuneTimer = Math.max(0, s.hitImmuneTimer - dt);
       if (s.pokeRecoverLock > 0) s.pokeRecoverLock = Math.max(0, s.pokeRecoverLock - dt);
       if (s.stunTimer > 0) {
         s.stunTimer = Math.max(0, s.stunTimer - dt);
@@ -1443,6 +1450,7 @@ export class HogsSim {
     }
 
     // Clear one-shot action flags
+    if (this.oppCheckTeamCd > 0) this.oppCheckTeamCd = Math.max(0, this.oppCheckTeamCd - dt);
     this.input.hitPressed = false;
     this.input.dekePressed = false;
     this.input.pokePressed = false;
@@ -1820,9 +1828,14 @@ export class HogsSim {
         const hogsHitter = isHogs && s.traits.hitter === true;
         if (owner && owner.team !== s.team && dOwner < s.radius + owner.radius + 14 && s.hitCooldown <= 0 &&
             (!isHogs || hogsHitter)) {
-          const hitProb = isHogs ? 0.14 * ((s.traits.aggression || 1.0) / 1.45)
-            : (0.05 + this.diff.aiAggression * 0.10) * lever;
-          if (Math.random() < chancePerStep(hitProb, actDt)) this.performHitOrPoke(s);
+          if (isHogs) {
+            const hitProb = 0.14 * ((s.traits.aggression || 1.0) / 1.45);
+            if (Math.random() < chancePerStep(hitProb, actDt)) this.performHitOrPoke(s);
+          } else if (this.canOpponentBodyCheck(s, owner)) {
+            // HD-42: opponent checks are rare, tier-scaled, single-defender, and never chain hits.
+            const hitProb = (this.diff.aiCheckChance ?? 0.02) * lever;
+            if (Math.random() < chancePerStep(hitProb, actDt)) this.performHitOrPoke(s);
+          }
         }
         // HD-32: opponent defensive poke-check pressure (aiPokeChance), telegraphed by the poke animation.
         if (isHogs && s.traits.hitter !== true && owner && owner.team !== s.team &&
@@ -2049,8 +2062,29 @@ export class HogsSim {
     }
   }
 
+  // HD-42: an opponent may body-check only if it is the single closest opponent skater to the
+  // carrier, its own + the team-wide check cooldowns are clear, and the carrier is not inside the
+  // post-hit grace window (no chain hits / stunlocks while getting back up).
+  canOpponentBodyCheck(s, owner) {
+    if ((this.oppCheckTeamCd || 0) > 0 || s.hitCooldown > 0) return false;
+    if (owner.hitImmuneTimer > 0) return false;
+    let bestD = Infinity, bestId = null;
+    for (const o of this.skaters) {
+      if (o.team !== "opp" || o.role !== "skater") continue;
+      const d = hypot(o.x - owner.x, o.y - owner.y);
+      if (d < bestD) { bestD = d; bestId = o.id; }
+    }
+    return bestId === s.id;
+  }
+
   performHitOrPoke(attacker) {
     attacker.hitCooldown = 0.45;
+    const oppChecker = attacker.team === "opp";
+    if (oppChecker) {
+      // HD-42: longer per-skater + team-wide opponent check cooldowns
+      attacker.hitCooldown = Math.max(0.45, this.diff.aiCheckCooldown ?? 0.45);
+      this.oppCheckTeamCd = Math.max(this.oppCheckTeamCd || 0, this.diff.aiCheckTeamCooldown ?? 0);
+    }
     attacker.vx += attacker.dirX * 135;
     attacker.vy += attacker.dirY * 135;
 
@@ -2061,6 +2095,9 @@ export class HogsSim {
       const dy = target.y - attacker.y;
       const dist = hypot(dx, dy);
       if (dist < attacker.radius + target.radius + 24) {
+        // HD-42: inside the post-hit grace window an opponent check glances off (no knockdown,
+        // no stun, no strip) so nobody gets chain-hit while recovering.
+        if (oppChecker && target.team === "hogs" && target.hitImmuneTimer > 0) continue;
         landed = true;
         const nx = dx / (dist || 1);
         const ny = dy / (dist || 1);
@@ -2086,7 +2123,10 @@ export class HogsSim {
         target.animTimer = 0.36;
 
         if (attacker.team === "hogs") this.hits.hogs++;
-        else this.hits.opp++;
+        else {
+          this.hits.opp++;
+          if (target.team === "hogs") target.hitImmuneTimer = HOGS_HIT_GRACE_SECONDS;
+        }
 
         // Direct angle check (frontal hit dislodges faster)
         const dot = nx * attacker.dirX + ny * attacker.dirY;
