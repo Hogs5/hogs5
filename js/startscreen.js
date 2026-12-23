@@ -327,8 +327,14 @@ function rectOf(el, base) {
 }
 
 export function drawStartScreen() {
-  const screen = document.getElementById("screen-menu");
-  const canvas = document.getElementById("start-bg-canvas");
+  // HD-36: the splash cover (#screen-splash) shares the Concept 3 art with #screen-menu.
+  drawCoverScreen("screen-menu", "start-bg-canvas", "start-jumbo", "start-crest");
+  drawCoverScreen("screen-splash", "splash-bg-canvas", "splash-jumbo", "splash-crest");
+}
+
+function drawCoverScreen(screenId, canvasId, jumboId, crestId) {
+  const screen = document.getElementById(screenId);
+  const canvas = document.getElementById(canvasId);
   if (!screen || !canvas || !screen.classList.contains("screen-active")) return;
   const base = screen.getBoundingClientRect();
   const W = Math.round(base.width), H = Math.round(base.height);
@@ -341,10 +347,10 @@ export function drawStartScreen() {
   ctx.clearRect(0, 0, W, H);
 
   const desktop = window.matchMedia("(min-width: 900px)").matches;
-  const jumbo = rectOf(document.getElementById("start-jumbo"), base);
-  const crestEl = document.getElementById("start-crest");
+  const jumbo = rectOf(document.getElementById(jumboId), base);
+  const crestEl = document.getElementById(crestId);
   const crest = rectOf(crestEl, base);
-  const menu = rectOf(document.querySelector("#screen-menu .start-menu"), base);
+  const menu = rectOf(screen.querySelector(".start-menu"), base);
   const rng = mulberry32(30303);
 
   // Where the dark rafters end and the ice begins.
@@ -396,6 +402,7 @@ export function drawStartScreen() {
 
   let blueY;
   if (desktop) blueY = Math.round(H * 0.9);
+  else if (screenId === "screen-splash") blueY = menu ? Math.round(menu.bottom + 14) : Math.round(H * 0.8); // HD-36: below the caption
   else blueY = menu ? Math.round(menu.y + (menu.h > 0 ? 76 : 70)) : Math.round(H * 0.66);
   ctx.fillStyle = "rgba(31, 95, 191, 0.25)";
   ctx.fillRect(0, blueY, desktop ? W * 0.56 : W, 6);
@@ -405,7 +412,29 @@ export function drawStartScreen() {
 
   // Coach's Playbook diagrams
   const RED = "#D7263D", BLUE = "#1F5FBF", BLACK = "#14161B";
-  if (!desktop) {
+  const splash = screenId === "screen-splash";
+  if (!desktop && splash) {
+    // HD-36: splash has a single START GAME tape + caption, so keep the side
+    // diagrams in the open ice below the caption instead of beside the tape.
+    const left = 26, right = W - 26;
+    const menuTop = menu ? menu.y : H * 0.55;
+    const menuBot = menu ? menu.bottom : H - 20;
+    drawHandX(ctx, left + 24, goalY + 33 * cs, 18, RED, 3.0, rng, 0.84);
+    drawHandX(ctx, right - 24, goalY + 39 * cs, 18, RED, 3.0, rng, 0.84);
+    drawHandO(ctx, left + 38, goalY + 97 * cs, 10, BLUE, 2.8, rng, 0.82);
+    drawHandO(ctx, right - 36, goalY + 99 * cs, 10, BLUE, 2.8, rng, 0.82);
+    drawBreakoutArrow(ctx, [[left + 2, menuTop - 8], [left - 2, menuTop - 40], [left + 18, goalY + 53 * cs]], RED, 2.8, false, rng, 0.78);
+    drawBreakoutArrow(ctx, [[left + 50, goalY + 95 * cs], [W * 0.48, goalY + 79 * cs], [right - 52, goalY + 45 * cs]], BLUE, 2.5, true, rng, 0.74);
+    drawSkateSquiggle(ctx, right - 6, menuTop - 8, right - 20, goalY + 117 * cs, BLACK, 2.5, 6, 2.5, 0.72);
+    const lowTop = menuBot + 22, lowBot = H - 22;
+    if (lowBot - lowTop > 50) {
+      const ly = (lowTop + lowBot) / 2;
+      drawHandX(ctx, W * 0.14, ly - 14, 15, BLACK, 2.5, rng, 0.66);
+      drawHandO(ctx, W * 0.86, ly + 12, 9, BLUE, 2.5, rng, 0.66);
+      drawBreakoutArrow(ctx, [[W * 0.2, lowBot - 4], [W * 0.36, ly + 10], [W * 0.5, ly - 12]], BLUE, 2.4, true, rng, 0.62);
+      drawSkateSquiggle(ctx, W * 0.66, lowBot - 2, W * 0.72, lowTop + 4, RED, 2.4, 5.5, 3, 0.62);
+    }
+  } else if (!desktop) {
     const left = 26, right = W - 26;
     const menuTop = menu ? menu.y : H * 0.55;
     const menuBot = menu ? menu.bottom : H - 20;
@@ -454,7 +483,9 @@ export function initStartScreen() {
   window.addEventListener("resize", schedule);
   window.addEventListener("orientationchange", schedule);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(schedule);
-  const crest = document.getElementById("start-crest");
-  if (crest && !crest.complete) crest.addEventListener("load", schedule);
+  for (const cid of ["start-crest", "splash-crest"]) {
+    const crest = document.getElementById(cid);
+    if (crest && !crest.complete) crest.addEventListener("load", schedule);
+  }
   return schedule;
 }

@@ -14,18 +14,36 @@
 </head>
 <body>
   <div id="app">
-    <!-- 1. SPLASH SCREEN -->
-    <section id="screen-splash" class="screen screen-active">
-      <div class="splash-card">
-        <div class="splash-crest">
-          <div class="crest-ring">
-            <span class="crest-num">5v5</span>
+    <!-- 1. SPLASH SCREEN — HD-36: Concept 3 "Sportsplex Jumbotron & Crease" cover -->
+    <section id="screen-splash" class="screen screen-active start-screen">
+      <canvas id="splash-bg-canvas" class="start-bg-canvas" aria-hidden="true"></canvas>
+      <div class="start-stage">
+        <div class="start-topstrip">
+          <span class="start-live"><i class="start-live-dot"></i>LIVE ARENA FEED • 14U</span>
+        </div>
+        <div class="start-jumbo-zone">
+          <div class="start-jumbo" id="splash-jumbo">
+            <div class="start-jumbo-screen">
+              <div class="start-jumbo-kicker"><span>★</span> ORANGE COUNTY SPORTSPLEX • HOME ICE <span>★</span></div>
+              <h1 class="start-title"><span class="start-title-text" data-text="HOGS FIVE">HOGS FIVE</span></h1>
+              <p class="start-league">NORTH CAROLINA HOCKEY LEAGUE</p>
+              <p class="menu-disclaimer start-disclaimer">(obviously not a real hockey league)</p>
+              <p class="start-banners splash-subline">14U HILLSBOROUGH HOGS BLACK • 10 NCHL RINKS</p>
+              <i class="jumbo-pip pip-bl1"></i><i class="jumbo-pip pip-bl2"></i><i class="jumbo-pip pip-br1"></i><i class="jumbo-pip pip-br2"></i>
+            </div>
           </div>
         </div>
-        <h1 class="splash-title">HOGS FIVE</h1>
-        <p class="splash-sub">14U HILLSBOROUGH HOGS BLACK • NORTH CAROLINA HOCKEY LEAGUE (NCHL)</p>
-        <p class="splash-tagline">Arcade 5-on-5 Hockey • 10 NCHL Rinks • Unlimited Seasons, Playoffs &amp; Skills</p>
-        <button id="btn-start-game" class="btn btn-primary btn-xl">Start Game</button>
+        <div class="start-hero" id="splash-hero">
+          <img id="splash-crest" class="start-crest" src="assets/logos/hogs.png" alt="Hillsborough Hogs crest" draggable="false" />
+        </div>
+        <div class="menu-wrap start-menu splash-menu">
+          <div class="menu-grid start-tape-stack">
+            <button id="btn-start-game" class="menu-tile tape-btn tape-quick tile-red">
+              <span class="tape-face"><span class="tape-play" aria-hidden="true">▶</span><span class="tile-title">START GAME</span></span>
+            </button>
+          </div>
+          <p class="splash-caption">Arcade 5-on-5 Hockey • Unlimited Seasons, Playoffs &amp; Skills</p>
+        </div>
       </div>
     </section>
 
