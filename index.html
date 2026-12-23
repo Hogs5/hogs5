@@ -3,7 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#1B2822" />
+  <meta name="theme-color" content="#0b1320" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Hogs Five" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2314161b' stroke='%23d42027' stroke-width='3'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='sans-serif' font-weight='900' font-size='14' fill='%23fff'%3EH5%3C/text%3E%3C/svg%3E" />
   <title>Hogs Five — 14U Hillsborough Hogs Black</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -89,6 +96,9 @@
             </button>
           </div>
           <div id="menu-resume-box" class="resume-box start-resume hidden"></div>
+          <button id="btn-install-app" class="install-btn" type="button" aria-haspopup="dialog">
+            <span class="install-ico" aria-hidden="true">&#11015;</span><span class="install-label">INSTALL APP</span>
+          </button>
         </div>
       </div>
     </section>
@@ -405,6 +415,33 @@
       </div>
       <div class="modal-actions">
         <button id="btn-controls-close" class="btn btn-primary">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HD-43: Coach's Board "Install App" guide (shown when the native install prompt isn't available, e.g. iPhone/iPad) -->
+  <div id="overlay-install" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="install-title">
+    <div class="modal-card install-card">
+      <img class="install-icon" src="./assets/icon-192.png" alt="" width="72" height="72" draggable="false" />
+      <h3 id="install-title">INSTALL HOGS FIVE</h3>
+      <p class="install-lead">Add Hogs Five to your home screen and play like an app &mdash; full screen, one tap.</p>
+      <div id="install-steps-ios" class="install-steps">
+        <div class="install-steps-head">iPhone / iPad (Safari)</div>
+        <ol>
+          <li><span class="install-num">1</span><span>Tap the <b>Share</b> button (<span class="install-share" aria-hidden="true">&#8593;</span>) at the bottom of Safari</span></li>
+          <li><span class="install-num">2</span><span>Tap <b>&ldquo;Add to Home Screen&rdquo;</b></span></li>
+        </ol>
+      </div>
+      <div id="install-steps-other" class="install-steps">
+        <div class="install-steps-head">Android / Desktop Chrome</div>
+        <ol>
+          <li><span class="install-num">1</span><span>Open the browser menu (<b>&#8942;</b>)</span></li>
+          <li><span class="install-num">2</span><span>Tap <b>&ldquo;Install app&rdquo;</b> or <b>&ldquo;Add to Home screen&rdquo;</b></span></li>
+        </ol>
+      </div>
+      <p class="install-offline"><b>&#10003; Works offline!</b> Once installed, Hogs Five plays with no internet connection.</p>
+      <div class="modal-actions">
+        <button id="btn-install-close" class="btn btn-primary">Got It</button>
       </div>
     </div>
   </div>

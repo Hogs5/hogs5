@@ -1851,3 +1851,80 @@ window.addEventListener("pagehide", persistActiveGameNow);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") persistActiveGameNow();
 });
+
+// ---------------------------------------------------------------------------
+// HD-43: Installable offline PWA - service worker + main-menu "INSTALL APP"
+// ---------------------------------------------------------------------------
+let deferredInstallPrompt = null;
+
+function isStandaloneApp() {
+  try {
+    return (window.matchMedia && (window.matchMedia("(display-mode: standalone)").matches ||
+      window.matchMedia("(display-mode: fullscreen)").matches)) || window.navigator.standalone === true;
+  } catch (_) { return false; }
+}
+
+function isAppleTouchDevice() {
+  const ua = navigator.userAgent || "";
+  return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+function refreshInstallButton() {
+  const btn = $("btn-install-app");
+  if (!btn) return;
+  btn.classList.toggle("hidden", isStandaloneApp());
+}
+
+function openInstallGuide() {
+  const overlay = $("overlay-install");
+  if (!overlay) return;
+  const apple = isAppleTouchDevice();
+  $("install-steps-ios")?.classList.toggle("is-primary", apple);
+  $("install-steps-other")?.classList.toggle("is-primary", !apple);
+  overlay.classList.remove("hidden");
+}
+
+function closeInstallGuide() {
+  $("overlay-install")?.classList.add("hidden");
+}
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  refreshInstallButton();
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  $("btn-install-app")?.classList.add("hidden");
+  closeInstallGuide();
+});
+
+if ($("btn-install-app")) {
+  $("btn-install-app").onclick = async () => {
+    sound.unlock();
+    sound.uiClick(true);
+    if (deferredInstallPrompt) {
+      const promptEvent = deferredInstallPrompt;
+      deferredInstallPrompt = null; // a prompt event can only be used once
+      try {
+        await promptEvent.prompt();
+        const choice = await promptEvent.userChoice;
+        if (choice && choice.outcome === "accepted") $("btn-install-app")?.classList.add("hidden");
+      } catch (_) {
+        openInstallGuide();
+      }
+      return;
+    }
+    openInstallGuide();
+  };
+}
+if ($("btn-install-close")) $("btn-install-close").onclick = () => { sound.uiClick(false); closeInstallGuide(); };
+$("overlay-install")?.addEventListener("pointerdown", (e) => { if (e.target === $("overlay-install")) closeInstallGuide(); });
+refreshInstallButton();
+
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.protocol === "http:")) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => { /* offline install unsupported - game still plays normally */ });
+  });
+}
