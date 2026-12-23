@@ -404,24 +404,12 @@ html, body, #app {
   box-shadow: inset 1px 1px 0 #475569;
   display: flex; align-items: center; justify-content: center;
 }
-/* Chunky 16-bit Segmented Stamina Bar (display: block preserved!) */
-.hud-stamina-wrap {
-  display: inline-block; width: 68px; height: 9px;
-  background: #090d16;
-  border: 2px solid #cbd5e1;
-  border-radius: 0; overflow: hidden; vertical-align: middle; margin-left: 6px;
-  position: relative;
-}
-.hud-stamina-fill {
-  display: block; height: 100%; background: #22c55e; width: 100%;
-  transition: width 0.08s linear;
-  background-image: repeating-linear-gradient(
-    90deg,
-    transparent 0px,
-    transparent 6px,
-    rgba(7, 10, 18, 0.35) 6px,
-    rgba(7, 10, 18, 0.35) 8px
-  );
+/* HD-26: tiny idle auto-play tag on the LED scoreboard */
+.led-auto {
+  display: inline-block; margin-left: 3px; padding: 0 3px;
+  font-size: 7.5px; line-height: 11px; letter-spacing: 0.6px;
+  color: #0C1016; background: var(--led-amber); border-radius: 2px;
+  vertical-align: middle;
 }
 
 /* Retro Arcade Goal / Period Banner */
@@ -757,7 +745,6 @@ html, body, #app {
 @media (max-width: 640px) {
   .splash-title { font-size: 22px; }
   .hud-block { font-size: 10px; padding: 4px 7px; }
-  .hud-stamina-wrap { width: 50px; height: 8px; }
   .stick-zone { left: 8px; bottom: 10px; width: 116px; height: 116px; }
   .stick-base { width: 100px; height: 100px; }
   .stick-knob { width: 42px; height: 42px; }
@@ -1934,12 +1921,6 @@ html, body, #app {
   font-size: 13px;
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
 }
-.hud-stamina-wrap {
-  width: 48px; height: 8px;
-  background: #070A0F;
-  border: 1.5px solid #334155;
-  margin-left: 4px;
-}
 
 /* LED Arena Goal / Period Banner */
 .game-banner {
@@ -2009,7 +1990,6 @@ html, body, #app {
 @media (max-width: 430px) {
   .hud-block { font-size: 9.5px; padding: 3px 6px; min-height: 28px; }
   .led-score, .led-clock { font-size: 9.5px; }
-  .hud-stamina-wrap { width: 38px; }
   .game-banner { top: 46px; padding: 6px 12px; }
   .banner-title { font-size: 14px; }
   .banner-sub { font-size: 10.5px; }
@@ -2041,7 +2021,6 @@ html, body, #app {
   .led-team { font-size: 8.5px; letter-spacing: 0.2px; }
   .led-score, .led-clock { font-size: 8.5px; }
   .led-num { font-size: 8.5px; }
-  .hud-stamina-wrap { width: 28px; height: 7px; margin-left: 2px; }
   .hud-actions { padding: 2px; gap: 3px; flex-shrink: 0; }
   .hud-btn { width: 24px; height: 24px; font-size: 12px; }
 }

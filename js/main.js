@@ -750,10 +750,8 @@ function updateHud(sim) {
   } else {
     const perLabel = sim.period <= 3 ? `P${sim.period}` : sim.period === 4 ? "OT" : "SO";
     const ctrl = sim.skaters.find((s) => s.id === sim.controlledId);
-    const stamPct = ctrl ? Math.round(ctrl.stamina * 100) : 100;
-    const stamColor = stamPct < 25 ? "#ff3b30" : stamPct < 55 ? "#ffb000" : "#22c55e";
     $("hud-left").innerHTML = `<span class="led-team">HOGS</span> <span class="led-score led-red">${sim.score.hogs}</span><span class="led-sep">-</span><span class="led-score">${sim.score.opp}</span> <span class="led-team">${sim.rink.opponent.shortName}</span>`;
-    $("hud-center").innerHTML = `<span class="led-per">${perLabel}</span> <span class="led-clock">${formatClock(sim.clock)}</span>${ctrl ? ` <span class="led-sep">•</span> <span class="led-num">#${ctrl.number}</span><span class="hud-stamina-wrap"><span class="hud-stamina-fill" style="width:${stamPct}%;background:${stamColor}"></span></span>` : ""}`;
+    $("hud-center").innerHTML = `<span class="led-per">${perLabel}</span> <span class="led-clock">${formatClock(sim.clock)}</span>${ctrl ? ` <span class="led-sep">•</span> <span class="led-num">#${ctrl.number}</span>${sim.idleAutoplay ? ` <span class="led-auto">AUTO</span>` : ""}` : ""}`;
   }
 
   // Charge rings around SHOOT (and PASS on the 2-button arc)

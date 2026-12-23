@@ -18,6 +18,17 @@ import { sound } from "./audio.js";
 
 // HD-20: kids skate ~14% faster everywhere (5v5, 3v3, OT, Skills). Relative HOG_TRAITS preserved.
 const SKATE_SPEED_SCALE = 1.14;
+// HD-26: stamina removed entirely. Skating gets a quick baseline for everyone plus an extra
+// top gear that grows with the hidden skate rating, so slow kids stay snappy and fast kids pull away.
+// pace(k) = 1.26 + 0.50 * max(0, k - 1.0)  -> k=0.96..0.98: x1.26, k=1.08: x1.30, k=1.28: x1.40
+const SKATE_BASE_BOOST = 1.26;
+const SKATE_TOP_GEAR = 0.50;
+function skatePace(skate) {
+  const k = Number.isFinite(skate) ? skate : 1.0;
+  return SKATE_BASE_BOOST + SKATE_TOP_GEAR * Math.max(0, k - 1.0);
+}
+// HD-26: idle auto-play - after 5 s without any control input during live 5v5 play, the AI skates the user's skater.
+const IDLE_AUTOPLAY_SECONDS = 5.0;
 // HD-22: HD-20 made skaters 14% faster, so pass/shot launch speeds scale by the same 1.14
 // to restore the NHL '94 / NHL 2002 GBA puck-to-skater ratios (tap pass ~1.76x, full pass ~2.14x,
 // wrist ~2.24x, slap ~3.24x, one-timer slap ~3.37x of the ~285 px/s default skater).
@@ -315,7 +326,6 @@ export class HogsSim {
       vy: 0,
       dirX: 0,
       dirY: team === "hogs" ? -1 : 1,
-      stamina: 1.0,
       charge: 0,
       passCharge: 0,
       hitCooldown: 0,
@@ -518,7 +528,6 @@ export class HogsSim {
       shooter.x = this.centerX;
       shooter.y = this.centerY;
       shooter.dirX = 0; shooter.dirY = -1;
-      shooter.stamina = 1;
       oppG.activeInShootout = true;
       oppG.x = this.centerX;
       oppG.y = this.topGoalY + 28;
@@ -540,7 +549,6 @@ export class HogsSim {
       shooter.x = this.centerX;
       shooter.y = this.centerY;
       shooter.dirX = 0; shooter.dirY = 1;
-      shooter.stamina = 1;
       hogsG.activeInShootout = true;
       hogsG.x = this.centerX;
       hogsG.y = this.botGoalY - 28;
@@ -860,6 +868,9 @@ export class HogsSim {
   // 5v5 MATCH STEP
   // =========================================================================
   stepMatch5v5(dt) {
+    // HD-26: goal / face-off / intermission / shootout lockouts never count toward the 5 s idle timer
+    if (this.phase !== "play") this.input.lastManualInputAt = this.elapsed;
+    if (this.phase !== "play") this.idleAutoplay = false;
     if (this.phase === "faceoff" || this.phase === "goal" || this.phase === "intermission") {
       this.phaseTimer -= dt;
       if (this.phaseTimer <= 0) {
@@ -963,7 +974,12 @@ export class HogsSim {
       this.controlledId = currentOwner.id;
     }
 
-    const autoplayActive = this.elapsed - this.input.lastManualInputAt > 7.5;
+    // HD-26: 5 s idle auto-play in live Quick Game / Season play only. Any control input
+    // stamps lastManualInputAt, so control returns to the user on the very next step.
+    const liveIdleMode = (this.mode === "quick" || this.mode === "season") && this.phase === "play";
+    if (!liveIdleMode) this.input.lastManualInputAt = this.elapsed; // face-off / goal / intermission / skills / shootout: never count idle
+    const autoplayActive = liveIdleMode && (this.elapsed - this.input.lastManualInputAt > IDLE_AUTOPLAY_SECONDS);
+    this.idleAutoplay = autoplayActive;
 
     // Update all skaters
     for (const s of this.skaters) {
@@ -1072,28 +1088,11 @@ export class HogsSim {
     const my = this.input.moveY;
     const mag = clamp(hypot(mx, my), 0, 1);
 
-    // Stamina: NO turbo button; hard skating drains, coasting/standing refills, empty = 70% speed
-    // HD-20: letting off the stick refills noticeably faster (~2.3x), with a short recovery kick
-    // right after release so easing off before a cone-drill turn visibly tops the meter back up.
-    const offStick = mag < 0.15;
-    if ((s._prevInputMag ?? 0) >= 0.15 && offStick) s.staminaKick = 0.35;
-    s._prevInputMag = mag;
-    if (s.staminaKick > 0) s.staminaKick = Math.max(0, s.staminaKick - dt);
-    if (mag > 0.72) {
-      s.stamina = Math.max(0, s.stamina - dt * 0.17);
-    } else if (offStick) {
-      const kick = s.staminaKick > 0 ? 0.45 : 0;
-      s.stamina = Math.min(1, s.stamina + dt * (0.80 + kick));
-    } else {
-      s.stamina = Math.min(1, s.stamina + dt * 0.36);
-    }
-
-    const staminaFactor = 0.70 + 0.30 * Math.min(1, s.stamina / 0.25);
     // #75 Logan skating out still wears full goalie pads: slightly bulkier / slower-turning.
     const padBulk = s.useGoalieSprite ? 0.93 : 1.0;
     const dekeBoost = s.dekeBurstTimer > 0 ? 1.14 : 1.0;
-    const maxSpeed = 238 * SKATE_SPEED_SCALE * s.traits.skate * staminaFactor * (s.onFire ? 1.06 : 1.0) * padBulk * dekeBoost;
-    const accel = 920 * SKATE_SPEED_SCALE * (s.traits.agility || 1.05) * (s.useGoalieSprite ? 0.86 : 1.0);
+    const maxSpeed = 238 * SKATE_SPEED_SCALE * s.traits.skate * skatePace(s.traits.skate) * (s.onFire ? 1.06 : 1.0) * padBulk * dekeBoost;
+    const accel = 920 * SKATE_SPEED_SCALE * SKATE_BASE_BOOST * (s.traits.agility || 1.05) * (s.useGoalieSprite ? 0.86 : 1.0);
 
     if (mag > 0.08) {
       const nx = mx / mag;
@@ -1191,6 +1190,28 @@ export class HogsSim {
       }
 
       const distToNet = hypot(this.centerX - s.x, attackY - s.y);
+
+      // HD-26 breakaway drivers: #17 Lucas likes to drive the puck; #82 Ezra & #18 Connor always look to break away.
+      const driver = isHogs && (s.id === "lucas17" || s.id === "ezra82" || s.id === "connor18");
+      if (driver) {
+        const alwaysBreak = s.id !== "lucas17";
+        const laneOpen = this.isBreakawayLaneOpen(s, attackY, isHogs);
+        if (laneOpen || alwaysBreak) {
+          const side = this.openLaneSide(s, attackY, isHogs);
+          tx = this.centerX + side * 46;
+          ty = attackY + (isHogs ? 70 : -70);
+          desire = 1.0;
+        }
+        if (distToNet < 250 && Math.random() < (laneOpen ? 0.10 : 0.06)) {
+          this.fireShot(s, 0.7 + Math.random() * 0.3, false);
+          return;
+        }
+        // Keep driving instead of giving the puck away while the lane is open
+        if (!laneOpen && distToNet > 200 && Math.random() < 0.012) {
+          this.firePass(s, 0.7);
+          return;
+        }
+      } else {
       const shootChance = isHogs ? 0.055 : this.diff.aiShotFreq;
       if (distToNet < 310 && Math.random() < shootChance) {
         this.fireShot(s, 0.55 + Math.random() * 0.45, false);
@@ -1203,8 +1224,12 @@ export class HogsSim {
         this.firePass(s, 0.65);
         return;
       }
+      }
     } else if (teamHasPuck) {
       const isHeroDef = s.slot === "D" && s.traits.heroDefense; // #18 Connor & #82 Ezra hero hockey!
+      const jumper = isHogs && owner !== s && (s.id === "lucas17" || s.id === "ezra82" || s.id === "connor18");
+      const jumpLane = jumper && this.isBreakawayLaneOpen(s, attackY, isHogs) &&
+        (isHogs ? s.y > this.puck.y - 40 : s.y < this.puck.y + 40);
       if (s.slot === "D" && !isHeroDef) {
         // Regular defense hangs back near blue line / point
         tx = clamp(this.centerX + s.lane * 140, this.rinkLeft + 70, this.rinkRight - 70);
@@ -1215,6 +1240,12 @@ export class HogsSim {
         tx = clamp(this.centerX + s.lane * 145, this.rinkLeft + 70, this.rinkRight - 70);
         ty = clamp(this.puck.y + (isHogs ? -155 : 155), this.rinkTop + 140, this.rinkBottom - 140);
         desire = isHeroDef ? 0.96 : 0.86;
+      }
+      if (jumpLane) {
+        // HD-26: jump up into the open lane ahead of the puck for a breakaway stretch pass
+        tx = clamp(this.centerX + (s.lane || 0) * 90, this.rinkLeft + 70, this.rinkRight - 70);
+        ty = clamp(this.puck.y + (isHogs ? -250 : 250), this.rinkTop + 150, this.rinkBottom - 150);
+        desire = 1.0;
       }
     } else {
       const closestToPuck = this.isClosestSkaterToPuck(s);
@@ -1253,12 +1284,8 @@ export class HogsSim {
       const nx = dx / dist;
       const ny = dy / dist;
       const effort = clamp(dist / 65, 0.25, desire);
-      if (effort > 0.78) s.stamina = Math.max(0, s.stamina - dt * 0.13);
-      else s.stamina = Math.min(1, s.stamina + dt * 0.20);
-
-      const staminaFactor = 0.70 + 0.30 * Math.min(1, s.stamina / 0.25);
-      const maxSpeed = 232 * SKATE_SPEED_SCALE * s.traits.skate * staminaFactor * (s.useGoalieSprite ? 0.93 : 1.0);
-      const accel = 840 * SKATE_SPEED_SCALE * (s.traits.agility || 1.0) * (s.useGoalieSprite ? 0.86 : 1.0);
+      const maxSpeed = 232 * SKATE_SPEED_SCALE * s.traits.skate * skatePace(s.traits.skate) * (s.useGoalieSprite ? 0.93 : 1.0);
+      const accel = 840 * SKATE_SPEED_SCALE * SKATE_BASE_BOOST * (s.traits.agility || 1.0) * (s.useGoalieSprite ? 0.86 : 1.0);
       s.vx += nx * accel * effort * dt;
       s.vy += ny * accel * effort * dt;
       const spd = hypot(s.vx, s.vy);
@@ -1271,6 +1298,29 @@ export class HogsSim {
       const dl = hypot(s.dirX, s.dirY) || 1;
       s.dirX /= dl; s.dirY /= dl;
     }
+  }
+
+  // HD-26: true when no opposing skater stands between s and the attacking net in a wide lane.
+  isBreakawayLaneOpen(s, attackY, isHogs) {
+    for (const o of this.skaters) {
+      if (o.team === s.team || o.role === "goalie" || o.slot === "G") continue;
+      const ahead = isHogs ? (o.y < s.y + 6 && o.y > attackY - 20) : (o.y > s.y - 6 && o.y < attackY + 20);
+      if (ahead && Math.abs(o.x - s.x) < 120) return false;
+    }
+    return true;
+  }
+
+  // HD-26: pick the side (-1 left / +1 right) of the net with fewer defenders ahead.
+  openLaneSide(s, attackY, isHogs) {
+    let left = 0, right = 0;
+    for (const o of this.skaters) {
+      if (o.team === s.team || o.role === "goalie" || o.slot === "G") continue;
+      const ahead = isHogs ? o.y < s.y : o.y > s.y;
+      if (!ahead) continue;
+      if (o.x < this.centerX) left++; else right++;
+    }
+    if (left === right) return s.x < this.centerX ? -1 : 1;
+    return left < right ? -1 : 1;
   }
 
   updateGoalie(g, dt) {
@@ -1557,7 +1607,7 @@ export class HogsSim {
       });
     }
 
-    // Quick 14% speed burst + lateral slip impulse (no stamina cost)
+    // Quick 14% speed burst + lateral slip impulse (clean burst)
     s.vx += (fx * 36 + px * side * 95);
     s.vy += (fy * 36 + py * side * 95);
 
@@ -2147,7 +2197,7 @@ export class HogsSim {
         const dx = (this.centerX + Math.sin(this.elapsed * 3.1) * 42) - s.x;
         const dy = (this.botGoalY - 85) - s.y;
         const dist = hypot(dx, dy) || 1;
-        const spd = 215 * s.traits.skate;
+        const spd = 215 * s.traits.skate * skatePace(s.traits.skate);
         s.vx = lerp(s.vx, (dx / dist) * spd, Math.min(1, dt * 6));
         s.vy = lerp(s.vy, (dy / dist) * spd, Math.min(1, dt * 6));
         s.dirX = dx / dist;
@@ -2438,7 +2488,7 @@ export class HogsSim {
       } : null,
       skaters: this.skaters.map((s) => ({
         id: s.id, x: s.x, y: s.y, vx: s.vx, vy: s.vy,
-        dirX: s.dirX, dirY: s.dirY, stamina: s.stamina,
+        dirX: s.dirX, dirY: s.dirY,
         streakGoals: s.streakGoals, onFire: s.onFire,
         activeInShootout: !!s.activeInShootout,
       })),
@@ -2482,7 +2532,7 @@ export class HogsSim {
         s.x = saved.x; s.y = saved.y;
         s.vx = saved.vx || 0; s.vy = saved.vy || 0;
         s.dirX = saved.dirX ?? s.dirX; s.dirY = saved.dirY ?? s.dirY;
-        s.stamina = saved.stamina ?? 1.0;
+        // (older saves may carry a stamina field; it is ignored)
         s.streakGoals = saved.streakGoals || 0;
         s.onFire = !!saved.onFire;
         s.activeInShootout = !!saved.activeInShootout;

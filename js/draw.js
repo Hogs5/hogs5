@@ -3246,16 +3246,6 @@ export function drawSkater(ctx, sim, s) {
     // White center highlight like NHL 2002 GBA's star
     drawGbaStar(ctx, 0, footY - 1, sr + 3.5, (sr + 3.5) * 0.46, "#ffffff", "#bfdbfe");
 
-    // Chunky 16-bit under-player stamina bar with crisp dark pixel border
-    const bw = 40;
-    const bh = 6;
-    const barY = Math.round(footY + (sr + 8) * 0.52 + 4);
-    ctx.fillStyle = "#0e1118";
-    ctx.fillRect(-bw * 0.5 - 1, barY - 1, bw + 2, bh + 2);
-    ctx.fillStyle = "#1e293b";
-    ctx.fillRect(-bw * 0.5, barY, bw, bh);
-    ctx.fillStyle = s.stamina < 0.25 ? "#ef4444" : s.stamina < 0.55 ? "#f59e0b" : "#22c55e";
-    ctx.fillRect(-bw * 0.5, barY, Math.round(bw * Math.max(0, Math.min(1, s.stamina))), bh);
   }
 
   // #47 Benjamin Brenner Blue-Line Hadouken 16-bit Pixel Aura!
