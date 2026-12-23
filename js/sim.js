@@ -232,6 +232,7 @@ export class HogsSim {
     this.wentSO = false;
     this.lastScorerId = null;
     this.goalLog = [];
+    this.initSheetStats(); // HD-45
     this.iceScuffs = [];
     this.iceWearVersion = (this.iceWearVersion || 0) + 1;
     this.goalLightPulse = 0;
@@ -239,6 +240,7 @@ export class HogsSim {
     this.skaters = [];
     this.createTeams5v5();
     this.initOppStory();
+    this.registerSheetDressed(); // HD-45
 
     this.puck = {
       x: this.centerX,
@@ -1101,6 +1103,7 @@ export class HogsSim {
       return;
     }
     this.stepMatch5v5(dt);
+    this.trackSheetTouches(); // HD-45
   }
 
   updateEffects(dt) {
@@ -2729,6 +2732,7 @@ export class HogsSim {
         const dot = nx * attacker.dirX + ny * attacker.dirY;
         const directAngle = dot > 0.82;
         const bigHit = power > 1.2 || attacker.traits.bigHitQueen;
+        this.noteSheetHit(attacker); // HD-45
         sound.hit(bigHit);
         const hx = (attacker.x + target.x) * 0.5;
         const hy = (attacker.y + target.y) * 0.5;
@@ -3081,6 +3085,7 @@ export class HogsSim {
       if (isHogs) this.shots.hogs++;
       else this.shots.opp++;
     }
+    if (this.phase !== "shootout") this.noteSheetShot(shooter); // HD-45
 
     shooter.animAction = "slapshot";
     shooter.animDuration = 0.42;
@@ -3431,6 +3436,7 @@ export class HogsSim {
       }
       this.goalLog.push({ team: scoringTeam, number: scorer.number, name: scorer.name, period: this.period });
     }
+    this.noteSheetGoal(scoringTeam, scorer || null); // HD-45 (adds time + assist to the goalLog entry)
 
     // HD-40: per-player goal count this match (goalLog only records 5v5 / OT goals, never shootout goals)
     let scorerGoals = 0;
@@ -3601,6 +3607,7 @@ export class HogsSim {
       if (!so.isSkills) {
         if (hogsWon) this.score.hogs++;
         else this.score.opp++;
+        this.sheetSO = hogsWon ? "hogs" : "opp"; // HD-45
         this.finishMatch();
       } else {
         this.finished = true;
@@ -3624,6 +3631,255 @@ export class HogsSim {
     this.setupShootoutAttempt();
   }
 
+  // =========================================================================
+  // HD-45: OFFICIAL SCORESHEET STATS (per-period scoring, scoring log with assists,
+  // per-player box score, goalie shots/saves, three stars). Earned in-game stats only.
+  // =========================================================================
+  initSheetStats() {
+    this.periodScores = { hogs: [0, 0, 0, 0], opp: [0, 0, 0, 0] }; // P1 P2 P3 OT
+    this.sheetSO = null; // "hogs" | "opp" when a match shootout decided the game
+    this.sheetPlayers = {}; // key -> entry
+    this.sheetTouches = []; // recent puck touches { id, team, goalie, t }
+    this.sheetLastTouchId = null;
+    this.sheetPlayClock = 0; // seconds of live play (face-offs / celebrations excluded)
+    this.registerSheetDressed();
+  }
+
+  sheetKey(s) {
+    return s.team === "hogs" ? `h:${s.id}` : `o:${s.number}:${s.name}`;
+  }
+
+  sheetEntry(s) {
+    if (!this.sheetPlayers) this.initSheetStats();
+    const key = this.sheetKey(s);
+    let e = this.sheetPlayers[key];
+    if (!e) {
+      e = this.sheetPlayers[key] = {
+        key, team: s.team, id: s.team === "hogs" ? s.id : null,
+        number: s.number, name: s.name, shortName: s.shortName || s.name,
+        goals: 0, assists: 0, sog: 0, hits: 0,
+        isGoalie: false, goalieShots: 0, goalieGA: 0, dressed: s.team === "hogs",
+      };
+    }
+    return e;
+  }
+
+  // Every Hogs kid on the ice (starters + anyone swapped in at an intermission) is "dressed".
+  registerSheetDressed() {
+    if (!this.sheetPlayers || !Array.isArray(this.skaters)) return;
+    for (const s of this.skaters) {
+      if (s.team !== "hogs") continue;
+      const e = this.sheetEntry(s);
+      e.dressed = true;
+      if (s.role === "goalie") e.isGoalie = true;
+    }
+  }
+
+  sheetGoalieOf(team) {
+    return this.skaters.find((s) => s.team === team && s.role === "goalie") || null;
+  }
+
+  noteSheetHit(attacker) {
+    if (!attacker || this.phase === "shootout" || !this.sheetPlayers) return;
+    this.sheetEntry(attacker).hits++;
+  }
+
+  noteSheetShot(shooter) {
+    if (!shooter || !this.sheetPlayers) return;
+    this.sheetEntry(shooter).sog++;
+    const g = this.sheetGoalieOf(shooter.team === "hogs" ? "opp" : "hogs");
+    if (g) {
+      const ge = this.sheetEntry(g);
+      ge.isGoalie = true;
+      ge.goalieShots++;
+    }
+  }
+
+  noteSheetGoal(scoringTeam, scorer) {
+    if (!this.sheetPlayers) this.initSheetStats();
+    const idx = Math.max(0, Math.min(3, (this.period || 1) - 1));
+    this.periodScores[scoringTeam][idx]++;
+
+    // Clock time elapsed in the period, like a real scoresheet (e.g. "1:12")
+    const len = this.period === 4 ? this.otLength : this.periodLength;
+    const el = Math.max(0, Math.min(len, len - (this.clock || 0)));
+    const timeStr = `${Math.floor(el / 60)}:${String(Math.floor(el % 60)).padStart(2, "0")}`;
+
+    // Assist: last teammate (not the scorer) to touch the puck before the goal, within ~6 s of
+    // live play, with no opponent possession in between.
+    let assist = null;
+    if (scorer) {
+      const log = this.sheetTouches;
+      for (let i = log.length - 1; i >= 0; i--) {
+        const t = log[i];
+        if (this.sheetPlayClock - t.t > 6) break;
+        if (t.team !== scoringTeam) {
+          if (t.goalie) continue; // a save / rebound off the defending goalie doesn't erase the play
+          break; // opponent gained the puck
+        }
+        if (t.id === scorer.id) continue;
+        assist = t;
+        break;
+      }
+    }
+    const entry = this.goalLog[this.goalLog.length - 1];
+    const rec = {
+      timeStr,
+      assistNumber: assist ? assist.number : null,
+      assistName: assist ? assist.name : null,
+      assistId: assist ? assist.id : null,
+    };
+    if (scorer && entry && entry.team === scoringTeam && entry.number === scorer.number && entry.timeStr === undefined) {
+      Object.assign(entry, rec, { scorerId: scoringTeam === "hogs" ? scorer.id : null });
+    } else {
+      // Goal with no recorded shooter (e.g. loose puck / deflection): still log it on the sheet
+      this.goalLog.push({ team: scoringTeam, number: scorer ? scorer.number : "", name: scorer ? scorer.name : "Unassisted", period: this.period, ...rec, uncredited: !scorer });
+    }
+    if (scorer) this.sheetEntry(scorer).goals++;
+    if (assist) {
+      const a = this.skaters.find((k) => k.id === assist.id);
+      if (a) this.sheetEntry(a).assists++;
+      else {
+        const key = assist.team === "hogs" ? `h:${assist.id}` : `o:${assist.number}:${assist.name}`;
+        if (this.sheetPlayers[key]) this.sheetPlayers[key].assists++;
+      }
+    }
+    const dg = this.sheetGoalieOf(scoringTeam === "hogs" ? "opp" : "hogs");
+    if (dg) { const de = this.sheetEntry(dg); de.isGoalie = true; de.goalieGA++; }
+    this.sheetTouches = [];
+    this.sheetLastTouchId = null;
+  }
+
+  // Called once per frame: record who has the puck (or who last played it).
+  trackSheetTouches() {
+    if (!this.sheetPlayers || !this.puck || this.mode === "skills_shootout") return;
+    if (this.phase !== "play") return;
+    this.sheetPlayClock = this.elapsed;
+    const p = this.puck;
+    let who = null;
+    if (p.ownerId) who = this.skaters.find((s) => s.id === p.ownerId) || null;
+    if (!who) {
+      // loose puck: closest skater/goalie touching it counts as the touch
+      let best = null, bd = Infinity;
+      for (const s of this.skaters) {
+        const d = Math.hypot(p.x - s.x, p.y - s.y);
+        if (d < s.radius + p.r + 6 && d < bd) { bd = d; best = s; }
+      }
+      who = best;
+    }
+    if (!who || who.id === this.sheetLastTouchId) return;
+    this.sheetLastTouchId = who.id;
+    this.sheetTouches.push({ id: who.id, team: who.team, goalie: who.role === "goalie", number: who.number, name: who.name, t: this.sheetPlayClock });
+    if (this.sheetTouches.length > 24) this.sheetTouches.shift();
+  }
+
+  serializeSheetStats() {
+    if (!this.sheetPlayers) return null;
+    return {
+      periodScores: { hogs: [...this.periodScores.hogs], opp: [...this.periodScores.opp] },
+      sheetSO: this.sheetSO,
+      players: Object.values(this.sheetPlayers).map((e) => ({ ...e })),
+      touches: this.sheetTouches.map((t) => ({ ...t })),
+      playClock: this.sheetPlayClock,
+    };
+  }
+
+  restoreSheetStats(sh) {
+    this.initSheetStats();
+    if (sh && typeof sh === "object") {
+      for (const tm of ["hogs", "opp"]) {
+        if (sh.periodScores && Array.isArray(sh.periodScores[tm])) {
+          this.periodScores[tm] = [0, 1, 2, 3].map((i) => Number(sh.periodScores[tm][i]) || 0);
+        }
+      }
+      this.sheetSO = sh.sheetSO === "hogs" || sh.sheetSO === "opp" ? sh.sheetSO : null;
+      if (Array.isArray(sh.players)) {
+        for (const e of sh.players) if (e && e.key) this.sheetPlayers[e.key] = { ...e };
+      }
+      if (Array.isArray(sh.touches)) this.sheetTouches = sh.touches.map((t) => ({ ...t }));
+      this.sheetPlayClock = Number(sh.playClock) || 0;
+    } else if (Array.isArray(this.goalLog)) {
+      // Older mid-game saves: rebuild per-period goals from the goal log
+      for (const g of this.goalLog) {
+        const idx = Math.max(0, Math.min(3, (g.period || 1) - 1));
+        if (this.periodScores[g.team]) this.periodScores[g.team][idx]++;
+      }
+    }
+    this.registerSheetDressed();
+  }
+
+  getResult() {
+    if (!this.sheetPlayers) this.initSheetStats();
+    this.registerSheetDressed();
+    const ps = { hogs: this.periodScores.hogs.slice(0, 3), opp: this.periodScores.opp.slice(0, 3) };
+    if (this.wentOT || this.period >= 4) { ps.hogs.push(this.periodScores.hogs[3]); ps.opp.push(this.periodScores.opp[3]); }
+    if (this.wentSO || this.sheetSO) {
+      if (ps.hogs.length === 3) { ps.hogs.push(this.periodScores.hogs[3]); ps.opp.push(this.periodScores.opp[3]); }
+      ps.hogs.push(this.sheetSO === "hogs" ? 1 : 0);
+      ps.opp.push(this.sheetSO === "opp" ? 1 : 0);
+    }
+    const all = Object.values(this.sheetPlayers);
+    const playerStats = all
+      .filter((e) => e.team === "hogs" && (e.dressed || e.goals || e.assists || e.sog || e.hits))
+      .map((e) => ({
+        id: e.id, number: e.number, name: e.name,
+        goals: e.goals, assists: e.assists, points: e.goals + e.assists,
+        sog: e.sog, hits: e.hits,
+        isGoalie: !!e.isGoalie,
+        goalieShots: e.goalieShots || 0,
+        goalieSaves: Math.max(0, (e.goalieShots || 0) - (e.goalieGA || 0)),
+      }))
+      .sort((a, b) => b.points - a.points || b.goals - a.goals || a.number - b.number);
+    const og = all.find((e) => e.team === "opp" && e.isGoalie);
+    const oppGoalieRoster = this.skaters.find((s) => s.team === "opp" && s.role === "goalie");
+    const oppShots = this.shots ? this.shots.hogs : 0;
+    const oppGoalieStats = {
+      name: og ? og.name : (oppGoalieRoster ? oppGoalieRoster.name : "Goalie"),
+      number: og ? og.number : (oppGoalieRoster ? oppGoalieRoster.number : null),
+      shots: oppShots,
+      saves: Math.max(0, oppShots - this.score.hogs + (this.sheetSO === "hogs" ? 1 : 0)),
+    };
+    // keep opponent goalie saves consistent with tracked goals against when available
+    if (og && og.goalieShots) {
+      oppGoalieStats.shots = Math.max(og.goalieShots, oppGoalieStats.saves);
+    }
+    const hogsWon = this.score.hogs > this.score.opp;
+    const cands = all
+      .filter((e) => e.team === "opp" || e.dressed || e.goals || e.assists)
+      .map((e) => {
+        let v = e.goals * 3 + e.assists * 2 + e.sog * 0.35 + e.hits * 0.25;
+        if (e.isGoalie) {
+          const saves = Math.max(0, (e.goalieShots || 0) - (e.goalieGA || 0));
+          v += saves * 0.3;
+          if ((e.goalieGA || 0) === 0 && (e.goalieShots || 0) > 0) v += 3;
+          const won = e.team === "hogs" ? hogsWon : !hogsWon;
+          if (won) v += 1.5;
+        }
+        return { e, v };
+      })
+      .sort((a, b) => b.v - a.v || b.e.goals - a.e.goals || b.e.assists - a.e.assists);
+    const threeStars = cands.slice(0, 3).map(({ e }, i) => ({
+      star: i + 1, team: e.team, number: e.number, name: e.name,
+      goals: e.goals, assists: e.assists, isGoalie: !!e.isGoalie,
+      saves: e.isGoalie ? Math.max(0, (e.goalieShots || 0) - (e.goalieGA || 0)) : 0,
+    }));
+    const goalLog = (this.goalLog || []).map((g) => ({
+      team: g.team, period: g.period, timeStr: g.timeStr ?? "",
+      number: g.number, name: g.name,
+      assistNumber: g.assistNumber ?? null, assistName: g.assistName ?? null,
+    }));
+    return {
+      periodScores: ps,
+      goalLog,
+      playerStats,
+      oppGoalieStats,
+      threeStars,
+      hogsJerseyId: this.hogsJerseyId || null,
+      rinkName: this.rink?.name || "",
+      oppName: this.rink?.opponent?.name || this.rink?.opponent?.shortName || "Opponent",
+    };
+  }
+
   finishMatch() {
     this.resetHatTrick(); // HD-40
     this.phase = "over";
@@ -3638,6 +3894,7 @@ export class HogsSim {
       wentOT: this.wentOT,
       wentSO: this.wentSO,
       goalLog: this.goalLog,
+      ...this.getResult(), // HD-45: periodScores, playerStats, oppGoalieStats, threeStars, ...
     });
   }
 
@@ -3886,6 +4143,7 @@ export class HogsSim {
     this.skaters = [...newHogs, ...opp];
     this.lineup = next;
     this.lineupChanges = (this.lineupChanges || 0) + 1;
+    this.registerSheetDressed(); // HD-45: players swapped in between periods join the box score
 
     for (const s of this.skaters) {
       s.blueWindup = null;
@@ -3936,7 +4194,8 @@ export class HogsSim {
       wentSO: this.wentSO,
       shootout: this.shootout ? { ...this.shootout } : null,
       lastScorerId: this.lastScorerId,
-      goalLog: [...(this.goalLog || [])],
+      goalLog: (this.goalLog || []).map((g) => ({ ...g })),
+      sheet: this.serializeSheetStats(), // HD-45
       controlledId: this.controlledId,
       puck: this.puck ? {
         x: this.puck.x, y: this.puck.y, vx: this.puck.vx, vy: this.puck.vy,
@@ -3980,7 +4239,8 @@ export class HogsSim {
     this.wentSO = !!snap.wentSO;
     this.shootout = snap.shootout ? { ...snap.shootout } : null;
     this.lastScorerId = snap.lastScorerId || null;
-    this.goalLog = Array.isArray(snap.goalLog) ? [...snap.goalLog] : [];
+    this.goalLog = Array.isArray(snap.goalLog) ? snap.goalLog.map((g) => ({ ...g })) : [];
+    this.restoreSheetStats(snap.sheet); // HD-45
     if (snap.controlledId) this.controlledId = snap.controlledId;
 
     if (snap.phase === "shootout" && this.shootout) {

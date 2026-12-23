@@ -3539,3 +3539,59 @@ html, body, #app {
 }
 #overlay-install .floppy-notch-wp { left: 16px; width: 14px; height: 11px; }
 #overlay-install .floppy-notch-hd { right: 14px; width: 16px; height: 9px; }
+
+/* =========================================================================
+   HD-45: Official ruled-paper hockey scoresheet (Orange County Sportsplex style)
+   + NCHL Season cumulative stat sheet. Retro arcade headers, blue-ink stats.
+   ========================================================================= */
+#overlay-scoresheet { position: fixed; z-index: 60; padding: 10px; align-items: flex-start; overflow: hidden; }
+.scoresheet-wrap { width: 100%; max-width: 560px; height: 100%; display: flex; flex-direction: column; gap: 8px; }
+.scoresheet-paper {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
+  background-color: #f8f6ef;
+  background-image: linear-gradient(90deg, rgba(220, 60, 60, 0.0) 0, rgba(220,60,60,0) 100%);
+  color: #111827; border: 2px solid #1e293b; box-shadow: 4px 4px 0 #000, 0 0 0 3px #d6d0bf;
+  padding: 10px 9px 12px; text-align: left;
+  font-family: var(--font-body);
+}
+.scoresheet-actions { flex: 0 0 auto; display: flex; justify-content: center; }
+.scoresheet-actions .btn { min-width: 160px; }
+.ss-title { margin: 0; text-align: center; font-family: var(--font-pixel); font-size: 13px; line-height: 1.35; color: #0f172a; letter-spacing: 0.5px; }
+.ss-subtitle { margin: 3px 0 7px; text-align: center; font-family: var(--font-arcade); font-weight: 700; font-size: 12px; color: #1e293b; letter-spacing: 1px; }
+.ss-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0 0 8px; background: #fff; }
+.ss-table th, .ss-table td { border: 1px solid #1e293b; padding: 2px 3px; font-size: 11px; line-height: 1.25; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; height: 18px; }
+.ss-table th { background: #e6e2d6; color: #0b1220; font-family: var(--font-arcade); font-weight: 700; font-size: 10px; letter-spacing: 0.3px; }
+.ss-table td { color: #1d4ed8; font-weight: 700; font-family: "Courier New", ui-monospace, monospace; }
+.ss-table td.ss-name, .ss-table th.ss-name { text-align: left; padding-left: 5px; }
+.ss-table td.ss-lbl { text-align: left; padding-left: 5px; color: #0f172a; font-family: var(--font-arcade); font-size: 9.5px; background: #f1efe7; }
+.ss-table td.ss-ink-black { color: #0f172a; }
+.ss-table td.ss-total { background: #eef2ff; color: #1e3a8a; }
+.ss-table tr.ss-band th { background: #1e293b; color: #f8f6ef; font-family: var(--font-arcade); font-size: 10.5px; letter-spacing: 0.8px; padding: 3px; }
+.ss-table td.ss-empty { color: #94a3b8; font-weight: 400; }
+.ss-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ss-pair .ss-table { margin-bottom: 8px; }
+.ss-stars th, .ss-stars td { width: 33.33%; }
+.ss-sign { height: 34px !important; font-family: "Permanent Marker", "Comic Sans MS", cursive !important; font-size: 17px !important; color: #1e3a8a !important; font-weight: 400 !important; }
+.ss-note { margin: 4px 2px 8px; font-size: 11px; color: #1e3a8a; font-weight: 700; text-align: center; }
+.ss-foot { margin: 2px 0 0; text-align: center; font-family: var(--font-arcade); font-size: 9px; color: #475569; letter-spacing: 0.5px; }
+@media (max-width: 380px) {
+  .scoresheet-paper { padding: 8px 5px 10px; }
+  .ss-title { font-size: 11px; }
+  .ss-table th, .ss-table td { font-size: 10px; padding: 2px 2px; }
+  .ss-table th { font-size: 9px; }
+  .ss-pair { gap: 4px; }
+}
+#btn-season-stats { margin: 0 0 10px; width: 100%; }
+.btn-scoresheet { }
+/* HD-45 phone fit: no clipped labels, no horizontal overflow */
+.scoresheet-paper, .scoresheet-paper * { box-sizing: border-box; }
+.ss-table td.ss-lbl { white-space: normal; overflow: visible; text-overflow: clip; }
+.ss-stars td { white-space: normal; overflow: visible; text-overflow: clip; }
+.ss-stars td { font-size: 10px; padding: 3px 2px; }
+.ss-goalie th { font-size: 8.5px; letter-spacing: 0; padding-left: 1px; padding-right: 1px; }
+.ss-table td.ss-name { white-space: normal; }
+@media (max-width: 480px) {
+  .ss-pair-goalie { grid-template-columns: 1fr; gap: 0; }
+  .ss-goalie th { font-size: 10px; }
+}
+.ss-table tr.ss-band th { white-space: normal; overflow: visible; }

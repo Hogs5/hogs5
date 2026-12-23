@@ -877,8 +877,9 @@ function handleGameFinish(res) {
       <p style="font-size:20px;font-weight:900;margin:0 0 8px;">HOGS ${res.hogsScore} - ${res.oppScore} ${RINK_BY_ID[res.rinkId].opponent.shortName}</p>
       <p class="muted">Shots: ${res.shots.hogs} - ${res.shots.opp} • Hits: ${res.hits.hogs} - ${res.hits.opp}</p>
     `;
+    state.lastMatchResult = res; // HD-45
     if (res.mode === "season" && state.activeSeasonGameIndex !== null) {
-      state.season = recordSeasonGameResult(state.season, state.activeSeasonGameIndex, res.hogsScore, res.oppScore, res.wentOT, res.wentSO);
+      state.season = recordSeasonGameResult(state.season, state.activeSeasonGameIndex, res.hogsScore, res.oppScore, res.wentOT, res.wentSO, state.activeSlotId, res);
       state.activeSeasonGameIndex = null;
       const btn = document.createElement("button");
       btn.className = "btn btn-primary";
@@ -940,6 +941,16 @@ function handleGameFinish(res) {
     actions.append(btnAgain, btnSkills);
   }
 
+  if (res.mode === "quick" || res.mode === "season") {
+    {
+      const btnSheet = document.createElement("button");
+      btnSheet.id = "btn-view-scoresheet";
+      btnSheet.className = "btn btn-ghost";
+      btnSheet.textContent = "📋 View Scoresheet";
+      btnSheet.onclick = () => { sound.uiClick(true); openScoresheet(buildPostGameScoresheet(res)); };
+      actions.appendChild(btnSheet);
+    }
+  }
   modal.classList.remove("hidden");
 }
 
@@ -1943,3 +1954,180 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
     navigator.serviceWorker.register("./sw.js").catch(() => { /* offline install unsupported - game still plays normally */ });
   });
 }
+
+// =========================================================================
+// HD-45: OFFICIAL RULED-PAPER SCORESHEET (post-game) + NCHL SEASON STAT SHEET
+// =========================================================================
+function ssEsc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function ssPct(saves, shots) {
+  if (!shots) return "&mdash;";
+  const v = Math.max(0, Math.min(1, saves / shots));
+  return v.toFixed(3).replace(/^0/, "");
+}
+function ssLast(name) {
+  const parts = String(name || "").trim().split(/\s+/);
+  return parts.length > 1 ? parts.slice(1).join(" ") : parts[0] || "";
+}
+function ssPeriodLabel(p) {
+  return p === 4 ? "OT" : p === 5 ? "SO" : String(p ?? "");
+}
+function ssScoringTable(title, goals, rows) {
+  let body = "";
+  for (let i = 0; i < rows; i++) {
+    const g = goals[i];
+    body += g
+      ? `<tr><td>${i + 1}</td><td>${ssEsc(ssPeriodLabel(g.period))}</td><td>${ssEsc(g.timeStr || "")}</td><td>${ssEsc(g.number)}</td><td>${g.assistNumber != null ? ssEsc(g.assistNumber) : ""}</td></tr>`
+      : `<tr><td class="ss-empty">${i + 1}</td><td></td><td></td><td></td><td></td></tr>`;
+  }
+  return `<table class="ss-table ss-scoring"><colgroup><col style="width:14%"><col style="width:16%"><col style="width:26%"><col style="width:22%"><col style="width:22%"></colgroup>
+    <tr class="ss-band"><th colspan="5">${ssEsc(title)}</th></tr>
+    <tr><th>#</th><th>P</th><th>TIME</th><th>G</th><th>A</th></tr>${body}</table>`;
+}
+function ssGoalieTable(title, rows) {
+  const body = rows.length
+    ? rows.map((g) => `<tr><td class="ss-name">${g.number != null ? "#" + ssEsc(g.number) + " " : ""}${ssEsc(g.name)}</td><td>${g.shots}</td><td>${g.saves}</td><td>${ssPct(g.saves, g.shots)}</td></tr>`).join("")
+    : `<tr><td class="ss-empty ss-name">&mdash;</td><td></td><td></td><td></td></tr>`;
+  return `<table class="ss-table ss-goalie"><colgroup><col style="width:40%"><col style="width:21%"><col style="width:21%"><col style="width:18%"></colgroup>
+    <tr class="ss-band"><th colspan="4">${ssEsc(title)}</th></tr>
+    <tr><th class="ss-name">NAME</th><th>SHOTS</th><th>SAVES</th><th>SV%</th></tr>${body}</table>`;
+}
+
+function buildPostGameScoresheet(res) {
+  const rink = RINK_BY_ID[res.rinkId] || {};
+  const oppName = res.oppName || rink.opponent?.name || "Opponent";
+  const oppShort = rink.opponent?.shortName || oppName;
+  const hogsAway = res.hogsJerseyId === "white";
+  const ps = res.periodScores || { hogs: [0, 0, 0], opp: [0, 0, 0] };
+  const cols = Math.max(ps.hogs?.length || 3, ps.opp?.length || 3);
+  const hasOT = cols >= 4;
+  const hasSO = cols >= 5;
+  const colHeads = ["P1", "P2", "P3"].concat(hasOT ? ["OT"] : []).concat(hasSO ? ["SO"] : []);
+  const sum = (a) => (a || []).reduce((x, y) => x + (Number(y) || 0), 0);
+  const lineRow = (label, arr, total) => `<tr><td class="ss-lbl">${ssEsc(label)}</td>${colHeads.map((_, i) => `<td>${i === 4 ? (arr[i] ? 1 : 0) : (arr[i] ?? 0)}</td>`).join("")}<td class="ss-total">${total}</td></tr>`;
+  const log = Array.isArray(res.goalLog) ? res.goalLog : [];
+  const hg = log.filter((g) => g.team === "hogs");
+  const og = log.filter((g) => g.team === "opp");
+  const rows = Math.max(6, hg.length, og.length);
+  const players = Array.isArray(res.playerStats) ? res.playerStats : [];
+  const box = players.map((p) => `<tr><td>${ssEsc(p.number)}</td><td class="ss-name">${ssEsc(p.name)}${p.isGoalie ? " (G)" : ""}</td><td>${p.goals}</td><td>${p.assists}</td><td>${p.points}</td><td>${p.sog}</td><td>${p.hits}</td></tr>`).join("");
+  const tot = (k) => players.reduce((x, p) => x + (Number(p[k]) || 0), 0);
+  const hogsGoalies = players.filter((p) => p.isGoalie).map((p) => ({ number: p.number, name: p.name, shots: p.goalieShots || 0, saves: p.goalieSaves || 0 }));
+  const og2 = res.oppGoalieStats || { name: "Goalie", shots: res.shots?.hogs || 0, saves: Math.max(0, (res.shots?.hogs || 0) - (res.hogsScore || 0)) };
+  const stars = Array.isArray(res.threeStars) ? res.threeStars : [];
+  const starCells = [0, 1, 2].map((i) => {
+    const s = stars[i];
+    if (!s) return `<td class="ss-empty">&mdash;</td>`;
+    const team = s.team === "hogs" ? "HOGS" : oppShort;
+    const line = s.isGoalie && !s.goals ? `${s.saves} SV` : `${s.goals}G ${s.assists}A`;
+    return `<td>#${ssEsc(s.number)} ${ssEsc(s.name)}<br><span style="font-size:9px;color:#475569">${ssEsc(team)} &middot; ${ssEsc(line)}</span></td>`;
+  }).join("");
+  const finalTag = res.wentSO ? " (SO)" : res.wentOT ? " (OT)" : "";
+  const homeName = hogsAway ? oppName : "14U HOGS BLACK";
+  const awayName = hogsAway ? "14U HOGS BLACK" : oppName;
+  return `
+    <h3 class="ss-title" id="scoresheet-title">OFFICIAL GAME SCORESHEET</h3>
+    <p class="ss-subtitle">NORTH CAROLINA HOCKEY LEAGUE &middot; FINAL${finalTag}</p>
+    <table class="ss-table">
+      <colgroup><col style="width:22%"><col style="width:78%"></colgroup>
+      <tr><td class="ss-lbl">LEAGUE:</td><td class="ss-name ss-ink-black">NCHL</td></tr>
+      <tr><td class="ss-lbl">LOCATION:</td><td class="ss-name ss-ink-black">${ssEsc(res.rinkName || rink.name || "")}</td></tr>
+      <tr><td class="ss-lbl">HOME:</td><td class="ss-name ss-ink-black">${ssEsc(homeName)}</td></tr>
+      <tr><td class="ss-lbl">AWAY:</td><td class="ss-name ss-ink-black">${ssEsc(awayName)}</td></tr>
+    </table>
+    <table class="ss-table">
+      <tr class="ss-band"><th colspan="${colHeads.length + 2}">PERIOD LINE SCORE</th></tr>
+      <tr><th class="ss-name">TEAM</th>${colHeads.map((c) => `<th>${c}</th>`).join("")}<th>T</th></tr>
+      ${lineRow("HOGS", ps.hogs || [], res.hogsScore)}
+      ${lineRow(String(oppShort).toUpperCase(), ps.opp || [], res.oppScore)}
+    </table>
+    <div class="ss-pair">
+      ${ssScoringTable("HOGS SCORING", hg, rows)}
+      ${ssScoringTable("OPP SCORING", og, rows)}
+    </div>
+    <table class="ss-table">
+      <colgroup><col style="width:10%"><col style="width:40%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"></colgroup>
+      <tr class="ss-band"><th colspan="7">HOGS PLAYER BOX SCORE</th></tr>
+      <tr><th>#</th><th class="ss-name">PLAYER</th><th>G</th><th>A</th><th>PTS</th><th>SOG</th><th>HIT</th></tr>
+      ${box || `<tr><td colspan="7" class="ss-empty">&mdash;</td></tr>`}
+      <tr><td class="ss-lbl" colspan="2">TOTALS</td><td class="ss-total">${tot("goals")}</td><td class="ss-total">${tot("assists")}</td><td class="ss-total">${tot("points")}</td><td class="ss-total">${tot("sog")}</td><td class="ss-total">${tot("hits")}</td></tr>
+    </table>
+    <div class="ss-pair ss-pair-goalie">
+      ${ssGoalieTable("HOGS GOALIE STATS", hogsGoalies)}
+      ${ssGoalieTable("OPP GOALIE STATS", [{ number: og2.number, name: og2.name, shots: og2.shots || 0, saves: og2.saves || 0 }])}
+    </div>
+    <table class="ss-table ss-stars">
+      <tr class="ss-band"><th>1ST STAR</th><th>2ND STAR</th><th>3RD STAR</th></tr>
+      <tr>${starCells}</tr>
+    </table>
+    <div class="ss-pair">
+      <table class="ss-table"><tr class="ss-band"><th>HOGS COACH SIGNOFF</th></tr><tr><td class="ss-sign">Ben Boytor</td></tr></table>
+      <table class="ss-table"><tr class="ss-band"><th>OPP COACH SIGNOFF</th></tr><tr><td class="ss-sign"></td></tr></table>
+    </div>
+    <p class="ss-foot">HILLSBOROUGH HOGS &middot; HOGS FIVE OFFICIAL SCOREKEEPER</p>`;
+}
+
+function buildSeasonStatSheet(season) {
+  const s = season || {};
+  const h = s.standings?.hogs || { w: 0, l: 0, otl: 0 };
+  const ps = s.playerStats && typeof s.playerStats === "object" ? Object.values(s.playerStats).filter((e) => e && e.id) : [];
+  const played = (s.schedule || []).filter((g) => g.played).length;
+  const head = `
+    <h3 class="ss-title" id="scoresheet-title">OFFICIAL NCHL<br>SEASON STAT SHEET</h3>
+    <p class="ss-subtitle">NCHL SEASON ${ssEsc(s.seasonNumber || 1)} &middot; 14U HOGS BLACK &middot; ${h.w || 0}-${h.l || 0}-${h.otl || 0}</p>`;
+  if (!ps.length) {
+    return head + `<p class="ss-note">${played ? "No official player stats recorded for this season yet. Stats are recorded from your next completed season game." : "Play your first season game to start recording official stats!"}</p>
+      <table class="ss-table"><tr class="ss-band"><th colspan="8">SKATERS</th></tr><tr><th>#</th><th class="ss-name">PLAYER</th><th>GP</th><th>G</th><th>A</th><th>PTS</th><th>SOG</th><th>HIT</th></tr>
+      ${[0, 1, 2, 3, 4, 5].map(() => "<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>").join("")}</table>`;
+  }
+  const skaters = ps.slice().sort((a, b) => (b.points || 0) - (a.points || 0) || (b.goals || 0) - (a.goals || 0) || ssLast(a.name).localeCompare(ssLast(b.name)));
+  const rows = skaters.map((p) => `<tr><td>${ssEsc(p.number)}</td><td class="ss-name">${ssEsc(p.name)}</td><td>${p.gp || 0}</td><td>${p.goals || 0}</td><td>${p.assists || 0}</td><td>${p.points || 0}</td><td>${p.sog || 0}</td><td>${p.hits || 0}</td></tr>`).join("");
+  const goalies = ps.filter((p) => (p.goalieGames || 0) > 0).sort((a, b) => (b.goalieGames || 0) - (a.goalieGames || 0) || a.number - b.number);
+  const grows = goalies.length
+    ? goalies.map((p) => {
+        const sa = p.goalieShots || 0, sv = p.goalieSaves || 0;
+        const ga = Math.max(0, sa - sv);
+        const gaa = p.goalieGames ? (ga / p.goalieGames).toFixed(2) : "&mdash;";
+        return `<tr><td>${ssEsc(p.number)}</td><td class="ss-name">${ssEsc(p.name)}</td><td>${p.goalieGames || 0}</td><td>${p.goalieWins || 0}</td><td>${sa}</td><td>${sv}</td><td>${ssPct(sv, sa)}</td></tr>`;
+      }).join("")
+    : `<tr><td colspan="7" class="ss-empty">&mdash;</td></tr>`;
+  return head + `
+    <table class="ss-table">
+      <colgroup><col style="width:9%"><col style="width:35%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:10%"><col style="width:10%"><col style="width:9%"></colgroup>
+      <tr class="ss-band"><th colspan="8">SKATERS &middot; CUMULATIVE</th></tr>
+      <tr><th>#</th><th class="ss-name">PLAYER</th><th>GP</th><th>G</th><th>A</th><th>PTS</th><th>SOG</th><th>HIT</th></tr>
+      ${rows}
+    </table>
+    <table class="ss-table">
+      <colgroup><col style="width:9%"><col style="width:35%"><col style="width:10%"><col style="width:9%"><col style="width:11%"><col style="width:11%"><col style="width:15%"></colgroup>
+      <tr class="ss-band"><th colspan="7">GOALIES &middot; CUMULATIVE</th></tr>
+      <tr><th>#</th><th class="ss-name">GOALIE</th><th>GP</th><th>W</th><th>SA</th><th>SV</th><th>SV%</th></tr>
+      ${grows}
+    </table>
+    <div class="ss-pair">
+      <table class="ss-table"><tr class="ss-band"><th>HOGS COACH SIGNOFF</th></tr><tr><td class="ss-sign">Ben Boytor</td></tr></table>
+      <table class="ss-table"><tr class="ss-band"><th>LEAGUE SIGNOFF</th></tr><tr><td class="ss-sign"></td></tr></table>
+    </div>
+    <p class="ss-foot">GP GAMES PLAYED &middot; SA SHOTS AGAINST &middot; SV SAVES</p>`;
+}
+
+function openScoresheet(html) {
+  const ov = $("overlay-scoresheet");
+  if (!ov) return;
+  $("scoresheet-paper").innerHTML = html;
+  $("scoresheet-paper").scrollTop = 0;
+  ov.classList.remove("hidden");
+}
+function closeScoresheet() {
+  $("overlay-scoresheet")?.classList.add("hidden");
+}
+if ($("btn-scoresheet-close")) $("btn-scoresheet-close").onclick = () => { sound.uiClick(false); closeScoresheet(); };
+$("overlay-scoresheet")?.addEventListener("pointerdown", (e) => { if (e.target === $("overlay-scoresheet")) closeScoresheet(); });
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("overlay-scoresheet") && !$("overlay-scoresheet").classList.contains("hidden")) closeScoresheet();
+});
+if ($("btn-season-stats")) $("btn-season-stats").onclick = () => {
+  sound.unlock(); sound.uiClick(true);
+  openScoresheet(buildSeasonStatSheet(loadActiveSlot().season));
+};

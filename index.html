@@ -144,6 +144,7 @@
           <div id="season-diff-row" class="pill-row"></div>
         </div>
         <button id="btn-season-lineup" class="btn btn-ghost sub-lineup-btn">Lineup · Set Starters →</button>
+        <button id="btn-season-stats" class="btn btn-ghost sub-lineup-btn">📋 Season Stats · Official Stat Sheet →</button>
         <div id="season-champion-box" class="panel champion-panel hidden"></div>
         <div id="season-next-box" class="panel"></div>
         <div class="panel">
@@ -493,6 +494,16 @@
       <p class="credits-footer">Made with love by John &amp; Jack &middot; Go Hogs!</p>
       <div class="modal-actions">
         <button id="btn-credits-close" class="btn btn-primary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HD-45: Official ruled-paper scoresheet (post-game) + NCHL season stat sheet -->
+  <div id="overlay-scoresheet" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="scoresheet-title">
+    <div class="scoresheet-wrap">
+      <div id="scoresheet-paper" class="scoresheet-paper"></div>
+      <div class="scoresheet-actions">
+        <button id="btn-scoresheet-close" class="btn btn-primary">Close</button>
       </div>
     </div>
   </div>

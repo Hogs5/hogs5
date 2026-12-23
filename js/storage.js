@@ -621,13 +621,51 @@ export function getNextPlayoffMatchForHogs(season) {
   return null;
 }
 
-export function recordSeasonGameResult(season, gameIndex, hogsScore, oppScore, wentOT, wentSO, slotId = null) {
+// HD-45: cumulative per-player season stats stored on the season object (season.playerStats).
+// Backward compatible: older seasons without playerStats simply start an empty sheet.
+export function accumulateSeasonPlayerStats(season, matchStats, hogsWon) {
+  if (!season || !matchStats || !Array.isArray(matchStats.playerStats)) return;
+  if (!season.playerStats || typeof season.playerStats !== "object" || Array.isArray(season.playerStats)) season.playerStats = {};
+  const ps = season.playerStats;
+  for (const p of matchStats.playerStats) {
+    if (!p || !p.id) continue;
+    const e = ps[p.id] && typeof ps[p.id] === "object" ? ps[p.id] : (ps[p.id] = {
+      id: p.id, number: p.number, name: p.name,
+      gp: 0, goals: 0, assists: 0, points: 0, sog: 0, hits: 0,
+      goalieGames: 0, goalieShots: 0, goalieSaves: 0, goalieWins: 0,
+    });
+    e.number = p.number ?? e.number;
+    e.name = p.name || e.name;
+    e.gp = (Number(e.gp) || 0) + 1;
+    e.goals = (Number(e.goals) || 0) + (Number(p.goals) || 0);
+    e.assists = (Number(e.assists) || 0) + (Number(p.assists) || 0);
+    e.points = e.goals + e.assists;
+    e.sog = (Number(e.sog) || 0) + (Number(p.sog) || 0);
+    e.hits = (Number(e.hits) || 0) + (Number(p.hits) || 0);
+    if (p.isGoalie) {
+      e.goalieGames = (Number(e.goalieGames) || 0) + 1;
+      e.goalieShots = (Number(e.goalieShots) || 0) + (Number(p.goalieShots) || 0);
+      e.goalieSaves = (Number(e.goalieSaves) || 0) + (Number(p.goalieSaves) || 0);
+      if (hogsWon) e.goalieWins = (Number(e.goalieWins) || 0) + 1;
+    }
+  }
+  season.gamesRecorded = (Number(season.gamesRecorded) || 0) + 1;
+}
+
+export function recordSeasonGameResult(season, gameIndex, hogsScore, oppScore, wentOT, wentSO, slotId = null, matchStats = null) {
   const store = loadSeasonSlots();
   const id = SLOT_IDS.includes(Number(slotId)) ? Number(slotId) : store.activeSlotId;
   const slot = store.slots[id];
   // Operate on the passed season object and persist back into the slot
   slot.season = season;
   slot.started = true;
+  // HD-45: accumulate official season stats once per newly recorded Hogs game
+  const hd45Already = season.phase === "regular"
+    ? !!(season.schedule[gameIndex] && season.schedule[gameIndex].played)
+    : !(season.phase === "playoffs" && getNextPlayoffMatchForHogs(season));
+  if (!hd45Already && matchStats && Array.isArray(matchStats.playerStats)) {
+    accumulateSeasonPlayerStats(season, matchStats, hogsScore > oppScore);
+  }
 
   if (season.phase === "regular") {
     const g = season.schedule[gameIndex];
