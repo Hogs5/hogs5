@@ -62,6 +62,7 @@
           <span class="start-live"><i class="start-live-dot"></i>LIVE ARENA FEED • 14U</span>
           <div class="start-top-actions">
             <button id="btn-menu-controls" class="start-chip start-chip-controls" aria-label="Controls &amp; Feedback Settings">CONTROLS</button>
+            <button id="btn-menu-credits" class="start-chip start-chip-controls start-chip-credits" aria-haspopup="dialog" aria-label="Credits &amp; Special Thanks">CREDITS</button>
             <button id="btn-menu-mute" class="start-chip start-chip-sfx" aria-label="Toggle Sound"><span class="sfx-ico" aria-hidden="true"></span><span class="sfx-label">SFX: ON</span></button>
           </div>
         </div>
@@ -419,29 +420,79 @@
     </div>
   </div>
 
-  <!-- HD-43: Coach's Board "Install App" guide (shown when the native install prompt isn't available, e.g. iPhone/iPad) -->
+  <!-- HD-43: Coach's Board "Install App" guide (shown when the native install prompt isn't available, e.g. iPhone/iPad)
+       HD-45: restyled as a classic 3.5" 1.44 MB floppy diskette (pure CSS) -->
   <div id="overlay-install" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="install-title">
-    <div class="modal-card install-card">
-      <img class="install-icon" src="./assets/icon-192.png" alt="" width="72" height="72" draggable="false" />
-      <h3 id="install-title">INSTALL HOGS FIVE</h3>
-      <p class="install-lead">Add Hogs Five to your home screen and play like an app &mdash; full screen, one tap.</p>
-      <div id="install-steps-ios" class="install-steps">
-        <div class="install-steps-head">iPhone / iPad (Safari)</div>
-        <ol>
-          <li><span class="install-num">1</span><span>Tap the <b>Share</b> button (<span class="install-share" aria-hidden="true">&#8593;</span>) at the bottom of Safari</span></li>
-          <li><span class="install-num">2</span><span>Tap <b>&ldquo;Add to Home Screen&rdquo;</b></span></li>
-        </ol>
+    <div class="modal-card install-card floppy-disk">
+      <div class="floppy-shutter" aria-hidden="true">
+        <span class="floppy-shutter-ridges"></span>
+        <span class="floppy-shutter-arrow"></span>
+        <span class="floppy-shutter-window"></span>
       </div>
-      <div id="install-steps-other" class="install-steps">
-        <div class="install-steps-head">Android / Desktop Chrome</div>
-        <ol>
-          <li><span class="install-num">1</span><span>Open the browser menu (<b>&#8942;</b>)</span></li>
-          <li><span class="install-num">2</span><span>Tap <b>&ldquo;Install app&rdquo;</b> or <b>&ldquo;Add to Home screen&rdquo;</b></span></li>
-        </ol>
+      <div class="floppy-hub" aria-hidden="true"><span class="floppy-hub-hole"></span><span class="floppy-hub-slot"></span></div>
+      <span class="floppy-hd" aria-hidden="true">HD</span>
+      <span class="floppy-notch floppy-notch-wp" aria-hidden="true"></span>
+      <span class="floppy-notch floppy-notch-hd" aria-hidden="true"></span>
+      <div class="floppy-label">
+        <div class="floppy-label-stripe"><span>HOGS FIVE &middot; 1.44 MB INSTALL DISK</span></div>
+        <div class="floppy-label-body">
+          <div class="install-head">
+            <img class="install-icon" src="./assets/icon-192.png" alt="" width="72" height="72" draggable="false" />
+            <div class="install-head-text">
+              <h3 id="install-title">INSTALL HOGS FIVE</h3>
+              <p class="install-lead">Add Hogs Five to your home screen and play like an app &mdash; full screen, one tap.</p>
+            </div>
+          </div>
+          <div id="install-steps-ios" class="install-steps">
+            <div class="install-steps-head">iPhone / iPad (Safari)</div>
+            <ol>
+              <li><span class="install-num">1</span><span>Tap the <b>Share</b> button (<span class="install-share" aria-hidden="true">&#8593;</span>) at the bottom of Safari</span></li>
+              <li><span class="install-num">2</span><span>Tap <b>&ldquo;Add to Home Screen&rdquo;</b></span></li>
+            </ol>
+          </div>
+          <div id="install-steps-other" class="install-steps">
+            <div class="install-steps-head">Android / Desktop Chrome</div>
+            <ol>
+              <li><span class="install-num">1</span><span>Open the browser menu (<b>&#8942;</b>)</span></li>
+              <li><span class="install-num">2</span><span>Tap <b>&ldquo;Install app&rdquo;</b> or <b>&ldquo;Add to Home screen&rdquo;</b></span></li>
+            </ol>
+          </div>
+          <p class="install-offline"><b>&#10003; Works offline!</b> Once installed, Hogs Five plays with no internet connection.</p>
+          <div class="modal-actions">
+            <button id="btn-install-close" class="btn btn-primary">Got It</button>
+          </div>
+        </div>
       </div>
-      <p class="install-offline"><b>&#10003; Works offline!</b> Once installed, Hogs Five plays with no internet connection.</p>
+    </div>
+  </div>
+
+  <!-- HD-45: Credits & Special Thanks (14U Hogs Black coaches, staff & hockey parents) -->
+  <div id="overlay-credits" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="credits-title">
+    <div class="modal-card credits-card">
+      <img class="credits-crest" src="./assets/logos/hogs.png" alt="" width="64" height="64" draggable="false" />
+      <h3 id="credits-title">14U HOGS BLACK &mdash; SPECIAL THANKS</h3>
+      <div class="credits-body">
+        <section class="credits-block">
+          <p class="credits-names credits-names-lead">Ben Boytor &amp; Joel Ackereizen</p>
+          <p class="credits-msg">For a well-structured season, thoughtful practices, and a clear game plan from day one.</p>
+        </section>
+        <section class="credits-block">
+          <h4 class="credits-head">Coaches</h4>
+          <p class="credits-names">Adam Small &middot; Brandon Guffey &middot; David Greiner &middot; Jason Brenner &middot; Tom Donohue</p>
+          <p class="credits-msg credits-msg-italic">Hockey dads who still know their way around the ice &mdash; stepping up whenever needed to pass the game along to the kids.</p>
+        </section>
+        <section class="credits-block">
+          <h4 class="credits-head">Team Manager</h4>
+          <p class="credits-msg"><b>Christina Emrich</b> &mdash; for keeping everyone organized and informed every week and every game day.</p>
+        </section>
+        <section class="credits-block">
+          <h4 class="credits-head">Hogs Staff &amp; Hockey Parents</h4>
+          <p class="credits-msg">Thank you to every volunteer and parent who gives their time to make the Hillsborough Hogs feel like home.</p>
+        </section>
+      </div>
+      <p class="credits-footer">Made with love by John &amp; Jack &middot; Go Hogs!</p>
       <div class="modal-actions">
-        <button id="btn-install-close" class="btn btn-primary">Got It</button>
+        <button id="btn-credits-close" class="btn btn-primary">Close</button>
       </div>
     </div>
   </div>

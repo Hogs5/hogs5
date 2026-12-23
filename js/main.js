@@ -306,6 +306,7 @@ function renderSeason() {
           </div>
         </div>
         <p class="muted">S${s.seasonNumber} NCHL Championship banner hung permanently in the rafters at Orange County Sportsplex!</p>
+        <p class="champ-dedication">Special thanks to all our 14U Hogs Black coaches, staff, and hockey parents!</p>
         <div class="champ-pose-row">
           ${starters.map((p) => `<span class="champ-player-badge">#${p.number} ${p.name}</span>`).join("")}
         </div>
@@ -1921,6 +1922,20 @@ if ($("btn-install-app")) {
 }
 if ($("btn-install-close")) $("btn-install-close").onclick = () => { sound.uiClick(false); closeInstallGuide(); };
 $("overlay-install")?.addEventListener("pointerdown", (e) => { if (e.target === $("overlay-install")) closeInstallGuide(); });
+
+// HD-45: Credits & Special Thanks card
+function openCredits() {
+  $("overlay-credits")?.classList.remove("hidden");
+}
+function closeCredits() {
+  $("overlay-credits")?.classList.add("hidden");
+}
+if ($("btn-menu-credits")) $("btn-menu-credits").onclick = () => { sound.unlock(); sound.uiClick(true); openCredits(); };
+if ($("btn-credits-close")) $("btn-credits-close").onclick = () => { sound.uiClick(false); closeCredits(); };
+$("overlay-credits")?.addEventListener("pointerdown", (e) => { if (e.target === $("overlay-credits")) closeCredits(); });
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("overlay-credits") && !$("overlay-credits").classList.contains("hidden")) closeCredits();
+});
 refreshInstallButton();
 
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.protocol === "http:")) {
