@@ -1,5 +1,5 @@
 // Hogs Five — UI Router, Controls (Mobile Analog Stick + 4 Xbox Buttons + Zamboni Wheel + Keyboard), Loop
-import { DIFFICULTIES, HOGS_BY_ID, HOGS_ROSTER, RINK_BY_ID, RINKS } from "./data.js";
+import { DIFFICULTIES, HOGS_BY_ID, HOGS_JERSEYS, HOGS_ROSTER, RINK_BY_ID, RINKS, getHogsJersey, resolveMatchKits } from "./data.js";
 import { sound } from "./audio.js";
 import {
   clearActiveGame,
@@ -472,8 +472,46 @@ function openPregameLineup(opts) {
   showScreen("lineup");
 }
 
+// HD-31: pre-game Hogs jersey picker on the Lineup screen (persisted in prefs).
+function renderJerseyPicker() {
+  const row = $("lineup-jersey-row");
+  if (!row) return;
+  const current = getHogsJersey(state.prefs.hogsJersey);
+  if (state.prefs.hogsJersey !== current.id) { state.prefs.hogsJersey = current.id; savePrefs(state.prefs); }
+  row.innerHTML = "";
+  for (const j of HOGS_JERSEYS) {
+    const kit = resolveMatchKits(j.id, RINKS[0].opponent).hogsKit;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "pill jersey-pill" + (current.id === j.id ? " active" : "");
+    b.dataset.jersey = j.id;
+    b.setAttribute("aria-pressed", current.id === j.id ? "true" : "false");
+    b.innerHTML =
+      '<span class="jersey-swatch" style="--js-body:' + kit.jersey + ';--js-yoke:' + kit.shoulder + ';--js-trim:' + kit.trim + '" aria-hidden="true"></span>' +
+      '<span class="jersey-pill-text"><span class="jersey-pill-label">' + j.label + '</span><span class="jersey-pill-sub">' + j.sub + '</span></span>';
+    b.onclick = () => {
+      state.prefs.hogsJersey = j.id;
+      savePrefs(state.prefs);
+      renderJerseyPicker();
+    };
+    row.appendChild(b);
+  }
+  const note = $("lineup-jersey-opp");
+  if (note) {
+    const pl = state.pendingLaunch;
+    const oppLabel = current.isLight ? "HOME DARK" : "AWAY WHITE";
+    if (pl && !pl.editOnly && pl.rinkId) {
+      const rink = RINK_BY_ID[pl.rinkId] || RINKS[0];
+      note.innerHTML = "OPP <b>" + rink.opponent.shortName + "</b>: " + oppLabel;
+    } else {
+      note.innerHTML = "OPPONENTS WEAR: <b>" + oppLabel + "</b>";
+    }
+  }
+}
+
 function renderLineup() {
   renderDifficultyPills("lineup-diff-row");
+  renderJerseyPicker();
   const pl = state.pendingLaunch;
   const backBtn = $("btn-lineup-back");
   if (backBtn) {
@@ -655,6 +693,7 @@ function launchGame(opts) {
     rinkId: opts.rinkId || state.prefs.rinkId,
     difficulty: state.prefs.difficulty,
     lineup: state.lineup,
+    hogsJersey: getHogsJersey(state.prefs.hogsJersey).id,
     selectedSkaterId: state.selectedSkillsSkaterId,
     conesCourseNum: state.selectedConesCourse,
     banners: state.banners,

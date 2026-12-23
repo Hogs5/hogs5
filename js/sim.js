@@ -8,6 +8,7 @@ import {
   HOGS_BY_ID,
   HOGS_ROSTER,
   HOGS_CLUB,
+  resolveMatchKits,
   RINK_BY_ID,
   SIZE_TIERS,
   buildConesCourse,
@@ -63,10 +64,12 @@ export class HogsSim {
     this.teamPhotoUrl = opts.teamPhotoUrl || null;
     this.onFinish = opts.onFinish || (() => {});
 
-    // Uniforms: Hogs wear home (black) at Sportsplex; away (white) on the road
-    // Opponent wears away (white) at Sportsplex, home color at their own rink
-    this.hogsKit = this.rink.isHogsHome ? HOGS_CLUB.home : HOGS_CLUB.away;
-    this.oppKit = this.rink.isHogsHome ? this.rink.opponent.away : this.rink.opponent.home;
+    // HD-31: Uniforms follow the pre-game Hogs jersey pick (not the venue).
+    // Hogs dark (Black) → opponent wears Away (white); Hogs light (White) → opponent wears Home (dark).
+    this.hogsJerseyId = opts.hogsJersey || null;
+    const kits = resolveMatchKits(this.hogsJerseyId, this.rink.opponent);
+    this.hogsKit = kits.hogsKit;
+    this.oppKit = kits.oppKit;
 
     // Vertical NHL '95 Rink Geometry (North-South: Hogs defend BOTTOM, attack UP to TOP!)
     this.marginX = 76;

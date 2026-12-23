@@ -182,6 +182,30 @@ export const HOGS_CLUB = {
     sockBand: "#14161b",
   },
 };
+HOGS_CLUB.home.isLight = false;
+HOGS_CLUB.home.isHogs = true;
+HOGS_CLUB.away.isLight = true;
+HOGS_CLUB.away.isHogs = true;
+
+// HD-31: pre-game Hogs jersey picker. Only the two authentic Hogs sweaters
+// (Black home, White away) exist in the club references, so no Red alt.
+export const HOGS_JERSEYS = [
+  { id: "black", label: "Black", sub: "Home · Dark", kitKey: "home", isLight: false },
+  { id: "white", label: "White", sub: "Away · Light", kitKey: "away", isLight: true },
+];
+export const DEFAULT_HOGS_JERSEY = "black";
+
+export function getHogsJersey(id) {
+  return HOGS_JERSEYS.find((j) => j.id === id) || HOGS_JERSEYS.find((j) => j.id === DEFAULT_HOGS_JERSEY);
+}
+
+// HD-31: automatic contrast — Hogs dark → opponent Away (white); Hogs light → opponent Home (dark).
+export function resolveMatchKits(hogsJerseyId, opponent) {
+  const choice = getHogsJersey(hogsJerseyId);
+  const hogsKit = HOGS_CLUB[choice.kitKey];
+  const oppKit = choice.isLight ? opponent.home : opponent.away;
+  return { choice, hogsKit, oppKit, oppWears: choice.isLight ? "home" : "away" };
+}
 
 // 9 Venues / Opponents (+ Hillsborough Hogs = 10-Team League)
 // Each rink is directly bound to its opponent (NO separate opponent picker)
@@ -202,18 +226,21 @@ export const RINKS = [
       id: "thunder",
       name: "Carolina Thunder",
       shortName: "THUNDER",
-      // Verified Scalzi palette: white sweater, navy/royal #24337a + cyan #00aed9 accents, white helmets, NO red
+      // HD-31: Home (dark) = royal/navy sweater with white/cyan accents (team photo); Away stays white
       home: {
-        jersey: "#ffffff",
-        shoulder: "#24337a",
+        isLight: false,
+        jersey: "#24337a",
+        shoulder: "#ffffff",
         trim: "#00aed9",
-        numberColor: "#24337a",
+        numberColor: "#ffffff",
         pants: "#24337a",
         helmet: "#f5f8fc",
         socks: "#24337a",
         sockBand: "#00aed9",
+
       },
       away: {
+        isLight: true,
         jersey: "#ffffff",
         shoulder: "#24337a",
         trim: "#00aed9",
@@ -222,6 +249,7 @@ export const RINKS = [
         helmet: "#f5f8fc",
         socks: "#24337a",
         sockBand: "#00aed9",
+
       },
       rosterNames: ["Cole", "Mason", "Eli", "Hunter", "Owen", "Gabe"],
       roster: [
@@ -255,6 +283,7 @@ export const RINKS = [
       shortName: "JR CANES",
       // Official brand guide: Red #CC0000, Black #000000, White #FFFFFF + red helmets & red pants!
       home: {
+        isLight: false,
         jersey: "#cc0000",
         shoulder: "#14161b",
         trim: "#ffffff",
@@ -263,8 +292,10 @@ export const RINKS = [
         helmet: "#cc0000",
         socks: "#cc0000",
         sockBand: "#14161b",
+
       },
       away: {
+        isLight: true,
         jersey: "#ffffff",
         shoulder: "#cc0000",
         trim: "#14161b",
@@ -273,6 +304,7 @@ export const RINKS = [
         helmet: "#cc0000",
         socks: "#cc0000",
         sockBand: "#14161b",
+
       },
       rosterNames: ["Aiden", "Landon", "Vance", "Kaleb", "Jude", "Trey"],
       roster: [
@@ -304,6 +336,7 @@ export const RINKS = [
       shortName: "BEARS",
       // Verified Scalzi palette: forest green #1c5c39, gold #f1c531, white #ffffff
       home: {
+        isLight: false,
         jersey: "#1c5c39",
         shoulder: "#f1c531",
         trim: "#ffffff",
@@ -312,8 +345,10 @@ export const RINKS = [
         helmet: "#1c5c39",
         socks: "#1c5c39",
         sockBand: "#f1c531",
+
       },
       away: {
+        isLight: true,
         jersey: "#ffffff",
         shoulder: "#1c5c39",
         trim: "#f1c531",
@@ -322,6 +357,7 @@ export const RINKS = [
         helmet: "#1c5c39",
         socks: "#1c5c39",
         sockBand: "#f1c531",
+
       },
       rosterNames: ["Grant", "Miles", "Logan", "Tanner", "Chase", "Brett"],
       roster: [
@@ -353,6 +389,7 @@ export const RINKS = [
       shortName: "RAPTORS",
       // Verified Scalzi palette: navy #003667, light blue #7abdea, white #ffffff, white helmets, NO RED!
       home: {
+        isLight: false,
         jersey: "#003667",
         shoulder: "#7abdea",
         trim: "#ffffff",
@@ -361,8 +398,10 @@ export const RINKS = [
         helmet: "#f5f8fc",
         socks: "#003667",
         sockBand: "#7abdea",
+
       },
       away: {
+        isLight: true,
         jersey: "#ffffff",
         shoulder: "#003667",
         trim: "#7abdea",
@@ -371,6 +410,7 @@ export const RINKS = [
         helmet: "#f5f8fc",
         socks: "#003667",
         sockBand: "#7abdea",
+
       },
       rosterNames: ["Drew", "Caden", "Colton", "Reid", "Bryce", "Sam"],
       roster: [
@@ -401,6 +441,7 @@ export const RINKS = [
       name: "Cary Comets",
       shortName: "COMETS",
       home: {
+        isLight: false,
         jersey: "#e85d12",
         shoulder: "#1c4ea8",
         trim: "#f8c72d",
@@ -409,8 +450,10 @@ export const RINKS = [
         helmet: "#1c4ea8",
         socks: "#e85d12",
         sockBand: "#f8c72d",
+
       },
       away: {
+        isLight: true,
         jersey: "#fbfbfc",
         shoulder: "#e85d12",
         trim: "#1c4ea8",
@@ -419,6 +462,7 @@ export const RINKS = [
         helmet: "#1c4ea8",
         socks: "#1c4ea8",
         sockBand: "#f8c72d",
+
       },
       rosterNames: ["Ryder", "Jaxon", "Blake", "Caleb", "Nolan", "Toby"],
       roster: [
@@ -449,6 +493,7 @@ export const RINKS = [
       name: "Raleigh Rabbits",
       shortName: "RABBITS",
       home: {
+        isLight: false,
         jersey: "#6b2587",
         shoulder: "#e84a98",
         trim: "#f2c12e",
@@ -457,8 +502,10 @@ export const RINKS = [
         helmet: "#6b2587",
         socks: "#e84a98",
         sockBand: "#f2c12e",
+
       },
       away: {
+        isLight: true,
         jersey: "#fdf7fb",
         shoulder: "#e84a98",
         trim: "#6b2587",
@@ -467,6 +514,7 @@ export const RINKS = [
         helmet: "#6b2587",
         socks: "#6b2587",
         sockBand: "#f2c12e",
+
       },
       rosterNames: ["Finn", "Dante", "Theo", "Milo", "Kieran", "Seth"],
       roster: [
@@ -498,6 +546,7 @@ export const RINKS = [
       shortName: "STORM",
       // Verified Scalzi palette: Red #e31836, Black #231f20, Yellow-gold #ffc940, White #ffffff
       home: {
+        isLight: false,
         jersey: "#e31836",
         shoulder: "#231f20",
         trim: "#ffc940",
@@ -506,8 +555,10 @@ export const RINKS = [
         helmet: "#1a1a1f",
         socks: "#e31836",
         sockBand: "#ffc940",
+
       },
       away: {
+        isLight: true,
         jersey: "#ffffff",
         shoulder: "#e31836",
         trim: "#ffc940",
@@ -516,6 +567,7 @@ export const RINKS = [
         helmet: "#1a1a1f",
         socks: "#231f20",
         sockBand: "#ffc940",
+
       },
       rosterNames: ["Knox", "Zeke", "Brogan", "Maddox", "Trent", "Nash"],
       roster: [
@@ -547,6 +599,7 @@ export const RINKS = [
       shortName: "JR PIRATES",
       // Verified Scalzi palette: Purple #724c9f, Gold #f5b73e, Black #14161b, White #ffffff (black helmet & pants)
       home: {
+        isLight: false,
         jersey: "#724c9f",
         shoulder: "#f5b73e",
         trim: "#14161b",
@@ -555,8 +608,10 @@ export const RINKS = [
         helmet: "#14161b",
         socks: "#724c9f",
         sockBand: "#f5b73e",
+
       },
       away: {
+        isLight: true,
         jersey: "#ffffff",
         shoulder: "#724c9f",
         trim: "#f5b73e",
@@ -565,6 +620,7 @@ export const RINKS = [
         helmet: "#14161b",
         socks: "#14161b",
         sockBand: "#f5b73e",
+
       },
       rosterNames: ["Beckett", "Jace", "Sawyer", "Ronan", "Declan", "Bodie"],
       roster: [
@@ -596,6 +652,7 @@ export const RINKS = [
       shortName: "ROYALS",
       // Verified Scalzi palette: Black #14161b, Gold #e5b73b, White #ffffff
       home: {
+        isLight: false,
         jersey: "#14161b",
         shoulder: "#e5b73b",
         trim: "#ffffff",
@@ -604,8 +661,10 @@ export const RINKS = [
         helmet: "#14161b",
         socks: "#14161b",
         sockBand: "#e5b73b",
+
       },
       away: {
+        isLight: true,
         jersey: "#ffffff",
         shoulder: "#14161b",
         trim: "#e5b73b",
@@ -614,6 +673,7 @@ export const RINKS = [
         helmet: "#14161b",
         socks: "#14161b",
         sockBand: "#e5b73b",
+
       },
       rosterNames: ["Camden", "Grayson", "Weston", "Preston", "Easton", "Hayes"],
       roster: [

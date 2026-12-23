@@ -44,6 +44,7 @@ export function loadPrefs() {
     muted: false,
     difficulty: "A",
     rinkId: "sportsplex",
+    hogsJersey: "black", // HD-31: pre-game Hogs jersey pick (black | white)
     ...readJSON(KEYS.settings, {}),
   };
 }

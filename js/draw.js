@@ -1247,7 +1247,7 @@ function drawBenchKid(ctx, x, y, kit, side = "right", seed = 1) {
   const skin = skinColors[Math.floor(rng() * skinColors.length)];
   // For Hogs bench, show authentic mix of Hogs helmets (mostly black, occasional white/red/royal)
   let helmet = kit.helmet || "#181a20";
-  if ((kit.jersey || "").toLowerCase() === "#14161b") {
+  if (kit.isHogs || (kit.jersey || "").toLowerCase() === "#14161b") {
     const hRoll = rng();
     if (hRoll < 0.18) helmet = "#f3f5f8";
     else if (hRoll < 0.28) helmet = "#d42027";
