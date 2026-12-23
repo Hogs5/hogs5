@@ -1107,6 +1107,7 @@ function drawDetailedBleachers(ctx, x, y, w, h, orientation, style, seed, crowdO
     wood: { bg: "#5c3a1a", slat: "#c6945b", edge: "#784c25", riser: "#4a2c12", rail: "#d6a972" },
     red: { bg: "#5b0f14", slat: "#dc2626", edge: "#991b1b", riser: "#450a0a", rail: "#f87171" },
     club: { bg: "#1e293b", slat: "#334155", edge: "#0f172a", riser: "#0f172a", rail: "#eab308" },
+    blue: { bg: "#172554", slat: "#2563eb", edge: "#1d4ed8", riser: "#0f172a", rail: "#60a5fa" },
   };
   const st = styles[style] || styles.metal;
 
@@ -1131,7 +1132,7 @@ function drawDetailedBleachers(ctx, x, y, w, h, orientation, style, seed, crowdO
       const tx = x + t * tierW;
       ctx.fillStyle = st.riser;
       ctx.fillRect(tx + 1, y + 2, tierW - 2, h - 4);
-      if (style === "red" || style === "club") {
+      if (style === "red" || style === "club" || style === "blue") {
         const seatStep = 22;
         for (let sy = y + 8; sy < y + h - 18; sy += seatStep) {
           if (Math.abs(sy - (y + h * 0.5)) < 16) continue;
@@ -1197,7 +1198,7 @@ function drawDetailedBleachers(ctx, x, y, w, h, orientation, style, seed, crowdO
       ctx.fillStyle = st.riser;
       ctx.fillRect(x + 2, ty + 1, w - 4, tierH - 2);
 
-      if (style === "red" || style === "club") {
+      if (style === "red" || style === "club" || style === "blue") {
         for (let sx = x + 10; sx < x + w - 22; sx += 22) {
           if (Math.abs(sx - (x + w * 0.5)) < 16) continue;
           ctx.fillStyle = st.slat;
@@ -1310,6 +1311,8 @@ function drawTeamBenchesAndScorer(ctx, sim, opts = {}) {
   const scorerH = 82;
   const redTheme = !!opts.redTheme;
   const woodTheme = !!opts.woodTheme;
+  const redChannel = !!opts.redChannel;
+  const hoodCanopy = !!opts.hoodCanopy;
 
   // Rubber skate walkway behind the entire bench & scorer run
   drawRubberMatting(
@@ -1327,13 +1330,26 @@ function drawTeamBenchesAndScorer(ctx, sim, opts = {}) {
     roundRectPath(ctx, bx + 3, by + 4, bw, bh, 5);
     ctx.fill();
 
-    // Bench box wall
-    ctx.fillStyle = redTheme ? "#3b0a0e" : woodTheme ? "#4a2c12" : "#1e293b";
-    roundRectPath(ctx, bx, by, bw, bh, 5);
+    // Bench box wall (Lane Arena uses a recessed open-top channel trimmed in red on both edges)
+    ctx.fillStyle = redChannel ? "#14090b" : redTheme ? "#3b0a0e" : woodTheme ? "#4a2c12" : "#1e293b";
+    roundRectPath(ctx, bx, by, bw, bh, redChannel ? 3 : 5);
     ctx.fill();
-    ctx.strokeStyle = redTheme ? "#dc2626" : woodTheme ? "#c6945b" : "#64748b";
-    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = redChannel ? "#dc2626" : redTheme ? "#dc2626" : woodTheme ? "#c6945b" : "#64748b";
+    ctx.lineWidth = redChannel ? 3 : 2.4;
     ctx.stroke();
+    if (redChannel) {
+      // Recessed channel: red top rail on BOTH ice-side and back-side edges + small white step-down partition wall
+      ctx.fillStyle = "#cc0000";
+      ctx.fillRect(lx(0, 4), by + 2, 4, bh - 4);
+      ctx.fillRect(lx(bw - 4, 4), by + 2, 4, bh - 4);
+      ctx.fillStyle = "#f1f5f9";
+      ctx.fillRect(bx + 4, by - 4, bw - 8, 5);
+      ctx.fillRect(bx + 4, by + bh - 1, bw - 8, 5);
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx + 4, by - 4, bw - 8, 5);
+      ctx.strokeRect(bx + 4, by + bh - 1, bw - 8, 5);
+    }
 
     // Rubber floor inside the bench
     ctx.fillStyle = "#171c24";
@@ -1428,6 +1444,27 @@ function drawTeamBenchesAndScorer(ctx, sim, opts = {}) {
     for (let i = 0; i < 4; i++) {
       const ky = by + 36 + i * 44;
       drawBenchKid(ctx, leftSide ? bx + 30 : bx + bw - 30, ky, kit, leftSide ? "left" : "right", seedBase + i * 17);
+    }
+
+    // Polar Ice Raleigh signature: black hooded bench canopy with yellow-black trim along the back edge
+    if (hoodCanopy) {
+      const cw = 26;
+      const cxH = lx(bw - cw + 2, cw);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+      ctx.fillRect(cxH - 3, by + 2, cw + 4, bh - 4);
+      ctx.fillStyle = "#111318";
+      ctx.fillRect(cxH, by - 2, cw, bh + 4);
+      ctx.fillStyle = "#262a33";
+      ctx.fillRect(cxH + (leftSide ? 2 : cw - 6), by, 4, bh);
+      // Yellow-black hazard/accent trim strip along the front lip of the hood
+      const lipX = leftSide ? cxH + cw - 5 : cxH;
+      for (let sy = by; sy < by + bh; sy += 10) {
+        ctx.fillStyle = ((sy / 10) | 0) % 2 === 0 ? "#facc15" : "#111318";
+        ctx.fillRect(lipX, sy, 5, Math.min(10, by + bh - sy));
+      }
+      ctx.strokeStyle = "#090a0d";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(cxH, by - 2, cw, bh + 4);
     }
 
     // Crisp bench sign plate behind the bench
@@ -1552,6 +1589,359 @@ function drawTeamBenchesAndScorer(ctx, sim, opts = {}) {
   }
 }
 
+
+// =========================================================================
+// HD-34: 16-BIT NCHL LIVED-IN ARENA ARCHITECTURAL HELPERS
+// =========================================================================
+function drawCanesSwirl16(ctx, cx, cy, r) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = "#cc0000";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 1.15, r * 0.72, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#111318";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 0.72, r * 0.44, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#f8fafc";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 0.42, r * 0.25, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#cc0000";
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.max(1.5, r * 0.2), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawRedSteelColumn16(ctx, x, y, w, h) {
+  ctx.fillStyle = "rgba(10, 14, 22, 0.42)";
+  ctx.fillRect(x + 2, y + 2, w, h);
+  ctx.fillStyle = "#991b1b";
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = "#dc2626";
+  ctx.fillRect(x + 2, y, Math.max(2, Math.floor(w * 0.35)), h);
+  ctx.fillStyle = "#f87171";
+  ctx.fillRect(x + 3, y, 2, h);
+  ctx.strokeStyle = "#450a0a";
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+}
+
+function drawFlag16(ctx, x, y, w, h, kind) {
+  ctx.save();
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+  if (kind === "us") {
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = "#cc0000";
+    for (let i = 0; i < 7; i++) {
+      ctx.fillRect(x, y + Math.round((i * 2 * h) / 13), w, Math.max(1, Math.round(h / 13)));
+    }
+    ctx.fillStyle = "#1d3a8a";
+    ctx.fillRect(x, y, Math.round(w * 0.44), Math.round(h * 0.54));
+    ctx.fillStyle = "#f8fafc";
+    for (let sy = 2; sy < h * 0.48; sy += 4) {
+      for (let sx = 2; sx < w * 0.40; sx += 4) {
+        ctx.fillRect(x + sx, y + sy, 1.5, 1.5);
+      }
+    }
+  } else if (kind === "ca") {
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = "#cc0000";
+    const sw = Math.round(w * 0.25);
+    ctx.fillRect(x, y, sw, h);
+    ctx.fillRect(x + w - sw, y, sw, h);
+    const mx = x + w * 0.5;
+    const my = y + h * 0.5;
+    ctx.fillRect(mx - 4, my - 2, 8, 5);
+    ctx.fillRect(mx - 2, my - 5, 4, 9);
+    ctx.fillRect(mx - 1, my + 3, 2, 3);
+  } else if (kind === "nc") {
+    // North Carolina state flag: navy hoist w/ white star + gold N/C scrolls, red upper fly, white lower fly
+    const hoist = Math.round(w * 0.34);
+    ctx.fillStyle = "#1e3a8a";
+    ctx.fillRect(x, y, hoist, h);
+    ctx.fillStyle = "#cc0000";
+    ctx.fillRect(x + hoist, y, w - hoist, Math.round(h * 0.5));
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(x + hoist, y + Math.round(h * 0.5), w - hoist, h - Math.round(h * 0.5));
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(x + 2, y + 3, hoist - 4, 2);
+    ctx.fillRect(x + 2, y + h - 5, hoist - 4, 2);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(x + Math.round(hoist * 0.5) - 2, y + Math.round(h * 0.5) - 2, 4, 4);
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(x + 2, y + Math.round(h * 0.5) - 1, 2, 2);
+    ctx.fillRect(x + hoist - 4, y + Math.round(h * 0.5) - 1, 2, 2);
+  }
+  ctx.restore();
+}
+
+function drawCanesWallBanner16(ctx, x, y, w, h, topText, subText, opts = {}) {
+  const vertical = !!opts.vertical;
+  const twoPlayers = !!opts.twoPlayers;
+  const rot = opts.rot ?? (vertical ? Math.PI * 0.5 : 0);
+  ctx.save();
+  ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
+  ctx.fillRect(x + 2, y + 2, w, h);
+  ctx.fillStyle = "#0b0f17";
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = "#e5e7eb";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  ctx.fillStyle = "#cc0000";
+  if (vertical) {
+    ctx.fillRect(x + 2, y + 3, w - 4, 4);
+    ctx.fillRect(x + 2, y + h - 7, w - 4, 4);
+  } else {
+    ctx.fillRect(x + 3, y + 2, 5, h - 4);
+    ctx.fillRect(x + w - 8, y + 2, 5, h - 4);
+  }
+
+  const drawMiniPlayer = (px, py, jerseyCol) => {
+    ctx.fillStyle = "#1f2937";
+    ctx.fillRect(px - 6, py - 8, 12, 16);
+    ctx.fillStyle = "#cc0000";
+    ctx.fillRect(px - 3, py - 6, 6, 3);
+    ctx.fillStyle = "#f1c27d";
+    ctx.fillRect(px - 2, py - 3, 4, 2);
+    ctx.fillStyle = jerseyCol;
+    ctx.fillRect(px - 5, py - 1, 10, 6);
+    ctx.fillStyle = "#cc0000";
+    ctx.fillRect(px - 5, py + 4, 10, 2);
+  };
+
+  if (!vertical) {
+    if (twoPlayers) {
+      drawMiniPlayer(x + 20, y + h * 0.5, "#f8fafc");
+      drawMiniPlayer(x + w - 20, y + h * 0.5, "#f8fafc");
+    } else if (opts.showPlayer !== false && w >= 72) {
+      drawMiniPlayer(x + 18, y + h * 0.5, subText === "AWAY" ? "#f8fafc" : "#cc0000");
+    }
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "900 8.5px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(topText, x + w * 0.5, y + h * 0.36);
+    if (subText) {
+      ctx.fillStyle = "#f87171";
+      ctx.font = "900 7px sans-serif";
+      ctx.fillText(subText, x + w * 0.5, y + h * 0.72);
+    }
+  } else {
+    if (opts.showPlayer !== false && h >= 90) {
+      drawMiniPlayer(x + w * 0.5, y + 18, subText === "AWAY" ? "#f8fafc" : "#cc0000");
+    }
+    ctx.translate(x + w * 0.5, y + h * 0.5 + (opts.showPlayer !== false && h >= 90 ? 6 : 0));
+    ctx.rotate(rot);
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "900 8.5px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(subText ? (topText + " " + subText) : topText, 0, 0);
+  }
+  ctx.restore();
+}
+
+function drawScoreboard16(ctx, cx, y, w, h, opts = {}) {
+  const x = Math.round(cx - w * 0.5);
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,0.45)";
+  ctx.fillRect(x + 2, y + 3, w, h);
+  ctx.fillStyle = opts.bg || "#0b0f17";
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = opts.border || "#cc0000";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+  if (opts.pepsi) {
+    ctx.fillStyle = "#1d4ed8";
+    ctx.fillRect(x + 2, y + 2, w - 4, 10);
+    ctx.fillStyle = "#dc2626";
+    ctx.beginPath();
+    ctx.arc(x + 12, y + 7, 4, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(x + 8, y + 6.5, 8, 1.5);
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "900 7px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("PEPSI  SCOREBOARD", cx + 4, y + 9.5);
+  } else {
+    ctx.fillStyle = opts.headerColor || "#fca5a5";
+    ctx.font = "900 6.5px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(opts.header || "HOME    GUEST", cx, y + 10);
+  }
+  ctx.fillStyle = "#111827";
+  ctx.fillRect(x + 8, y + 14, w - 16, h - 18);
+  ctx.fillStyle = "#facc15";
+  ctx.font = "900 10px monospace";
+  ctx.textAlign = "center";
+  ctx.fillText(opts.clock || "00:00", cx, y + h - 9);
+  ctx.fillStyle = "#ef4444";
+  ctx.fillRect(x + 12, y + 18, 12, 10);
+  ctx.fillRect(x + w - 24, y + 18, 12, 10);
+  ctx.fillStyle = "#fef2f2";
+  ctx.font = "900 8px monospace";
+  ctx.fillText("0", x + 18, y + 26);
+  ctx.fillText("0", x + w - 18, y + 26);
+  ctx.restore();
+}
+
+function drawPennantStrip16(ctx, x, y, count, vertical, colors, gap = 16) {
+  ctx.save();
+  for (let i = 0; i < count; i++) {
+    const col = colors[i % colors.length];
+    if (vertical) {
+      const py = y + i * gap;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(x, py);
+      ctx.lineTo(x + 16, py + 5);
+      ctx.lineTo(x, py + 11);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else {
+      const px = x + i * gap;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(px, y);
+      ctx.lineTo(px + 11, y);
+      ctx.lineTo(px + 5.5, y + 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawEndNettingStrip16(ctx, x, y, w, h) {
+  ctx.save();
+  ctx.strokeStyle = "rgba(226, 232, 240, 0.24)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let nx = x; nx <= x + w; nx += 8) {
+    ctx.moveTo(nx, y);
+    ctx.lineTo(nx, y + h);
+  }
+  for (let ny = y; ny <= y + h; ny += 8) {
+    ctx.moveTo(x, ny);
+    ctx.lineTo(x + w, ny);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(248, 250, 252, 0.48)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  ctx.restore();
+}
+
+function drawViewingWindows16(ctx, x, y, w, h, opts = {}) {
+  const panes = opts.panes || 4;
+  const vertical = !!opts.vertical;
+  const frameCol = opts.frame || "#5c3a1a";
+  const glassCol = opts.glass || "rgba(253, 224, 71, 0.28)";
+  ctx.save();
+  ctx.fillStyle = frameCol;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = "#0f172a";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  const pad = 4;
+  if (!vertical) {
+    const pw = (w - pad * (panes + 1)) / panes;
+    for (let i = 0; i < panes; i++) {
+      const px = x + pad + i * (pw + pad);
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(px, y + pad, pw, h - pad * 2);
+      ctx.fillStyle = glassCol;
+      ctx.fillRect(px + 1, y + pad + 1, pw - 2, h - pad * 2 - 2);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+      ctx.fillRect(px + 2, y + pad + 2, pw - 4, 3);
+    }
+  } else {
+    const ph = (h - pad * (panes + 1)) / panes;
+    for (let i = 0; i < panes; i++) {
+      const py = y + pad + i * (ph + pad);
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(x + pad, py, w - pad * 2, ph);
+      ctx.fillStyle = glassCol;
+      ctx.fillRect(x + pad + 1, py + 1, w - pad * 2 - 2, ph - 2);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+      ctx.fillRect(x + pad + 2, py + 2, 3, ph - 4);
+    }
+  }
+  ctx.restore();
+}
+
+function drawPerimeterWallBands(ctx, x0, y0, w0, h0, opts = {}) {
+  const t = opts.thickness || 44;
+  const wall = opts.wall || "#94a3b8";
+  const stripe = opts.stripe || null;
+  const lower = opts.lower || null;
+  ctx.save();
+  ctx.fillStyle = wall;
+  ctx.fillRect(x0, y0, w0, t);
+  ctx.fillRect(x0, y0 + h0 - t, w0, t);
+  ctx.fillRect(x0, y0, t, h0);
+  ctx.fillRect(x0 + w0 - t, y0, t, h0);
+
+  if (opts.ribbed) {
+    ctx.fillStyle = "rgba(15, 23, 42, 0.14)";
+    for (let gx = x0; gx < x0 + w0; gx += 8) {
+      ctx.fillRect(gx, y0, 2, t);
+      ctx.fillRect(gx, y0 + h0 - t, 2, t);
+    }
+    for (let gy = y0; gy < y0 + h0; gy += 8) {
+      ctx.fillRect(x0, gy, t, 2);
+      ctx.fillRect(x0 + w0 - t, gy, t, 2);
+    }
+  }
+  if (lower) {
+    const lt = Math.round(t * 0.34);
+    ctx.fillStyle = lower;
+    ctx.fillRect(x0 + t - lt, y0 + t - lt, w0 - (t - lt) * 2, lt);
+    ctx.fillRect(x0 + t - lt, y0 + h0 - t, w0 - (t - lt) * 2, lt);
+    ctx.fillRect(x0 + t - lt, y0 + t - lt, lt, h0 - (t - lt) * 2);
+    ctx.fillRect(x0 + w0 - t, y0 + t - lt, lt, h0 - (t - lt) * 2);
+  }
+  if (stripe) {
+    const st = opts.stripeW || 7;
+    ctx.fillStyle = stripe;
+    ctx.fillRect(x0 + t - st - 4, y0 + t - st - 4, w0 - (t - st - 4) * 2, st);
+    ctx.fillRect(x0 + t - st - 4, y0 + h0 - t + 4, w0 - (t - st - 4) * 2, st);
+    ctx.fillRect(x0 + t - st - 4, y0 + t - st - 4, st, h0 - (t - st - 4) * 2);
+    ctx.fillRect(x0 + w0 - t + 4, y0 + t - st - 4, st, h0 - (t - st - 4) * 2);
+  }
+
+  ctx.strokeStyle = "#0f172a";
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(x0 + t, y0 + t, w0 - t * 2, h0 - t * 2);
+
+  if (opts.redColumns) {
+    const step = opts.colStep || 210;
+    for (let cy = y0 + t + 60; cy < y0 + h0 - t - 40; cy += step) {
+      drawRedSteelColumn16(ctx, x0 + t - 14, cy - 16, 14, 32);
+      drawRedSteelColumn16(ctx, x0 + w0 - t, cy - 16, 14, 32);
+    }
+    for (let cx = x0 + t + 80; cx < x0 + w0 - t - 60; cx += step) {
+      drawRedSteelColumn16(ctx, cx - 14, y0 + t - 14, 28, 14);
+      drawRedSteelColumn16(ctx, cx - 14, y0 + h0 - t, 28, 14);
+    }
+  }
+  ctx.restore();
+}
+
 // =========================================================================
 // PER-VENUE STATIC ARENA ARCHITECTURAL RENDERER (ALL 10 TEAMS / 9 VENUES)
 // =========================================================================
@@ -1563,23 +1953,8 @@ function renderStaticArenaExterior(ctx, sim) {
   const h0 = sim.iceH + ARENA_PAD * 2;
   const seedBase = hashString(r.id);
 
-  if (r.id === "invisalign") {
-    drawConcourseFloor(ctx, x0, y0, w0, h0, "red");
-  } else if (r.id === "garner") {
-    drawWoodPanelingWalls(ctx, x0, y0, w0, h0, 0, true);
-  } else if (r.id === "cary") {
-    drawConcourseFloor(ctx, x0, y0, w0, h0, "wood");
-    drawWoodPanelingWalls(ctx, x0, y0, w0, h0, 56, false);
-  } else if (r.id === "charlotte") {
-    drawConcourseFloor(ctx, x0, y0, w0, h0, "slate");
-  } else if (r.id === "greenville") {
-    drawConcourseFloor(ctx, x0, y0, w0, h0, "purple");
-  } else if (r.id === "sportsplex") {
-    // HD-25: Orange County Sportsplex floor is speckled black rubber matting all the way around the rink
-    drawSportsplexRubberFloor(ctx, x0, y0, w0, h0, seedBase + 7);
-  } else {
-    drawConcourseFloor(ctx, x0, y0, w0, h0, "cool");
-  }
+  // HD-34: Unified dark matte charcoal rubber flooring across ALL 9 NCHL rinks (per John)
+  drawSportsplexRubberFloor(ctx, x0, y0, w0, h0, seedBase + 7);
 
   // Zamboni tunnel rubber skate walkway behind the center Zamboni doors
   // (Sportsplex: doors at the TOP / north end; other venues: south / bottom end)
@@ -1697,6 +2072,11 @@ function renderStaticArenaExterior(ctx, sim) {
     };
     drawWallBanner(sim.centerY - 280, 176, "CAROLINA");
     drawWallBanner(sim.centerY + 104, 176, "HURRICANES");
+    // HD-34: Subtle Sportsplex enrichments — AWAY/HOME Canes player-photo banners & mixed red/blue pennants
+    drawCanesWallBanner16(ctx, sim.rinkRight + 148, sim.centerY - 280, 18, 176, "CAROLINA", "AWAY", { vertical: true });
+    drawCanesWallBanner16(ctx, sim.rinkRight + 148, sim.centerY + 104, 18, 176, "HURRICANES", "HOME", { vertical: true });
+    drawPennantStrip16(ctx, sim.rinkRight + 102, sim.rinkTop + 92, 8, true, ["#cc0000", "#1d4ed8", "#f8fafc"], 18);
+    drawPennantStrip16(ctx, sim.rinkRight + 102, sim.rinkBottom - 236, 8, true, ["#1d4ed8", "#cc0000", "#f8fafc"], 18);
 
     // Row of red championship banners high along the bench-side wall (outer right edge)
     {
@@ -1772,7 +2152,18 @@ function renderStaticArenaExterior(ctx, sim) {
     // HD-25: stored practice gear in the back right-hand (north-east) corner
     drawSportsplexStoredGear(ctx, sim);
   } else if (r.id === "invisalign") {
-    // LANE ARENA / formerly INVISALIGN ARENA (Carolina Junior Hurricanes — Red Rink!)
+    // LANE ARENA (Carolina Junior Hurricanes — Red Rink!)
+    // HD-34: Light-gray ribbed metal outer wall panels + red structural columns + end netting
+    drawPerimeterWallBands(ctx, x0, y0, w0, h0, {
+      thickness: 34,
+      wall: "#9ca3af",
+      ribbed: true,
+      stripe: "#cc0000",
+      stripeW: 5,
+      redColumns: true,
+      colStep: 240,
+    });
+    drawEndNettingStrip16(ctx, sim.rinkLeft + 18, sim.rinkTop - 28, sim.iceW - 36, 16);
     drawDetailedBleachers(
       ctx,
       sim.rinkLeft - 122,
@@ -1838,7 +2229,7 @@ function renderStaticArenaExterior(ctx, sim) {
     ctx.textAlign = "center";
     ctx.fillText("LIVE ORGAN", ox + ow * 0.5, oy + 109);
 
-    drawTeamBenchesAndScorer(ctx, sim, { redTheme: true });
+    drawTeamBenchesAndScorer(ctx, sim, { redTheme: true, redChannel: true });
 
     // South panoramic RESTAURANT VIEWING GALLERY along the bottom end!
     const rx = sim.rinkLeft - 10;
@@ -1884,10 +2275,34 @@ function renderStaticArenaExterior(ctx, sim) {
     ctx.textAlign = "center";
     ctx.fillText("LANE ARENA — SOUTH RESTAURANT VIEWING GALLERY", sim.centerX, ry + rh - 10);
   } else if (r.id === "cary") {
-    // CARY ICE HOUSE (Cary Comets — Shorter 187×81 ft, warm wood paneling, hex scorer booth, snack bar door!)
+    // POLAR ICE CARY / CARY ICE HOUSE (Cary Comets — beige walls w/ dark navy lower band, low foil ceiling, two-player CAROLINA AWAY banner!)
+    drawPerimeterWallBands(ctx, x0, y0, w0, h0, {
+      thickness: 46,
+      wall: "#d6c7ae",
+      lower: "#1e293b",
+      redColumns: true,
+      colStep: 220,
+    });
+    // Low silver/white insulated foil-draped ceiling edge with rectangular light fixtures
+    for (const fy of [y0 + 2, y0 + h0 - 20]) {
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillRect(sim.rinkLeft - 60, fy, sim.iceW + 120, 18);
+      ctx.fillStyle = "rgba(148, 163, 184, 0.35)";
+      for (let fx = sim.rinkLeft - 50; fx < sim.rinkRight + 50; fx += 24) {
+        ctx.fillRect(fx, fy + 2, 10, 14);
+      }
+      for (let lx = sim.rinkLeft + 40; lx < sim.rinkRight - 40; lx += 130) {
+        ctx.fillStyle = "#fef9c3";
+        ctx.fillRect(lx, fy + 5, 42, 8);
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(lx, fy + 5, 42, 8);
+      }
+    }
+
     const cRng = mulberry32(seedBase + 31);
     ctx.fillStyle = "#6e4724";
-    roundRectPath(ctx, sim.rinkLeft + 10, sim.rinkTop - 78, sim.iceW - 20, 62, 6);
+    roundRectPath(ctx, sim.rinkLeft + 10, sim.rinkTop - 78, sim.iceW - 20, 56, 6);
     ctx.fill();
     ctx.strokeStyle = "#3f230d";
     ctx.lineWidth = 2;
@@ -1895,23 +2310,46 @@ function renderStaticArenaExterior(ctx, sim) {
     ctx.strokeStyle = "#cbd5e1";
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(sim.rinkLeft + 20, sim.rinkTop - 22);
-    ctx.lineTo(sim.rinkRight - 20, sim.rinkTop - 22);
+    ctx.moveTo(sim.rinkLeft + 20, sim.rinkTop - 26);
+    ctx.lineTo(sim.rinkRight - 20, sim.rinkTop - 26);
     ctx.stroke();
     for (let cx = sim.rinkLeft + 44; cx < sim.rinkRight - 36; cx += 48) {
       ctx.fillStyle = "#0f172a";
       ctx.beginPath();
-      ctx.arc(cx, sim.rinkTop - 44, 10, 0, Math.PI * 2);
+      ctx.arc(cx, sim.rinkTop - 46, 10, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = "#64748b";
       ctx.lineWidth = 2;
       ctx.stroke();
       if (cRng() < 0.72) {
-        drawSpectator(ctx, cx, sim.rinkTop - 44, "down", cRng, { hogBias: 0.35 });
+        drawSpectator(ctx, cx, sim.rinkTop - 46, "down", cRng, { hogBias: 0.25, palette: ["#f97316", "#1e3a8a", "#14161b", "#f8fafc"] });
       }
     }
 
-    // Hexagonal 3-window SCORER BOOTH on the LEFT side!
+    // Two-player CAROLINA AWAY banner framed by bright red steel pillars at the south end!
+    const cabW = 190;
+    const cabX = sim.centerX - cabW * 0.5;
+    const cabY = sim.rinkBottom + 64;
+    drawRedSteelColumn16(ctx, cabX - 18, cabY - 4, 14, 52);
+    drawRedSteelColumn16(ctx, cabX + cabW + 4, cabY - 4, 14, 52);
+    drawCanesWallBanner16(ctx, cabX, cabY, cabW, 44, "CAROLINA", "AWAY", { twoPlayers: true });
+    drawFlag16(ctx, cabX - 68, cabY + 8, 36, 24, "us");
+    drawCanesSwirl16(ctx, cabX + cabW + 48, cabY + 22, 16);
+
+    // Youth championship banner row (blue, red, gold) along the right outer wall
+    const cBanColors = ["#1d4ed8", "#cc0000", "#d97706", "#1d4ed8", "#cc0000", "#d97706"];
+    for (let i = 0; i < cBanColors.length; i++) {
+      const by = sim.rinkTop + 120 + i * 165;
+      ctx.fillStyle = cBanColors[i];
+      ctx.fillRect(sim.rinkRight + 114, by, 24, 56);
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(sim.rinkRight + 114, by, 24, 56);
+      ctx.fillStyle = "#fef08a";
+      ctx.fillRect(sim.rinkRight + 121, by + 10, 10, 10);
+    }
+
+    // Hexagonal Scorer Booth on the LEFT side
     const hx = sim.rinkLeft - 62;
     const hy = sim.centerY;
     ctx.save();
@@ -1928,7 +2366,6 @@ function renderStaticArenaExterior(ctx, sim) {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-
     ctx.strokeStyle = "#7dd3fc";
     ctx.lineWidth = 3.5;
     ctx.beginPath();
@@ -1937,7 +2374,6 @@ function renderStaticArenaExterior(ctx, sim) {
     ctx.lineTo(hx + 44, hy + 28);
     ctx.lineTo(hx + 22, hy + 58);
     ctx.stroke();
-
     ctx.fillStyle = "#0f172a";
     ctx.fillRect(hx + 16, hy - 18, 16, 36);
     ctx.fillStyle = "#ef4444";
@@ -1945,7 +2381,6 @@ function renderStaticArenaExterior(ctx, sim) {
     ctx.fillStyle = "#facc15";
     ctx.fillRect(hx + 25, hy - 12, 4, 10);
     drawSpectator(ctx, hx - 4, hy, "right", mulberry32(707), { hogBias: 0, palette: ["#334155"] });
-
     ctx.fillStyle = "#fed7aa";
     ctx.font = "900 8px sans-serif";
     ctx.textAlign = "center";
@@ -1960,7 +2395,6 @@ function renderStaticArenaExterior(ctx, sim) {
     spill.addColorStop(1, "rgba(251, 191, 36, 0)");
     ctx.fillStyle = spill;
     ctx.fillRect(sbx, sby - 16, 110, 120);
-
     ctx.fillStyle = "#3f230d";
     roundRectPath(ctx, sbx, sby, 56, 88, 5);
     ctx.fill();
@@ -1983,7 +2417,17 @@ function renderStaticArenaExterior(ctx, sim) {
 
     drawTeamBenchesAndScorer(ctx, sim, { woodTheme: true, skipScorer: true });
   } else if (r.id === "garner") {
-    // GARNER ICE HOUSE (North Carolina Golden Bears — Wood paneling EVERYWHERE, north bleachers ONLY, left standing rail!)
+    // POLAR ICE GARNER / GARNER ICE HOUSE (NC Golden Bears — warm vertical wood walls w/ red columns, red REFEREES door, Canes-swirl strip, lobby windows!)
+    drawWoodPanelingWalls(ctx, x0, y0, w0, h0, 46, false);
+    for (let cy = sim.rinkTop + 60; cy < sim.rinkBottom - 40; cy += 210) {
+      drawRedSteelColumn16(ctx, x0 + 34, cy - 16, 14, 32);
+      drawRedSteelColumn16(ctx, x0 + w0 - 48, cy - 16, 14, 32);
+    }
+    for (let cx = sim.rinkLeft + 70; cx < sim.rinkRight - 50; cx += 210) {
+      drawRedSteelColumn16(ctx, cx - 14, y0 + 34, 28, 14);
+      drawRedSteelColumn16(ctx, cx - 14, y0 + h0 - 48, 28, 14);
+    }
+
     drawDetailedBleachers(
       ctx,
       sim.rinkLeft + 24,
@@ -2009,11 +2453,101 @@ function renderStaticArenaExterior(ctx, sim) {
         drawSpectator(ctx, sim.rinkLeft - 38, sy, "right", gRng, { hogBias: 0.3 });
       }
     }
+    const bxG = sim.rinkLeft - 148;
+    const byG = sim.centerY - 56;
+    ctx.fillStyle = "#1f2937";
+    ctx.fillRect(bxG, byG, 52, 112);
+    ctx.strokeStyle = "#cc0000";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(bxG, byG, 52, 112);
+    ctx.fillStyle = "rgba(186, 230, 253, 0.35)";
+    ctx.fillRect(bxG + 36, byG + 10, 12, 92);
+    ctx.fillStyle = "#fef2f2";
+    ctx.font = "900 7px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("BOOTH", bxG + 20, sim.centerY + 3);
+
+    // Distinctive red "REFEREES" door set into the wood wall behind the right-side glass!
+    const rdx = sim.rinkRight + 136;
+    const rdy = sim.centerY - 38;
+    ctx.fillStyle = "#991b1b";
+    ctx.fillRect(rdx, rdy, 32, 76);
+    ctx.fillStyle = "#dc2626";
+    ctx.fillRect(rdx + 3, rdy + 3, 26, 70);
+    ctx.strokeStyle = "#450a0a";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rdx, rdy, 32, 76);
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(rdx + 6, rdy + 36, 4, 6);
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(rdx + 2, rdy + 12, 28, 12);
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "900 6px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("REFEREES", rdx + 16, rdy + 20);
+
+    // Repeating vertical red/white Canes-swirl banner strip along the right wood wall
+    for (const sy of [sim.rinkTop + 120, sim.rinkTop + 260, sim.rinkBottom - 260, sim.rinkBottom - 120]) {
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(sim.rinkRight + 138, sy - 24, 24, 48);
+      ctx.strokeStyle = "#cc0000";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(sim.rinkRight + 138, sy - 24, 24, 48);
+      drawCanesSwirl16(ctx, sim.rinkRight + 150, sy, 9);
+    }
+
+    // South lobby viewing windows with warm Canes-mural glow + US flag + scoreboard
+    drawViewingWindows16(ctx, sim.rinkLeft + 18, sim.rinkBottom + 66, 210, 44, {
+      panes: 4,
+      frame: "#784c25",
+      glass: "rgba(251, 146, 60, 0.34)",
+    });
+    drawViewingWindows16(ctx, sim.rinkRight - 228, sim.rinkBottom + 66, 210, 44, {
+      panes: 4,
+      frame: "#784c25",
+      glass: "rgba(251, 146, 60, 0.34)",
+    });
+    ctx.fillStyle = "#fef3c7";
+    ctx.font = "900 7.5px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("LOBBY VIEWING", sim.rinkLeft + 123, sim.rinkBottom + 124);
+    drawFlag16(ctx, sim.rinkRight - 140, sim.rinkBottom + 116, 32, 20, "us");
+    drawScoreboard16(ctx, sim.centerX, sim.rinkBottom + 72, 118, 40, { border: "#dc2626", header: "GARNER  ICE" });
 
     drawTeamBenchesAndScorer(ctx, sim, { woodTheme: true });
   } else if (r.id === "raleigh") {
-    // POLAR ICE RALEIGH (Raleigh Rabbits — Olympic 200×100 ft WIDER sheet, warm wooden bleachers on left!)
-    drawRubberMatting(ctx, sim.rinkLeft - 118, sim.rinkTop + 14, 104, sim.iceH - 28, seedBase + 12);
+    // POLAR ICE RALEIGH (Raleigh Rabbits — gray walls w/ maroon stripe & red columns, black hooded bench canopies w/ yellow-black trim, NC+US+CA flags!)
+    drawPerimeterWallBands(ctx, x0, y0, w0, h0, {
+      thickness: 44,
+      wall: "#6b7280",
+      stripe: "#7f1d1d",
+      stripeW: 8,
+      redColumns: true,
+      colStep: 220,
+    });
+
+    const nfY = sim.rinkTop - 108;
+    ctx.strokeStyle = "#94a3b8";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(sim.rinkLeft + 60, nfY - 4);
+    ctx.lineTo(sim.rinkRight - 60, nfY - 4);
+    ctx.stroke();
+    drawFlag16(ctx, sim.centerX - 138, nfY, 48, 30, "us");
+    drawFlag16(ctx, sim.centerX - 24, nfY, 48, 30, "nc");
+    drawFlag16(ctx, sim.centerX + 90, nfY, 48, 30, "ca");
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "900 7px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("NC", sim.centerX, nfY + 41);
+
+    ctx.strokeStyle = "#69BE28";
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(sim.rinkLeft + 24, sim.rinkTop - 26);
+    ctx.lineTo(sim.rinkRight - 24, sim.rinkTop - 26);
+    ctx.stroke();
+
     drawDetailedBleachers(
       ctx,
       sim.rinkLeft - 110,
@@ -2023,18 +2557,64 @@ function renderStaticArenaExterior(ctx, sim) {
       "vertical",
       "wood",
       seedBase + 21,
-      { facing: "right", hogBias: 0.3, density: 0.70, palette: ["#002244", "#69BE28", "#A5ACAF", "#14161b", "#f8fafc"] } // HD-33 Seahawks palette
+      { facing: "right", hogBias: 0.3, density: 0.70, palette: ["#002244", "#69BE28", "#A5ACAF", "#14161b", "#f8fafc"] }
     );
-    ctx.strokeStyle = "#69BE28"; // HD-33 Raleigh Rabbits action-green accent line (Seahawks palette)
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(sim.rinkLeft + 24, sim.rinkTop - 28);
-    ctx.lineTo(sim.rinkRight - 24, sim.rinkTop - 28);
-    ctx.stroke();
-    drawTeamBenchesAndScorer(ctx, sim);
+
+    drawViewingWindows16(ctx, sim.rinkRight + 106, sim.centerY - 260, 26, 170, {
+      vertical: true,
+      panes: 4,
+      frame: "#374151",
+      glass: "rgba(148, 163, 184, 0.38)",
+    });
+    drawViewingWindows16(ctx, sim.rinkRight + 106, sim.centerY + 90, 26, 170, {
+      vertical: true,
+      panes: 4,
+      frame: "#374151",
+      glass: "rgba(148, 163, 184, 0.38)",
+    });
+    drawCanesWallBanner16(ctx, sim.rinkRight + 140, sim.centerY - 260, 22, 168, "CAROLINA", "AWAY", { vertical: true });
+    drawCanesWallBanner16(ctx, sim.rinkRight + 140, sim.centerY + 92, 22, 168, "HURRICANES", "HOME", { vertical: true });
+
+    drawScoreboard16(ctx, sim.centerX, sim.rinkBottom + 72, 114, 42, { border: "#7f1d1d", header: "POLAR ICE RALEIGH" });
+    drawFlag16(ctx, sim.centerX - 116, sim.rinkBottom + 80, 38, 24, "us");
+    drawFlag16(ctx, sim.centerX + 78, sim.rinkBottom + 80, 38, 24, "us");
+
+    drawTeamBenchesAndScorer(ctx, sim, { hoodCanopy: true });
   } else if (r.id === "wakeforest") {
-    // POLAR ICE WAKE FOREST (Raptors Hockey Club — Faded vertical curling lanes, metal bleachers left)
-    drawRubberMatting(ctx, sim.rinkLeft - 118, sim.rinkTop + 14, 104, sim.iceH - 28, seedBase + 10);
+    // POLAR ICE WAKE FOREST (Raptors — white walls w/ red stripe & red columns, blue "VISITOR" end-wall sign, end netting, hanging championship banners!)
+    drawPerimeterWallBands(ctx, x0, y0, w0, h0, {
+      thickness: 44,
+      wall: "#e5e7eb",
+      lower: "#64748b",
+      stripe: "#cc0000",
+      stripeW: 7,
+      redColumns: true,
+      colStep: 220,
+    });
+
+    drawEndNettingStrip16(ctx, sim.rinkLeft + 16, sim.rinkTop - 32, sim.iceW - 32, 18);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(sim.rinkLeft + 34, sim.rinkTop - 98, 72, 42);
+    ctx.strokeStyle = "#cc0000";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sim.rinkLeft + 34, sim.rinkTop - 98, 72, 42);
+    drawCanesSwirl16(ctx, sim.rinkLeft + 70, sim.rinkTop - 77, 14);
+
+    const vx = sim.rinkRight - 134;
+    const vy = sim.rinkTop - 94;
+    ctx.fillStyle = "#1d4ed8";
+    roundRectPath(ctx, vx, vy, 102, 34, 4);
+    ctx.fill();
+    ctx.strokeStyle = "#f8fafc";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 13px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("VISITOR", vx + 51, vy + 22);
+
+    drawFlag16(ctx, sim.centerX - 24, sim.rinkTop - 96, 48, 30, "ca");
+
     drawDetailedBleachers(
       ctx,
       sim.rinkLeft - 110,
@@ -2046,9 +2626,42 @@ function renderStaticArenaExterior(ctx, sim) {
       seedBase + 20,
       { facing: "right", hogBias: 0.3, density: 0.68, palette: ["#003667", "#38bdf8", "#14161b", "#f8fafc", "#475569"] }
     );
+
+    const wfColors = ["#15803d", "#1d4ed8", "#15803d", "#0369a1", "#15803d", "#1d4ed8"];
+    for (let i = 0; i < wfColors.length; i++) {
+      const by = sim.rinkTop + 96 + i * 180;
+      ctx.fillStyle = wfColors[i];
+      ctx.fillRect(sim.rinkRight + 118, by, 26, 62);
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(sim.rinkRight + 118, by, 26, 62);
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(sim.rinkRight + 122, by + 12, 18, 4);
+      ctx.fillRect(sim.rinkRight + 125, by + 24, 12, 12);
+    }
+
+    drawEndNettingStrip16(ctx, sim.rinkLeft + 16, sim.rinkBottom + 14, sim.iceW - 32, 18);
+    drawScoreboard16(ctx, sim.centerX, sim.rinkBottom + 72, 114, 40, { border: "#003667", header: "WAKE FOREST" });
+    for (const dx of [sim.rinkLeft + 60, sim.rinkRight - 94]) {
+      ctx.fillStyle = "#b91c1c";
+      ctx.fillRect(dx, sim.rinkBottom + 76, 34, 44);
+      ctx.strokeStyle = "#450a0a";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(dx, sim.rinkBottom + 76, 34, 44);
+    }
+
     drawTeamBenchesAndScorer(ctx, sim);
   } else if (r.id === "greensboro") {
-    // GREENSBORO ICE HOUSE (Triad Storm — Detailed NORTH VIEWING MEZZANINE with glass rail & warm lounge!)
+    // GREENSBORO ICE HOUSE (Triad Storm — wood-tone bench wall w/ red diamonds, black hockey-player silhouette murals, Pepsi scoreboard + CA flag, north mezzanine!)
+    drawPerimeterWallBands(ctx, x0, y0, w0, h0, {
+      thickness: 40,
+      wall: "#334155",
+      stripe: "#1d4ed8",
+      stripeW: 5,
+      redColumns: true,
+      colStep: 230,
+    });
+
     const mx = sim.rinkLeft - 8;
     const my = sim.rinkTop - 112;
     const mw = sim.iceW + 16;
@@ -2083,9 +2696,124 @@ function renderStaticArenaExterior(ctx, sim) {
     ctx.fillText("GREENSBORO — NORTH VIEWING MEZZANINE", sim.centerX, my + 20);
 
     drawDetailedBleachers(ctx, sim.rinkLeft - 106, sim.rinkTop + 44, 84, sim.iceH - 88, "vertical", "metal", seedBase + 14, { facing: "right", hogBias: 0.3 });
+
+    // Signature WOOD-TONE BENCH WALL PATTERNED WITH RED DIAMONDS behind the right-side benches!
+    const dwX = sim.rinkRight + 94;
+    const dwY = sim.centerY - 300;
+    const dwW = 30;
+    const dwH = 600;
+    ctx.fillStyle = "#9c683a";
+    ctx.fillRect(dwX, dwY, dwW, dwH);
+    ctx.strokeStyle = "#4a2c12";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(dwX, dwY, dwW, dwH);
+    for (let dy = dwY + 18; dy < dwY + dwH - 12; dy += 28) {
+      ctx.fillStyle = "#cc0000";
+      ctx.beginPath();
+      ctx.moveTo(dwX + dwW * 0.5, dy - 9);
+      ctx.lineTo(dwX + dwW - 5, dy);
+      ctx.lineTo(dwX + dwW * 0.5, dy + 9);
+      ctx.lineTo(dwX + 5, dy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#7f1d1d";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Black hockey-player silhouette murals + blue shield banner on the right outer wall!
+    for (const myS of [sim.rinkTop + 140, sim.rinkBottom - 140]) {
+      const sx = sim.rinkRight + 132;
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(sx, myS - 44, 34, 88);
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(sx, myS - 44, 34, 88);
+      ctx.fillStyle = "#090a0d";
+      ctx.fillRect(sx + 13, myS - 28, 8, 8);
+      ctx.fillRect(sx + 10, myS - 19, 14, 18);
+      ctx.fillRect(sx + 8, myS - 1, 7, 16);
+      ctx.fillRect(sx + 19, myS - 1, 7, 14);
+      ctx.strokeStyle = "#090a0d";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(sx + 24, myS - 12);
+      ctx.lineTo(sx + 6, myS + 26);
+      ctx.lineTo(sx + 16, myS + 28);
+      ctx.stroke();
+    }
+    const shX = sim.rinkRight + 136;
+    const shY = sim.centerY - 26;
+    ctx.fillStyle = "#1d4ed8";
+    ctx.beginPath();
+    ctx.moveTo(shX, shY);
+    ctx.lineTo(shX + 28, shY);
+    ctx.lineTo(shX + 28, shY + 34);
+    ctx.lineTo(shX + 14, shY + 50);
+    ctx.lineTo(shX, shY + 34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#f8fafc";
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    drawScoreboard16(ctx, sim.centerX, sim.rinkBottom + 66, 134, 46, { pepsi: true, border: "#1d4ed8" });
+    drawFlag16(ctx, sim.centerX - 134, sim.rinkBottom + 76, 44, 28, "ca");
+    drawPennantStrip16(ctx, sim.centerX + 86, sim.rinkBottom + 74, 5, false, ["#1d4ed8", "#cc0000", "#facc15"], 16);
+
     drawTeamBenchesAndScorer(ctx, sim);
   } else if (r.id === "greenville") {
-    // CAROLINA ICEZONE, GREENVILLE (Carolina Jr. Pirates — Compact 170×75 ft, purple/gold banners & cozy stands)
+    // CAROLINA ICEZONE, GREENVILLE (Carolina Jr. Pirates — wood lobby walls w/ viewing windows & "SNACK BAR" sign, framed Canes player photos, US flag, HOME scoreboard!)
+    drawPerimeterWallBands(ctx, x0, y0, w0, h0, {
+      thickness: 44,
+      wall: "#64748b",
+      stripe: "#1d4ed8",
+      stripeW: 5,
+      redColumns: true,
+      colStep: 230,
+    });
+
+    const lxG = sim.rinkLeft + 18;
+    const lyG = sim.rinkTop - 118;
+    const lwG = sim.iceW - 36;
+    ctx.fillStyle = "#8a5a30";
+    ctx.fillRect(lxG, lyG, lwG, 52);
+    ctx.strokeStyle = "#4a2c12";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(lxG, lyG, lwG, 52);
+    drawViewingWindows16(ctx, lxG + 14, lyG + 16, lwG - 28, 30, {
+      panes: 6,
+      frame: "#5c3a1a",
+      glass: "rgba(253, 224, 71, 0.30)",
+    });
+    ctx.fillStyle = "#0f172a";
+    roundRectPath(ctx, sim.centerX - 66, lyG - 8, 132, 22, 4);
+    ctx.fill();
+    ctx.strokeStyle = "#facc15";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#fef08a";
+    ctx.font = "900 10px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("SNACK BAR", sim.centerX, lyG + 7);
+
+    for (let i = 0; i < 4; i++) {
+      const bx = sim.rinkLeft + 34 + i * 114;
+      const by = sim.rinkTop - 60;
+      ctx.fillStyle = "#581c87";
+      ctx.fillRect(bx, by, 72, 34);
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx, by, 72, 34);
+      ctx.fillStyle = "#facc15";
+      ctx.font = "900 8px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("PIRATES", bx + 36, by + 15);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 7px sans-serif";
+      ctx.fillText("ICEZONE", bx + 36, by + 27);
+    }
+
     drawDetailedBleachers(
       ctx,
       sim.rinkLeft - 98,
@@ -2097,25 +2825,45 @@ function renderStaticArenaExterior(ctx, sim) {
       seedBase + 18,
       { facing: "right", hogBias: 0.3, density: 0.72, palette: ["#724c9f", "#facc15", "#14161b", "#f8fafc"] }
     );
-    for (let i = 0; i < 4; i++) {
-      const bx = sim.rinkLeft + 44 + i * 112;
-      const by = sim.rinkTop - 88;
-      ctx.fillStyle = "#581c87";
-      ctx.fillRect(bx, by, 76, 48);
-      ctx.strokeStyle = "#facc15";
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(bx, by, 76, 48);
-      ctx.fillStyle = "#facc15";
-      ctx.font = "900 9px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("PIRATES", bx + 38, by + 22);
+
+    for (const fy of [sim.centerY - 220, sim.centerY - 120, sim.centerY + 120, sim.centerY + 220]) {
+      const fx = sim.rinkRight + 114;
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(fx, fy - 22, 26, 36);
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(fx, fy - 22, 26, 36);
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(fx + 3, fy - 19, 20, 30);
+      ctx.fillStyle = "#cc0000";
+      ctx.fillRect(fx + 9, fy - 15, 8, 5);
+      ctx.fillStyle = "#f1c27d";
+      ctx.fillRect(fx + 10, fy - 10, 6, 4);
+      ctx.fillStyle = "#cc0000";
+      ctx.fillRect(fx + 6, fy - 6, 14, 12);
       ctx.fillStyle = "#f8fafc";
-      ctx.font = "bold 8px sans-serif";
-      ctx.fillText("ICEZONE", bx + 38, by + 36);
+      ctx.fillRect(fx + 6, fy + 2, 14, 2);
     }
+    drawFlag16(ctx, sim.rinkRight + 106, sim.centerY - 14, 42, 28, "us");
+
+    drawScoreboard16(ctx, sim.centerX, sim.rinkBottom + 66, 126, 44, {
+      bg: "#0f172a",
+      border: "#1d4ed8",
+      header: "HOME  ICEZONE",
+      headerColor: "#fef08a",
+    });
+
     drawTeamBenchesAndScorer(ctx, sim);
   } else if (r.id === "charlotte") {
-    // EXTREME ICE CENTER, CHARLOTTE (Queen City Royals — Club seating + "THE PUDDLE" mini-rink off to the side!)
+    // EXTREME ICE CENTER, CHARLOTTE (Queen City Royals — blue bleachers, Center Ice Tavern viewing windows w/ wood tables, pro shop corner, THE PUDDLE mini-rink!)
+    drawPerimeterWallBands(ctx, x0, y0, w0, h0, {
+      thickness: 40,
+      wall: "#334155",
+      stripe: "#1d4ed8",
+      stripeW: 6,
+      redColumns: false,
+    });
+
     drawDetailedBleachers(
       ctx,
       sim.rinkLeft + 24,
@@ -2123,11 +2871,10 @@ function renderStaticArenaExterior(ctx, sim) {
       sim.iceW - 48,
       82,
       "horizontal",
-      "club",
+      "blue",
       seedBase + 41,
-      { facing: "down", hogBias: 0.28, density: 0.72, palette: ["#14161b", "#eab308", "#f8fafc", "#334155"] }
+      { facing: "down", hogBias: 0.28, density: 0.72, palette: ["#14161b", "#eab308", "#f8fafc", "#2563eb"] }
     );
-
     drawDetailedBleachers(
       ctx,
       sim.rinkLeft - 112,
@@ -2135,12 +2882,66 @@ function renderStaticArenaExterior(ctx, sim) {
       88,
       sim.iceH * 0.48,
       "vertical",
-      "club",
+      "blue",
       seedBase + 45,
-      { facing: "right", hogBias: 0.28, density: 0.65, palette: ["#14161b", "#eab308", "#f8fafc"] }
+      { facing: "right", hogBias: 0.28, density: 0.65, palette: ["#14161b", "#eab308", "#f8fafc", "#2563eb"] }
     );
 
-    // "THE PUDDLE" mini-rink visible off to the bottom-left with miniature boards, ice & mini-nets!
+    drawPennantStrip16(ctx, sim.rinkRight + 114, sim.rinkTop + 64, 10, true, ["#1d4ed8", "#eab308", "#cc0000", "#f8fafc"], 18);
+    drawCanesWallBanner16(ctx, sim.rinkRight + 114, sim.rinkBottom - 260, 24, 130, "CAROLINA", "CANES", { vertical: true });
+
+    const tx = sim.rinkLeft + 10;
+    const ty = sim.rinkBottom + 64;
+    const tw = sim.iceW - 140;
+    const th = 78;
+    ctx.fillStyle = "#2b1b12";
+    roundRectPath(ctx, tx, ty, tw, th, 6);
+    ctx.fill();
+    ctx.strokeStyle = "#d97706";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    drawViewingWindows16(ctx, tx + 10, ty + 6, tw - 20, 18, {
+      panes: 5,
+      frame: "#78350f",
+      glass: "rgba(251, 191, 36, 0.34)",
+    });
+    for (let tbx = tx + 44; tbx < tx + tw - 36; tbx += 76) {
+      ctx.fillStyle = "rgba(251, 191, 36, 0.16)";
+      ctx.beginPath();
+      ctx.arc(tbx, ty + 46, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#92400e";
+      ctx.fillRect(tbx - 14, ty + 38, 28, 14);
+      ctx.strokeStyle = "#451a03";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(tbx - 14, ty + 38, 28, 14);
+    }
+    ctx.fillStyle = "#fef3c7";
+    ctx.font = "900 9px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("CENTER ICE TAVERN  •  ROYALS", tx + tw * 0.5, ty + th - 8);
+
+    const psx = sim.rinkRight - 118;
+    const psy = sim.rinkBottom + 64;
+    ctx.fillStyle = "#0f172a";
+    roundRectPath(ctx, psx, psy, 118, 78, 5);
+    ctx.fill();
+    ctx.strokeStyle = "#0d9488";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#14b8a6";
+    ctx.fillRect(psx + 8, psy + 10, 102, 16);
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "900 8px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("PRO SHOP", psx + 59, psy + 21);
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "900 7px sans-serif";
+    ctx.fillText("REINHARD'S", psx + 59, psy + 44);
+    ctx.fillText("CORNER", psx + 59, psy + 56);
+    ctx.fillStyle = "#64748b";
+    ctx.fillRect(psx + 26, psy + 62, 66, 8);
+
     const px = sim.rinkLeft - 140;
     const py = sim.rinkTop + sim.iceH * 0.58;
     const pw = 120;
@@ -2151,14 +2952,12 @@ function renderStaticArenaExterior(ctx, sim) {
     ctx.strokeStyle = "#0f172a";
     ctx.lineWidth = 2;
     ctx.stroke();
-
     roundRectPath(ctx, px, py, pw, ph, 19);
     ctx.fillStyle = "#e0f2fe";
     ctx.fill();
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 3;
     ctx.stroke();
-
     ctx.strokeStyle = "rgba(212, 32, 39, 0.65)";
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -2176,11 +2975,9 @@ function renderStaticArenaExterior(ctx, sim) {
     ctx.beginPath();
     ctx.arc(px + pw * 0.5, py + ph * 0.5, 18, 0, Math.PI * 2);
     ctx.stroke();
-
     ctx.fillStyle = "#dc2626";
     ctx.fillRect(px + pw * 0.5 - 12, py + 12, 24, 8);
     ctx.fillRect(px + pw * 0.5 - 12, py + ph - 20, 24, 8);
-
     ctx.fillStyle = "#0f172a";
     roundRectPath(ctx, px + 14, py + ph * 0.5 - 11, pw - 28, 22, 4);
     ctx.fill();
@@ -2618,6 +3415,32 @@ function paintStaticCoachBoard(ctx, sim) {
   ctx.stroke();
   ctx.restore();
 
+  // HD-34: Per-rink signature board top cap color (red at Lane, blue at Greensboro/IceZone/Extreme/Sportsplex)
+  const capColor =
+    r.id === "invisalign" ? "#cc0000" :
+    (r.id === "greensboro" || r.id === "greenville" || r.id === "charlotte") ? "#1d4ed8" :
+    r.id === "sportsplex" ? "#1b5eb8" :
+    r.id === "raleigh" ? "#1e3a8a" :
+    null;
+  if (capColor) {
+    roundRectPath(ctx, sim.rinkLeft - 10, sim.rinkTop - 10, sim.iceW + 20, sim.iceH + 20, cr + 8);
+    ctx.fillStyle = capColor;
+    ctx.fill();
+  }
+
+  // Polar Ice Raleigh: blue glass-post padding ticks spaced around the board rim
+  if (r.id === "raleigh") {
+    ctx.fillStyle = "#2563eb";
+    for (let py = sim.rinkTop + cr; py < sim.rinkBottom - cr; py += 68) {
+      ctx.fillRect(sim.rinkLeft - 12.5, py - 3, 5, 6);
+      ctx.fillRect(sim.rinkRight + 7.5, py - 3, 5, 6);
+    }
+    for (let px = sim.rinkLeft + cr; px < sim.rinkRight - cr; px += 68) {
+      ctx.fillRect(px - 3, sim.rinkTop - 12.5, 6, 5);
+      ctx.fillRect(px - 3, sim.rinkBottom + 7.5, 6, 5);
+    }
+  }
+
   // Clean white dasher boards with inked outline
   roundRectPath(ctx, sim.rinkLeft - 7, sim.rinkTop - 7, sim.iceW + 14, sim.iceH + 14, cr + 5);
   ctx.fillStyle = CB.ink;
@@ -2810,6 +3633,34 @@ function paintStaticCoachBoard(ctx, sim) {
     ctx.moveTo(px, sim.rinkBottom + 1);
     ctx.lineTo(px, sim.rinkBottom + 5.5);
     ctx.stroke();
+  }
+
+  // HD-34: Subtle crisp dasher ad plaques on the outer board rail (never on the ice surface!)
+  const drawSideDasherAd = (x, y, h, bg, fg, label, rot) => {
+    ctx.save();
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, 7, h);
+    ctx.strokeStyle = CB.ink;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, 7, h);
+    ctx.translate(x + 3.5, y + h * 0.5);
+    ctx.rotate(rot);
+    ctx.fillStyle = fg;
+    ctx.font = "900 5.5px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, 0, 0);
+    ctx.restore();
+  };
+  if (r.id === "raleigh") {
+    drawSideDasherAd(sim.rinkLeft - 11.5, sim.centerY - 190, 88, "#cc0000", "#ffffff", "HURRICANES", -Math.PI / 2);
+    drawSideDasherAd(sim.rinkLeft - 11.5, sim.centerY + 102, 88, "#111827", "#f87171", "CANES FDN", -Math.PI / 2);
+  } else if (r.id === "garner") {
+    drawSideDasherAd(sim.rinkLeft - 11.5, sim.centerY - 190, 108, "#4c1d95", "#fef08a", "CHECK YOUR CORNS", -Math.PI / 2);
+    drawSideDasherAd(sim.rinkLeft - 11.5, sim.centerY + 102, 84, "#cc0000", "#ffffff", "HURRICANES", -Math.PI / 2);
+  } else if (r.id === "charlotte") {
+    drawSideDasherAd(sim.rinkLeft - 11.5, sim.centerY - 190, 96, "#0d9488", "#ffffff", "ATRIUM HEALTH", -Math.PI / 2);
+    drawSideDasherAd(sim.rinkLeft - 11.5, sim.centerY + 102, 98, "#1e293b", "#facc15", "QUEEN CITY ROYALS", -Math.PI / 2);
   }
 
   // Closed Zamboni double doors: TOP (north) center boards at Sportsplex, south center elsewhere.
@@ -4168,13 +5019,17 @@ function drawLaneArenaLandmarks(ctx, sim) {
   ctx.save();
   ctx.imageSmoothingEnabled = false;
 
-  // --- Left concourse wall band behind the red stands: "HOME OF THE JR. CANES" ---
+  // --- Left concourse wall band behind the red stands: light-gray ribbed metal panels reading "HOME OF THE CAROLINA HURRICANES" + Canes swirl ---
   const wx = L - 190;
-  ctx.fillStyle = "#2a1216";
-  ctx.fillRect(wx, T - 10, 22, sim.iceH + 20);
+  ctx.fillStyle = "#cbd5e1";
+  ctx.fillRect(wx, T - 10, 24, sim.iceH + 20);
+  ctx.fillStyle = "rgba(15, 23, 42, 0.14)";
+  for (let ry = T - 8; ry < B + 10; ry += 8) ctx.fillRect(wx, ry, 24, 2);
   ctx.fillStyle = "#cc0000";
-  ctx.fillRect(wx + 18, T - 10, 4, sim.iceH + 20);
-  laneText(ctx, "HOME OF THE JR. CANES", wx + 10, sim.centerY + 40, 9, "#f8fafc", -Math.PI / 2);
+  ctx.fillRect(wx + 20, T - 10, 4, sim.iceH + 20);
+  laneText(ctx, "HOME OF THE CAROLINA HURRICANES", wx + 10, sim.centerY + 30, 8.5, "#111827", -Math.PI / 2);
+  drawCanesSwirl16(ctx, wx + 10, sim.centerY - 195, 8);
+  drawCanesSwirl16(ctx, wx + 10, sim.centerY + 255, 8);
 
   // --- Right bench-side wall: red stripe reading "LANE ARENA" ---
   const rx = R + 112;
