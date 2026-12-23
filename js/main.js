@@ -1,6 +1,7 @@
 // Hogs Five — UI Router, Controls (Mobile Analog Stick + 4 Xbox Buttons + Zamboni Wheel + Keyboard), Loop
 import { DIFFICULTIES, HOGS_BY_ID, HOGS_JERSEYS, HOGS_ROSTER, RINK_BY_ID, RINKS, getHogsJersey, resolveMatchKits } from "./data.js";
 import { sound } from "./audio.js";
+import { drawStartScreen, initStartScreen } from "./startscreen.js";
 import {
   clearActiveGame,
   clearActiveGameForSlot,
@@ -89,14 +90,24 @@ function showScreen(name) {
   if (name === "skills") renderSkills();
 }
 
+const scheduleStartScreen = initStartScreen();
+
 function renderMenu() {
   state.activeSlotId = getActiveSlotId();
   state.banners = loadBanners(state.activeSlotId);
   $("btn-menu-mute").textContent = state.prefs.muted ? "SFX: OFF" : "SFX: ON";
+  {
+    // HD-35: start-screen SFX chip keeps its speaker icon; only the label text changes.
+    const muteBtn = $("btn-menu-mute");
+    const lbl = muteBtn.querySelector(".sfx-label");
+    if (lbl) lbl.textContent = state.prefs.muted ? "SFX: OFF" : "SFX: ON";
+    muteBtn.classList.toggle("is-muted", !!state.prefs.muted);
+  }
+  // HD-35: banner pill only appears when banners > 0 (league name lives on the jumbotron).
   $("menu-banner-count").textContent =
     state.banners.length > 0
       ? `🏆 ${state.banners.length} NCHL Championship Banner${state.banners.length > 1 ? "s" : ""} hanging at Sportsplex (Slot ${state.activeSlotId})`
-      : "10-Team North Carolina Hockey League (NCHL)";
+      : "";
 
   const resumeBox = $("menu-resume-box");
   const saved = loadActiveGame();
@@ -108,11 +119,12 @@ function renderMenu() {
       resumeBox.classList.remove("hidden");
       resumeBox.innerHTML = `
         <div class="resume-info">
-          <div class="resume-title">SAVED GAME IN PROGRESS</div>
-          <div class="resume-sub">${slotTag}HOGS ${saved.score?.hogs ?? 0} - ${saved.score?.opp ?? 0} ${r.opponent.shortName} • ${perLabel} ${formatClock(saved.clock ?? 0)} @ ${r.shortName}</div>
+          <div class="resume-kicker">● SAVED MATCH</div>
+          <div class="resume-title">RESUME GAME</div>
+          <div class="resume-sub">${perLabel} ${formatClock(saved.clock ?? 0)} · ${slotTag}HOGS ${saved.score?.hogs ?? 0} - ${saved.score?.opp ?? 0} ${r.opponent.shortName}</div>
         </div>
         <div class="resume-actions">
-          <button id="btn-resume-saved" class="btn btn-primary btn-sm">Resume Game</button>
+          <button id="btn-resume-saved" class="btn btn-primary btn-sm" aria-label="Resume Game" title="Resume Game"><span class="resume-play" aria-hidden="true">▶</span></button>
           <button id="btn-discard-saved" class="btn btn-ghost btn-sm">Discard</button>
         </div>
       `;
@@ -140,6 +152,7 @@ function renderMenu() {
       resumeBox.innerHTML = "";
     }
   }
+  scheduleStartScreen();
 }
 
 const DIFFICULTY_ROW_IDS = ["quick-diff-row", "season-diff-row", "lineup-diff-row"];

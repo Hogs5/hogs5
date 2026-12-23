@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800;900&family=Bungee&family=JetBrains+Mono:wght@700&display=swap" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -28,38 +29,48 @@
       </div>
     </section>
 
-    <!-- 2. MAIN MENU -->
-    <section id="screen-menu" class="screen">
-      <header class="top-bar">
-        <div class="brand-mini">
-          <span class="badge-red">HOGS</span>
-          <span class="brand-text">HOGS FIVE</span>
+    <!-- 2. MAIN MENU — HD-35: Concept 3 "Sportsplex Jumbotron & Crease" start screen -->
+    <section id="screen-menu" class="screen start-screen">
+      <canvas id="start-bg-canvas" class="start-bg-canvas" aria-hidden="true"></canvas>
+      <div class="start-stage">
+        <div class="start-topstrip">
+          <span class="start-live"><i class="start-live-dot"></i>LIVE ARENA FEED • 14U</span>
+          <div class="start-top-actions">
+            <button id="btn-menu-controls" class="start-chip start-chip-controls" aria-label="Controls &amp; Feedback Settings">CONTROLS</button>
+            <button id="btn-menu-mute" class="start-chip start-chip-sfx" aria-label="Toggle Sound"><span class="sfx-ico" aria-hidden="true"></span><span class="sfx-label">SFX: ON</span></button>
+          </div>
         </div>
-        <div class="top-bar-actions">
-          <button id="btn-menu-controls" class="btn btn-ghost btn-sm" aria-label="Controls &amp; Feedback Settings">Controls</button>
-          <button id="btn-menu-mute" class="btn btn-ghost btn-sm" aria-label="Toggle Sound">SFX: ON</button>
+        <div class="start-jumbo-zone">
+          <div class="start-jumbo" id="start-jumbo">
+            <div class="start-jumbo-screen">
+              <div class="start-jumbo-kicker"><span>★</span> ORANGE COUNTY SPORTSPLEX • HOME ICE <span>★</span></div>
+              <h2 class="start-title"><span class="start-title-text" data-text="HOGS FIVE">HOGS FIVE</span></h2>
+              <p class="start-league">NORTH CAROLINA HOCKEY LEAGUE</p>
+              <p id="menu-nchl-disclaimer" class="menu-disclaimer start-disclaimer">(obviously not a real hockey league)</p>
+              <p id="menu-banner-count" class="start-banners"></p>
+              <i class="jumbo-pip pip-bl1"></i><i class="jumbo-pip pip-bl2"></i><i class="jumbo-pip pip-br1"></i><i class="jumbo-pip pip-br2"></i>
+            </div>
+          </div>
         </div>
-      </header>
-      <div class="menu-wrap">
-        <div class="menu-hero">
-          <h2>HILLSBOROUGH HOGS BLACK</h2>
-          <p id="menu-banner-count" class="muted"></p>
-          <p id="menu-nchl-disclaimer" class="menu-disclaimer">(obviously not a real hockey league)</p>
-        <div id="menu-resume-box" class="resume-box hidden"></div>
+        <div class="start-hero" id="start-hero">
+          <img id="start-crest" class="start-crest" src="assets/logos/hogs.png" alt="Hillsborough Hogs crest" draggable="false" />
         </div>
-        <div class="menu-grid">
-          <button id="nav-quick" class="menu-tile tile-red">
-            <span class="tile-title">Quick Game</span>
-            <span class="tile-desc">Pick an NCHL rink &amp; drop the puck (5v5 + 60s OT + Shootout)</span>
-          </button>
-          <button id="nav-season" class="menu-tile">
-            <span class="tile-title">NCHL Season &amp; Playoffs</span>
-            <span class="tile-desc">9-game NCHL slate, Top-4 Semifinals → Final bracket, unlimited seasons &amp; rafters banners</span>
-          </button>
-          <button id="nav-skills" class="menu-tile">
-            <span class="tile-title">Skills Challenge</span>
-            <span class="tile-desc">Overhead Shootout, 10 Cones Courses &amp; Zamboni Resurfacing</span>
-          </button>
+        <div class="menu-wrap start-menu">
+          <div class="menu-grid start-tape-stack">
+            <button id="nav-quick" class="menu-tile tape-btn tape-quick tile-red">
+              <span class="tape-face"><span class="tape-play" aria-hidden="true">▶</span><span class="tile-title">QUICK GAME</span></span>
+              <span class="tile-desc sr-only">Pick an NCHL rink &amp; drop the puck (5v5 + 60s OT + Shootout)</span>
+            </button>
+            <button id="nav-season" class="menu-tile tape-btn tape-season">
+              <span class="tape-face"><span class="tile-title">SEASON</span></span>
+              <span class="tile-desc sr-only">9-game NCHL slate, Top-4 Semifinals → Final bracket, unlimited seasons &amp; rafters banners</span>
+            </button>
+            <button id="nav-skills" class="menu-tile tape-btn tape-skills">
+              <span class="tape-face"><span class="tile-title">SKILLS</span></span>
+              <span class="tile-desc sr-only">Overhead Shootout, 10 Cones Courses &amp; Zamboni Resurfacing</span>
+            </button>
+          </div>
+          <div id="menu-resume-box" class="resume-box start-resume hidden"></div>
         </div>
       </div>
     </section>
