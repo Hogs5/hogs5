@@ -3015,9 +3015,14 @@ function drawGoalCheerOverlay(ctx, sim) {
 }
 
 // =========================================================================
-// HD-20 ZAMBONI SMOOTH ICE CLEARING (offscreen frost + gloss mask canvases)
+// HD-37 ZAMBONI RESURFACING: DIRTY OPAQUE FROST -> CRYSTAL-CLEAR SPARKLING ICE
+// frost  = dirty snow / scuff layer painted over the rink paint (erased by the blade)
+// clear  = opaque alpha mask of every area the conditioner has resurfaced
+// sheen  = per-frame subtle white wet-ice sheen + twinkling sparkles, clipped to `clear`
+// No blue tint is ever painted over cleared ice: the rink paint underneath shows at 100%.
 // =========================================================================
 const zamMaskCache = new WeakMap();
+const ZAM_SHEEN_SCALE = 0.5;
 
 function makeZamCanvas(w, h) {
   const c = document.createElement("canvas");
@@ -3031,43 +3036,98 @@ function buildZamMasks(sim) {
   const h = sim.iceH;
   const frost = makeZamCanvas(w, h);
   const f = frost.getContext("2d");
-  // Soft snowy / scuffed frost layer
-  f.fillStyle = "rgba(232, 238, 246, 0.84)";
-  f.fillRect(0, 0, w, h);
-  const haze = f.createLinearGradient(0, 0, w, h);
-  haze.addColorStop(0, "rgba(255, 255, 255, 0.22)");
-  haze.addColorStop(0.5, "rgba(203, 213, 225, 0.10)");
-  haze.addColorStop(1, "rgba(255, 255, 255, 0.18)");
-  f.fillStyle = haze;
-  f.fillRect(0, 0, w, h);
-  // Fine snow grain + skate scuffs
   let seed = 1337;
   const rnd = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  for (let i = 0; i < 2600; i++) {
+
+  // 1. Chalky, cloudy frosted base that muffles the red/blue paint and center logo
+  f.fillStyle = "rgba(228, 233, 238, 0.84)";
+  f.fillRect(0, 0, w, h);
+
+  // 2. Dull cloudy frost patches (soft gray-white blotches)
+  for (let i = 0; i < 90; i++) {
     const x = rnd() * w;
     const y = rnd() * h;
-    f.fillStyle = rnd() < 0.6 ? "rgba(255, 255, 255, 0.55)" : "rgba(148, 163, 184, 0.28)";
-    f.fillRect(x, y, 1.5 + rnd() * 2.5, 1.5 + rnd() * 1.5);
+    const rad = 30 + rnd() * 80;
+    const grad = f.createRadialGradient(x, y, 0, x, y, rad);
+    const gray = rnd() < 0.45;
+    grad.addColorStop(0, gray ? "rgba(186, 196, 208, 0.30)" : "rgba(255, 255, 255, 0.34)");
+    grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+    f.fillStyle = grad;
+    f.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   }
+
+  // 3. Snow drifts piled up along the boards
+  const drift = 34;
+  const edges = [
+    [f.createLinearGradient(0, 0, 0, drift), 0, 0, w, drift],
+    [f.createLinearGradient(0, h, 0, h - drift), 0, h - drift, w, drift],
+    [f.createLinearGradient(0, 0, drift, 0), 0, 0, drift, h],
+    [f.createLinearGradient(w, 0, w - drift, 0), w - drift, 0, drift, h],
+  ];
+  for (const [gr, x, y, ew, eh] of edges) {
+    gr.addColorStop(0, "rgba(255, 255, 255, 0.55)");
+    gr.addColorStop(1, "rgba(255, 255, 255, 0)");
+    f.fillStyle = gr;
+    f.fillRect(x, y, ew, eh);
+  }
+  for (let i = 0; i < 260; i++) {
+    const side = Math.floor(rnd() * 4);
+    const d = rnd() * drift;
+    const x = side === 2 ? d : side === 3 ? w - d : rnd() * w;
+    const y = side === 0 ? d : side === 1 ? h - d : rnd() * h;
+    f.fillStyle = "rgba(255, 255, 255, " + (0.35 + rnd() * 0.4).toFixed(2) + ")";
+    f.fillRect(x, y, 2 + rnd() * 4, 2 + rnd() * 3);
+  }
+
+  // 4. Chewed-up skate snow: dense white / silver shavings
+  for (let i = 0; i < 5200; i++) {
+    const x = rnd() * w;
+    const y = rnd() * h;
+    const t = rnd();
+    f.fillStyle = t < 0.55 ? "rgba(255, 255, 255, 0.62)" : t < 0.82 ? "rgba(203, 211, 220, 0.45)" : "rgba(148, 160, 175, 0.30)";
+    f.fillRect(x, y, 1.5 + rnd() * 3, 1.5 + rnd() * 2);
+  }
+
+  // 5. Skate gouges & snow spray arcs
   f.lineCap = "round";
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 420; i++) {
     const x = rnd() * w;
     const y = rnd() * h;
     const a = rnd() * Math.PI * 2;
-    const len = 14 + rnd() * 40;
-    f.strokeStyle = rnd() < 0.5 ? "rgba(255, 255, 255, 0.38)" : "rgba(100, 116, 139, 0.20)";
-    f.lineWidth = 1 + rnd() * 1.6;
+    const len = 14 + rnd() * 46;
+    const t = rnd();
+    f.strokeStyle = t < 0.55 ? "rgba(255, 255, 255, 0.55)" : t < 0.8 ? "rgba(190, 199, 210, 0.42)" : "rgba(120, 132, 148, 0.22)";
+    f.lineWidth = 1 + rnd() * 2.2;
     f.beginPath();
     f.moveTo(x, y);
     f.quadraticCurveTo(x + Math.cos(a) * len * 0.5 + 6, y + Math.sin(a) * len * 0.5 - 4, x + Math.cos(a) * len, y + Math.sin(a) * len);
     f.stroke();
   }
+  // Deep stop-and-turn scrapes (short bright curls)
+  for (let i = 0; i < 120; i++) {
+    const x = rnd() * w;
+    const y = rnd() * h;
+    const a = rnd() * Math.PI * 2;
+    f.strokeStyle = "rgba(255, 255, 255, 0.7)";
+    f.lineWidth = 2 + rnd() * 1.5;
+    f.beginPath();
+    f.arc(x, y, 5 + rnd() * 9, a, a + 1.2 + rnd() * 1.4);
+    f.stroke();
+  }
 
-  const gloss = makeZamCanvas(w, h);
-  return { frost, gloss, grid: sim.zamGrid, lastSeq: 0, finished: false };
+  const clear = makeZamCanvas(w, h);
+  // Half-resolution sheen/sparkle layer (soft sparkles + light wash scale up cleanly, ~4x cheaper on mobile)
+  const sheen = makeZamCanvas(w * ZAM_SHEEN_SCALE, h * ZAM_SHEEN_SCALE);
+
+  // Fixed sparkle sites on the ice (twinkle phase/size vary per site)
+  const sparkles = [];
+  for (let i = 0; i < 520; i++) {
+    sparkles.push({ x: rnd() * w, y: rnd() * h, ph: rnd() * Math.PI * 2, sp: 2.2 + rnd() * 3.2, sz: 2 + Math.floor(rnd() * 3) });
+  }
+  return { frost, clear, sheen, sparkles, grid: sim.zamGrid, lastSeq: 0, finished: false };
 }
 
 function zamStrokePath(c, sim, st) {
@@ -3085,14 +3145,14 @@ function drawZamboniFrostMask(ctx, sim) {
   }
   const strokes = sim.zamStrokes || [];
   const f = m.frost.getContext("2d");
-  const g = m.gloss.getContext("2d");
+  const cl = m.clear.getContext("2d");
 
   if (sim.zamFinishedClear && !m.finished) {
-    // Level complete: the whole sheet gleams
+    // Level complete: the whole sheet is freshly resurfaced and gleams
     f.clearRect(0, 0, m.frost.width, m.frost.height);
-    g.clearRect(0, 0, m.gloss.width, m.gloss.height);
-    g.fillStyle = "rgba(125, 211, 252, 0.16)";
-    g.fillRect(0, 0, m.gloss.width, m.gloss.height);
+    cl.globalCompositeOperation = "source-over";
+    cl.fillStyle = "#ffffff";
+    cl.fillRect(0, 0, m.clear.width, m.clear.height);
     m.finished = true;
   }
 
@@ -3101,38 +3161,115 @@ function drawZamboniFrostMask(ctx, sim) {
     f.save();
     f.lineCap = "round";
     f.lineJoin = "round";
-    g.save();
-    g.lineCap = "round";
-    g.lineJoin = "round";
+    cl.save();
+    cl.lineCap = "round";
+    cl.lineJoin = "round";
+    cl.setTransform(1, 0, 0, 1, 0, 0);
+    cl.globalCompositeOperation = "source-over";
+    cl.strokeStyle = "#ffffff";
     for (const st of strokes) {
       if (st.seq <= m.lastSeq) continue;
-      // Glossy resurfaced track (wet sheen + subtle highlight) painted under the frost
-      g.globalCompositeOperation = "source-over";
-      g.strokeStyle = "rgba(125, 211, 252, 0.20)";
-      g.lineWidth = st.w;
-      zamStrokePath(g, sim, st);
-      g.strokeStyle = "rgba(255, 255, 255, 0.16)";
-      g.lineWidth = st.w * 0.34;
-      zamStrokePath(g, sim, st);
+      // Record the resurfaced swath (opaque mask; repainting never accumulates tint)
+      cl.lineWidth = st.w;
+      zamStrokePath(cl, sim, st);
+      cl.stroke();
 
       // Erase frost: soft feathered edge first, then the clean full-width blade sweep
       f.globalCompositeOperation = "destination-out";
       f.strokeStyle = "rgba(0, 0, 0, 0.45)";
       f.lineWidth = st.w + 7;
       zamStrokePath(f, sim, st);
+      f.stroke();
       f.strokeStyle = "rgba(0, 0, 0, 1)";
       f.lineWidth = st.w;
       zamStrokePath(f, sim, st);
+      f.stroke();
       m.lastSeq = st.seq;
     }
     f.restore();
-    g.restore();
+    cl.restore();
+  }
+
+  // Subtle sparkling wet-ice finish, only where the frost has been cleared.
+  // Static sheen (wash + reflection bands) is cached; the animated layer is refreshed at ~30 Hz.
+  const W = m.sheen.width;
+  const H = m.sheen.height;
+  if (!m.sheenBase) {
+    m.sheenBase = makeZamCanvas(W, H); // same half-res size as the sheen layer
+    const sb = m.sheenBase.getContext("2d");
+    sb.fillStyle = "rgba(255, 255, 255, 0.10)";
+    sb.fillRect(0, 0, W, H);
+    sb.fillStyle = "rgba(255, 255, 255, 0.08)";
+    for (let k = -H; k < W + H; k += 150) {
+      sb.beginPath();
+      sb.moveTo(k, 0);
+      sb.lineTo(k + 26, 0);
+      sb.lineTo(k + 26 - H * 0.35, H);
+      sb.lineTo(k - H * 0.35, H);
+      sb.closePath();
+      sb.fill();
+    }
+  }
+  const sh = m.sheen.getContext("2d");
+  const nowMs = (typeof performance !== "undefined" ? performance.now() : Date.now());
+  const dirtySheen = m.sheenAt == null || nowMs - m.sheenAt >= 33;
+  if (dirtySheen) {
+  m.sheenSeq = m.lastSeq;
+  m.sheenFinished = m.finished;
+  m.sheenAt = nowMs;
+  sh.setTransform(1, 0, 0, 1, 0, 0);
+  sh.globalCompositeOperation = "source-over";
+  sh.clearRect(0, 0, W, H);
+  sh.drawImage(m.sheenBase, 0, 0);
+  sh.setTransform(ZAM_SHEEN_SCALE, 0, 0, ZAM_SHEEN_SCALE, 0, 0);
+  const t = sim.elapsed || 0;
+  for (const s of m.sparkles) {
+    const tw = Math.sin(t * s.sp + s.ph);
+    if (tw < 0.55) continue;
+    const a = (tw - 0.55) / 0.45;
+    const r = s.sz + 1 + (a > 0.6 ? 1 : 0);
+    // soft silver halo so each twinkle reads on the white ice without tinting the paint
+    sh.fillStyle = "rgba(148, 163, 184, " + (0.22 * a).toFixed(2) + ")";
+    sh.fillRect(s.x - r - 1, s.y - r - 1, r * 2 + 3, r * 2 + 3);
+    sh.fillStyle = "rgba(255, 255, 255, " + (0.75 + 0.25 * a).toFixed(2) + ")";
+    sh.fillRect(s.x - r, s.y - 0.5, r * 2 + 1, 1.5);
+    sh.fillRect(s.x - 0.5, s.y - r, 1.5, r * 2 + 1);
+    if (a > 0.75) {
+      sh.fillStyle = "rgba(186, 230, 253, 0.55)";
+      sh.fillRect(s.x - 0.5, s.y - 0.5, 1.5, 1.5);
+    }
+  }
+  sh.setTransform(1, 0, 0, 1, 0, 0);
+  sh.globalCompositeOperation = "destination-in";
+  sh.imageSmoothingEnabled = true;
+  sh.drawImage(m.clear, 0, 0, W, H);
+  sh.globalCompositeOperation = "source-over";
   }
 
   ctx.save();
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(m.gloss, sim.rinkLeft, sim.rinkTop, sim.iceW, sim.iceH);
+  ctx.drawImage(m.sheen, sim.rinkLeft, sim.rinkTop, sim.iceW, sim.iceH);
   ctx.drawImage(m.frost, sim.rinkLeft, sim.rinkTop, sim.iceW, sim.iceH);
+
+  // Faint crisp wet towel edge right behind the rear conditioner (freshly flooded sheet)
+  const z = sim.zamboni;
+  if (z && !sim.zamFinishedClear && z.enteredIce) {
+    const back = z.length * 0.5 + 15;
+    const bx = z.x - Math.cos(z.angle) * back;
+    const by = z.y - Math.sin(z.angle) * back;
+    const bw = (sim.zamCondW || z.width + 10) * 0.5 - 3;
+    const nx = -Math.sin(z.angle);
+    const ny = Math.cos(z.angle);
+    const ox = -Math.cos(z.angle) * 3;
+    const oy = -Math.sin(z.angle) * 3;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(bx + ox + nx * bw, by + oy + ny * bw);
+    ctx.lineTo(bx + ox - nx * bw, by + oy - ny * bw);
+    ctx.stroke();
+  }
   ctx.imageSmoothingEnabled = false;
   ctx.restore();
 }
