@@ -2024,3 +2024,13 @@ html, body, #app {
   .hud-actions { padding: 2px; gap: 3px; flex-shrink: 0; }
   .hud-btn { width: 24px; height: 24px; font-size: 12px; }
 }
+
+
+/* HD-27: Lineup sub-menu button inside Season & Skills hubs */
+.sub-lineup-btn {
+  display: block; width: 100%; margin: 0 0 12px; padding: 11px 14px;
+  text-align: center; font-weight: 800; letter-spacing: 0.4px;
+}
+.pregame-bar.edit-only { justify-content: flex-start; }
+.pregame-bar.edit-only .pregame-meta { width: 100%; }
+#btn-skills-lineup.sub-lineup-btn { margin: 0 0 10px; }

@@ -459,6 +459,12 @@ function compareByLastName(a, b) {
   return (a.number || 0) - (b.number || 0);
 }
 
+// HD-27: Lineup lives inside Quick Game, Season and Skills (no top-level main-menu Lineup button).
+// editOnly = opened from the Season / Skills hub just to check or change starters (no Drop Puck).
+function openEditLineup(backScreen, kicker) {
+  openPregameLineup({ mode: "edit", editOnly: true, backScreen, kicker });
+}
+
 function openPregameLineup(opts) {
   state.pendingLaunch = opts || null;
   state.swapPick = null;
@@ -473,6 +479,7 @@ function renderLineup() {
   if (backBtn) {
     if (pl?.backScreen === "quick") { backBtn.textContent = "← Rinks"; backBtn.setAttribute("data-back", "quick"); }
     else if (pl?.backScreen === "season") { backBtn.textContent = "← Season"; backBtn.setAttribute("data-back", "season"); }
+    else if (pl?.backScreen === "skills") { backBtn.textContent = "← Skills"; backBtn.setAttribute("data-back", "skills"); }
     else { backBtn.textContent = "← Menu"; backBtn.setAttribute("data-back", "menu"); }
   }
   const titleEl = $("lineup-title");
@@ -480,7 +487,13 @@ function renderLineup() {
   const kickerEl = $("lineup-matchup-kicker");
   const subEl = $("lineup-matchup-sub");
   const dropBtn = $("btn-lineup-drop-puck");
-  if (pl) {
+  const preBar = $("lineup-pregame-bar");
+  if (preBar) preBar.classList.toggle("edit-only", !!pl?.editOnly);
+  if (dropBtn) dropBtn.classList.toggle("hidden", !!pl?.editOnly);
+  if (pl?.editOnly) {
+    if (kickerEl) kickerEl.textContent = pl.kicker || "TEAM LINEUP";
+    if (subEl) subEl.textContent = "Saved starters ready · Changes carry into Quick Game & Season";
+  } else if (pl) {
     const rink = RINK_BY_ID[pl.rinkId] || RINKS[0];
     if (kickerEl) kickerEl.textContent = pl.kicker || "QUICK GAME · PRE-GAME LINEUP";
     if (subEl) subEl.textContent = pl.sub || `${rink.name} vs ${rink.opponent.name}`;
@@ -1515,7 +1528,6 @@ $("btn-start-game").onclick = () => { sound.unlock(); showScreen("menu"); };
 $("btn-menu-mute").onclick = toggleMute;
 $("nav-quick").onclick = () => showScreen("quick");
 $("nav-season").onclick = () => showScreen("season");
-$("nav-lineup").onclick = () => { state.pendingLaunch = null; state.swapPick = null; state.poppedIds.clear(); showScreen("lineup"); };
 $("nav-skills").onclick = () => showScreen("skills");
 
 document.querySelectorAll("[data-back]").forEach((btn) => {
@@ -1525,6 +1537,9 @@ document.querySelectorAll("[data-back]").forEach((btn) => {
     showScreen(dest);
   };
 });
+
+$("btn-season-lineup").onclick = () => openEditLineup("season", "NCHL SEASON · TEAM LINEUP");
+$("btn-skills-lineup").onclick = () => openEditLineup("skills", "SKILLS CHALLENGE · TEAM LINEUP");
 
 $("btn-play-quick").onclick = () => {
   const rink = RINK_BY_ID[state.prefs.rinkId] || RINKS[0];
@@ -1545,9 +1560,10 @@ $("btn-lineup-drop-puck").onclick = () => {
   if (pl && pl.mode === "season") {
     state.activeSeasonGameIndex = pl.seasonGameIndex;
     launchGame({ mode: "season", rinkId: pl.rinkId });
-  } else {
-    launchGame({ mode: "quick", rinkId: pl?.rinkId || state.prefs.rinkId });
+  } else if (pl && pl.mode === "quick") {
+    launchGame({ mode: "quick", rinkId: pl.rinkId || state.prefs.rinkId });
   }
+  // HD-27: no standalone locker-room launch — Lineup only starts games from Quick Game / Season.
 };
 $("btn-reset-slot").onclick = () => {
   if (!state.confirmResetSlot) {
