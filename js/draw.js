@@ -409,6 +409,11 @@ export function drawGame(ctx, canvas, sim) {
     drawPuckHalo(g, sim.puck);
     drawPuck(g, sim.puck);
   }
+  // HD-38: #47 blue-line charge energy around his stick blade + puck, above the yellow puck halo
+  if (sim.puck && sim.puck.ownerId && sim.isBlueShotCharging) {
+    const bs = sim.skaters.find((k) => k.id === sim.puck.ownerId);
+    if (bs && sim.isBlueShotCharging(bs)) drawBlueChargePuckCluster(g, sim, bs);
+  }
 
   // 7. Crisp 16-bit Pixel Sparks (blue line energy, hits, goals, cones, snow spray)
   for (const sp of sim.sparks) {
@@ -4414,16 +4419,21 @@ export function drawSkater(ctx, sim, s) {
 
   }
 
-  // #47 Benjamin Brenner Blue-Line Hadouken 16-bit Pixel Aura!
+  // #47 Benjamin Brenner Blue-Line Hadouken aura (HD-38): glowing electric-blue body aura,
+  // drawn UNDER the sprite while he charges / winds up a shot on the offensive blue line.
   const sr0 = r * spriteScale;
-  if (s.blueSparkActive) {
-    const pulse = Math.round(Math.sin(sim.elapsed * 22) * 3);
-    ctx.strokeStyle = "#38bdf8";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(-(sr0 + 9 + pulse), footY - 9, (sr0 + 9 + pulse) * 2, 16);
-    ctx.fillStyle = "#e0f2fe";
-    ctx.fillRect(-(sr0 + 11 + pulse), footY - 3, 4, 4);
-    ctx.fillRect((sr0 + 7 + pulse), footY - 3, 4, 4);
+  const blueCharging = !!(s.traits && s.traits.blueLineHadouken && sim.isBlueShotCharging && sim.isBlueShotCharging(s));
+  if (blueCharging) {
+    drawBlueChargeAuraBack(ctx, sim, s, sr0, footY);
+  } else if (s.blueSparkActive) {
+    // subtle "armed on the blue line" pixel glints at his skates (no full aura until he shoots)
+    const tw = Math.floor((sim.elapsed || 0) * 10);
+    ctx.fillStyle = "#7dd3fc";
+    for (let i = 0; i < 3; i++) {
+      const a = (tw + i * 2) % 6;
+      const gx = Math.round(-sr0 - 6 + i * (sr0 + 6) + ((a % 2) ? 2 : 0));
+      ctx.fillRect(gx, footY - 4 - (a % 3) * 2, 3, 3);
+    }
   }
 
   if (s.onFire) {
@@ -4589,6 +4599,9 @@ export function drawSkater(ctx, sim, s) {
     ctx.fillRect(-10, -18, 20, 20);
   }
 
+  // HD-38: crackling sparkles + stick/puck energy cluster drawn OVER the sprite while charging
+  if (blueCharging) drawBlueChargeAuraFront(ctx, sim, s, sr0, footY);
+
   ctx.restore();
 
   // Crisp 16-bit GBA jersey number tag above player (high-contrast pixel outline)
@@ -4609,6 +4622,286 @@ export function drawSkater(ctx, sim, s) {
   // HD-33: opponents show bold team-colored number tags (dark outline keeps them crisp on white ice)
   ctx.fillStyle = isHogs ? "#ffffff" : (kit.numberColor || "#fde047");
   ctx.fillText(numStr, numX, numY);
+  ctx.restore();
+}
+
+
+// =========================================================================
+// HD-38: #47 BENJAMIN BLUE-LINE SHOT — sparkly charge aura + blue fireball
+// =========================================================================
+function hd38Hash(i) {
+  const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+function drawPixelGlint(ctx, x, y, size, col) {
+  const s = Math.max(1, Math.round(size));
+  x = Math.round(x); y = Math.round(y);
+  ctx.fillStyle = col;
+  ctx.fillRect(x - s * 2, y, s * 4 + 1, 1 + (s > 2 ? 1 : 0));
+  ctx.fillRect(x, y - s * 2, 1 + (s > 2 ? 1 : 0), s * 4 + 1);
+  if (s >= 2) {
+    ctx.fillRect(x - 1, y - 1, 3, 3);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(x, y, 1, 1);
+  }
+}
+
+function blueChargeLevel(sim, s) {
+  const w = s.blueWindup;
+  if (w) return Math.max(0.3, Math.min(1, w.t / 0.36));
+  return Math.max(0.3, Math.min(1, s.blueChargeGlow || s.charge || 0.3));
+}
+
+function drawBlueChargeAuraBack(ctx, sim, s, sr0, footY) {
+  const t = sim.elapsed || 0;
+  const lvl = blueChargeLevel(sim, s);
+  const cy = footY - sr0 * 0.95;
+  const pulse = Math.sin(t * 22) * 1.5;
+  const R = sr0 + 14 + lvl * 9 + pulse;
+  ctx.save();
+  // deep cobalt outer halo so the aura reads on bright white ice
+  const g = ctx.createRadialGradient(0, cy, sr0 * 0.45, 0, cy, R + 6);
+  g.addColorStop(0, "rgba(56, 189, 248, " + (0.30 + 0.15 * lvl).toFixed(3) + ")");
+  g.addColorStop(0.5, "rgba(37, 99, 235, " + (0.34 + 0.16 * lvl).toFixed(3) + ")");
+  g.addColorStop(0.8, "rgba(29, 78, 216, " + (0.30 + 0.14 * lvl).toFixed(3) + ")");
+  g.addColorStop(1, "rgba(29, 78, 216, 0)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(0, cy, R + 6, (R + 6) * 1.06, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // pulsing electric-blue pixel rings
+  for (let ring = 0; ring < 2; ring++) {
+    const rr = R - ring * 6;
+    ctx.strokeStyle = ring === 0 ? "rgba(29, 78, 216, 0.85)" : "rgba(56, 189, 248, 0.95)";
+    ctx.lineWidth = ring === 0 ? 3 : 2;
+    ctx.setLineDash([5, 4]);
+    ctx.lineDashOffset = (ring ? -1 : 1) * t * 40;
+    ctx.beginPath();
+    ctx.ellipse(0, cy, rr, rr * 1.05, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+function drawBlueChargeAuraFront(ctx, sim, s, sr0, footY) {
+  const t = sim.elapsed || 0;
+  const lvl = blueChargeLevel(sim, s);
+  const cy = footY - sr0 * 0.95;
+  const puck = sim.puck;
+  const px = puck ? puck.x - s.x : s.dirX * (sr0 + 7);
+  const py = puck ? puck.y - s.y : s.dirY * (sr0 + 7);
+  ctx.save();
+
+  // orbiting 4-point sparkles around the body, spiralling inward as the charge builds
+  const orbit = 12;
+  for (let i = 0; i < orbit; i++) {
+    const dir = i % 2 ? -1 : 1;
+    const a = t * (3.0 + lvl * 2.5) * dir + (i / orbit) * Math.PI * 2;
+    const tw = hd38Hash(i * 13 + Math.floor(t * 12));
+    const rr = (sr0 + 18 - lvl * 5) * (0.86 + tw * 0.22);
+    const x = Math.cos(a) * rr;
+    const y = cy + Math.sin(a) * rr * 1.0;
+    const size = 2 + Math.round(tw * 1.5 + lvl * 0.8);
+    // dark-blue backing pixel keeps each glint crisp on white ice
+    ctx.fillStyle = "rgba(30, 58, 138, 0.75)";
+    ctx.fillRect(Math.round(x) - size - 1, Math.round(y) - 1, size * 2 + 3, 3);
+    ctx.fillRect(Math.round(x) - 1, Math.round(y) - size - 1, 3, size * 2 + 3);
+    drawPixelGlint(ctx, x, y, size, tw > 0.6 ? "#ffffff" : tw > 0.3 ? "#bae6fd" : "#0ea5e9");
+  }
+
+  // crackling energy arcs from body to stick/puck
+  ctx.lineWidth = 2;
+  for (let k = 0; k < 3; k++) {
+    const seed = Math.floor(t * 20) + k * 5;
+    if (hd38Hash(seed) < 0.25) continue;
+    ctx.strokeStyle = k === 1 ? "#ffffff" : "#0284c7";
+    ctx.beginPath();
+    const sx = (hd38Hash(seed + 1) - 0.5) * sr0 * 1.2;
+    const sy = cy + (hd38Hash(seed + 2) - 0.5) * sr0;
+    ctx.moveTo(sx, sy);
+    for (let j = 1; j <= 3; j++) {
+      const f = j / 3;
+      const jx = (hd38Hash(seed + j * 3) - 0.5) * 9 * (j < 3 ? 1 : 0);
+      const jy = (hd38Hash(seed + j * 3 + 1) - 0.5) * 9 * (j < 3 ? 1 : 0);
+      ctx.lineTo(sx + (px - sx) * f + jx, sy + (py - sy) * f + jy);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawBlueChargePuckCluster(ctx, sim, s) {
+  const t = sim.elapsed || 0;
+  const lvl = blueChargeLevel(sim, s);
+  const px = sim.puck.x, py = sim.puck.y;
+  ctx.save();
+  // cobalt halo behind the cluster (normal blend so it stays saturated on white ice)
+  const cr = 17 + lvl * 10 + Math.sin(t * 26) * 1.5;
+  const cg = ctx.createRadialGradient(px, py, 2, px, py, cr);
+  cg.addColorStop(0, "rgba(224, 242, 254, 0.85)");
+  cg.addColorStop(0.3, "rgba(56, 189, 248, " + (0.62 + 0.2 * lvl).toFixed(3) + ")");
+  cg.addColorStop(0.65, "rgba(37, 99, 235, " + (0.42 + 0.2 * lvl).toFixed(3) + ")");
+  cg.addColorStop(1, "rgba(29, 78, 216, 0)");
+  ctx.fillStyle = cg;
+  ctx.beginPath();
+  ctx.arc(px, py, cr, 0, Math.PI * 2);
+  ctx.fill();
+
+  // swirling pixel energy arms converging onto the blade & puck
+  for (let k = 0; k < 4; k++) {
+    for (let j = 0; j < 6; j++) {
+      const f = j / 6;
+      const a = t * 7.5 + (k / 4) * Math.PI * 2 + f * 1.8;
+      const rr = (20 + lvl * 7) * (1 - f * 0.82) + 3;
+      const sz = j > 3 ? 4 : 3;
+      const x = Math.round(px + Math.cos(a) * rr - sz / 2), y = Math.round(py + Math.sin(a) * rr * 0.82 - sz / 2);
+      ctx.fillStyle = "#1e3a8a";
+      ctx.fillRect(x - 1, y - 1, sz + 2, sz + 2);
+      ctx.fillStyle = k % 2 === 0 ? "#ffffff" : "#7dd3fc";
+      ctx.fillRect(x, y, sz, sz);
+    }
+  }
+  // sparks pulled in from around the stick toward the puck
+  for (let i = 0; i < 8; i++) {
+    const cyc = (t * 2.0 + i / 8) % 1;
+    const a = i * 0.8 + Math.floor(t * 2.0 + i / 8) * 0.7;
+    const rr = 36 * (1 - cyc) + 5;
+    const x = Math.round(px + Math.cos(a) * rr), y = Math.round(py + Math.sin(a) * rr * 0.85);
+    ctx.fillStyle = "#1e40af";
+    ctx.fillRect(x - 1, y - 1, 5, 5);
+    ctx.fillStyle = i % 2 ? "#f0f9ff" : "#38bdf8";
+    ctx.fillRect(x, y, 3, 3);
+  }
+  for (let i = 0; i < 5; i++) {
+    const tw = hd38Hash(i * 31 + Math.floor(t * 14));
+    if (tw < 0.25) continue;
+    const a = (i / 5) * Math.PI * 2 - t * 2;
+    const rr = 10 + tw * 7;
+    drawPixelGlint(ctx, px + Math.cos(a) * rr, py + Math.sin(a) * rr * 0.85, 2 + Math.round(tw * 1.5), tw > 0.6 ? "#ffffff" : "#e0f2fe");
+  }
+  // bright core flash on the puck itself
+  const fl = 0.6 + 0.4 * Math.sin(t * 28);
+  ctx.fillStyle = "rgba(255, 255, 255, " + (0.55 * fl + 0.25).toFixed(3) + ")";
+  ctx.beginPath();
+  ctx.arc(px, py, 3.5 + lvl * 1.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function hd38FlameTongue(ctx, len, wid, col, alpha) {
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(wid * 0.2, -wid);
+  ctx.quadraticCurveTo(-len * 0.45, -wid * 1.15, -len, 0);
+  ctx.quadraticCurveTo(-len * 0.45, wid * 1.15, wid * 0.2, wid);
+  ctx.closePath();
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+function drawBlueFireTrailFlames(ctx, puck, path, prog) {
+  const t = (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
+  const n = path.length;
+  ctx.save();
+  for (let i = 1; i < n; i += 2) {
+    const q = path[i];
+    const nx = path[Math.min(n - 1, i + 1)];
+    const pr = path[i - 1];
+    const ang = Math.atan2(nx.y - pr.y, nx.x - pr.x);
+    const f = prog[i];
+    const flick = hd38Hash(i * 3 + Math.floor(t * 24));
+    const side = (i % 4 === 0 ? 1 : -1);
+    ctx.save();
+    ctx.translate(q.x, q.y);
+    ctx.rotate(ang + side * (0.45 + flick * 0.45));
+    const len = (12 + 20 * f) * (0.7 + flick * 0.5);
+    hd38FlameTongue(ctx, len, 4 + 5 * f, i % 4 === 0 ? "#0ea5e9" : "#1d4ed8", 0.7 * (0.3 + 0.7 * f) * Math.min(1, q.a + 0.3));
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawBlueFireball(ctx, puck) {
+  const px = puck.x, py = puck.y;
+  const t = (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
+  const vx = puck.vx || 0, vy = puck.vy || 0;
+  const ang = Math.hypot(vx, vy) > 1 ? Math.atan2(vy, vx) : -Math.PI / 2;
+  const fr = Math.floor(t * 30);
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(ang);
+
+  // outer cobalt glow (normal blend keeps it rich blue on white ice)
+  const glow = ctx.createRadialGradient(-6, 0, 3, -8, 0, 38);
+  glow.addColorStop(0, "rgba(186, 230, 253, 0.9)");
+  glow.addColorStop(0.35, "rgba(56, 189, 248, 0.7)");
+  glow.addColorStop(0.7, "rgba(37, 99, 235, 0.42)");
+  glow.addColorStop(1, "rgba(29, 78, 216, 0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(-8, 0, 38, 0, Math.PI * 2);
+  ctx.fill();
+
+  // trailing flame tongues (behind = -x): deep cobalt outer, cyan mid, icy core
+  const tongues = [
+    { off: 0, col: "#1e3a8a", w: 17, l: 60 },
+    { off: 0, col: "#1d4ed8", w: 14.5, l: 54 },
+    { off: -0.40, col: "#1d4ed8", w: 8.5, l: 42 },
+    { off: 0.40, col: "#1d4ed8", w: 8.5, l: 42 },
+    { off: 0, col: "#0284c7", w: 11, l: 44 },
+    { off: -0.20, col: "#0ea5e9", w: 6.5, l: 34 },
+    { off: 0.20, col: "#0ea5e9", w: 6.5, l: 34 },
+    { off: 0, col: "#38bdf8", w: 7.5, l: 32 },
+    { off: 0, col: "#e0f2fe", w: 4, l: 22 },
+  ];
+  tongues.forEach((tg, i) => {
+    const flick = hd38Hash(i * 11 + fr);
+    ctx.save();
+    ctx.rotate(tg.off + (flick - 0.5) * 0.26);
+    hd38FlameTongue(ctx, tg.l * (0.8 + flick * 0.38), tg.w * (0.86 + flick * 0.24), tg.col, 0.95);
+    ctx.restore();
+  });
+
+  // fireball head: layered circles, white-hot core
+  const headFlick = hd38Hash(fr + 3);
+  ctx.fillStyle = "#172554";
+  ctx.beginPath(); ctx.arc(0, 0, 19.5 + headFlick * 1.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#1d4ed8";
+  ctx.beginPath(); ctx.arc(0, 0, 17.5 + headFlick, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#2563eb";
+  ctx.beginPath(); ctx.arc(1, 0, 14.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#0ea5e9";
+  ctx.beginPath(); ctx.arc(2, 0, 11.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#7dd3fc";
+  ctx.beginPath(); ctx.arc(3, 0, 8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath(); ctx.arc(3.5, 0, 5, 0, Math.PI * 2); ctx.fill();
+  // pixel flame licks licking backward around the head
+  for (let i = 0; i < 8; i++) {
+    const flick = hd38Hash(i * 17 + fr);
+    if (flick < 0.25) continue;
+    const a = Math.PI * 0.5 + (i / 7) * Math.PI;
+    const rr = 16 + flick * 7;
+    ctx.fillStyle = "#1e3a8a";
+    const sz = flick > 0.6 ? 5 : 4;
+    ctx.fillRect(Math.round(Math.cos(a) * rr - sz / 2) - 1, Math.round(Math.sin(a) * rr - sz / 2) - 1, sz + 2, sz + 2);
+    ctx.fillStyle = flick > 0.7 ? "#e0f2fe" : "#38bdf8";
+    ctx.fillRect(Math.round(Math.cos(a) * rr - sz / 2), Math.round(Math.sin(a) * rr - sz / 2), sz, sz);
+  }
+  // flying sparks streaming behind
+  for (let i = 0; i < 7; i++) {
+    const flick = hd38Hash(i * 23 + fr * 2);
+    const bx = -26 - flick * 34 - i * 4;
+    const by = (hd38Hash(i * 5 + fr) - 0.5) * 34;
+    const sz = flick > 0.5 ? 4 : 3;
+    ctx.fillStyle = "#1e3a8a";
+    ctx.fillRect(Math.round(bx) - 1, Math.round(by) - 1, sz + 2, sz + 2);
+    ctx.fillStyle = i % 2 ? "#ffffff" : "#7dd3fc";
+    ctx.fillRect(Math.round(bx), Math.round(by), sz, sz);
+  }
   ctx.restore();
 }
 
@@ -4678,6 +4971,7 @@ function drawPuckTrail(ctx, puck) {
   ribbon(hadouken ? 0.34 : hard ? 0.30 : 0.24, style.core, 0.96);
 
   if (hadouken) {
+    drawBlueFireTrailFlames(ctx, puck, path, prog);
     // Crisp pixel spark flashes along the beam
     for (let i = 0; i < n; i += 2) {
       const q = path[i];
@@ -4695,16 +4989,11 @@ function drawPuck(ctx, puck) {
   const px = puck.x;
   const py = puck.y;
   ctx.save();
-  if (puck.hadouken) {
-    // Electric-blue Hadouken aura around the puck
-    const g = ctx.createRadialGradient(px, py, 2, px, py, 16);
-    g.addColorStop(0, "rgba(255, 255, 255, 0.95)");
-    g.addColorStop(0.42, "rgba(56, 189, 248, 0.85)");
-    g.addColorStop(1, "rgba(37, 99, 235, 0)");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(px, py, 16, 0, Math.PI * 2);
-    ctx.fill();
+  if (puck.hadouken && !puck.ownerId) {
+    // HD-38: the puck becomes a blazing blue fireball (SF2 hadouken vibe)
+    drawBlueFireball(ctx, puck);
+    ctx.restore();
+    return;
   }
   // Round vulcanized hockey puck (flat disk perspective + sidewall + sheen)
   const r = Math.max(4.5, puck.r);

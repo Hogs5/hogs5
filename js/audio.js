@@ -126,6 +126,12 @@ class SoundEngine {
     this.tone(140, 0.36, "triangle", 0.16, 420);
     this.noise(0.26, 1900, 0.12, 1.8);
   }
+  // HD-38: #47 blue-line wind-up — rising electric charge shimmer (SFX only)
+  blueCharge() {
+    this.tone(180, 0.34, "sawtooth", 0.07, 720);
+    this.tone(540, 0.3, "triangle", 0.05, 1320);
+    this.noise(0.3, 3200, 0.035, 2.2);
+  }
   hit(big = false) {
     this.tone(big ? 115 : 150, big ? 0.19 : 0.11, "square", big ? 0.18 : 0.11, 45);
     this.noise(big ? 0.16 : 0.09, big ? 520 : 880, big ? 0.16 : 0.09, 1.0);

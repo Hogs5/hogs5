@@ -20,6 +20,10 @@ import { sound } from "./audio.js";
 
 // HD-20: kids skate ~14% faster everywhere (5v5, 3v3, OT, Skills). Relative HOG_TRAITS preserved.
 const SKATE_SPEED_SCALE = 1.14;
+// HD-38 #47 blue-line shot: half-width of the offensive blue-line band (px) and the minimum
+// wind-up beat so the blue sparkly aura is always clearly visible before the blue fireball launches.
+const HD38_BLUE_BAND = 28;
+const HD38_BLUE_WINDUP = 0.36;
 // HD-26: stamina removed entirely. Skating gets a quick baseline for everyone plus an extra
 // top gear that grows with the hidden skate rating, so slow kids stay snappy and fast kids pull away.
 // pace(k) = 1.26 + 0.50 * max(0, k - 1.0)  -> k=0.96..0.98: x1.26, k=1.08: x1.30, k=1.28: x1.40
@@ -401,6 +405,8 @@ export class HogsSim {
       oneTimerWindow: 0,
       catchTimer: 0,
       blueSparkActive: false,
+      blueWindup: null,
+      blueChargeGlow: 0,
       streakGoals: 0,
       onFire: false,
       stridePhase: Math.random() * Math.PI * 2,
@@ -437,6 +443,8 @@ export class HogsSim {
       s.hitStagger = 0;
       s.catchTimer = 0;
       s.blueSparkActive = false;
+      s.blueWindup = null;
+      s.blueChargeGlow = 0;
       const sign = s.team === "hogs" ? 1 : -1; // Hogs below (+y) facing UP (-y)
       s.dirX = 0;
       s.dirY = -sign;
@@ -903,8 +911,74 @@ export class HogsSim {
     }
   }
 
+  // HD-38: #47 Benjamin's blue power shot lives ONLY on the OFFENSIVE blue line (the attacking
+  // zone's blue line: top blue line for the Hogs, who always attack the top net). The defensive
+  // blue line, neutral zone, slot, etc. never trigger it.
   isOnBlueLine(skater) {
-    return Math.abs(skater.y - this.blueTopY) <= 28 || Math.abs(skater.y - this.blueBotY) <= 28;
+    if (!skater) return false;
+    if (this.mode === "skills_shootout" || this.phase === "shootout") return false;
+    const offY = skater.team === "hogs" ? this.blueTopY : this.blueBotY;
+    return Math.abs(skater.y - offY) <= HD38_BLUE_BAND;
+  }
+
+  // HD-38: true while #47 is winding up / charging his blue-line shot (aura is showing).
+  isBlueShotCharging(s) {
+    if (!s || !s.traits || !s.traits.blueLineHadouken) return false;
+    if (s.blueWindup) return true;
+    return !!(s.blueSparkActive && s.charge > 0 && this.puck && this.puck.ownerId === s.id);
+  }
+
+  clearBlueWindup(s) {
+    s.blueWindup = null;
+    s.blueChargeGlow = 0;
+  }
+
+  // HD-38: advance #47's blue-line wind-up. The shot only launches once the sparkly aura has
+  // been clearly visible for at least HD38_BLUE_WINDUP seconds (quick taps included).
+  stepBlueWindup(s, dt) {
+    const w = s.blueWindup;
+    if (!w) { s.blueChargeGlow = 0; return; }
+    const hasPuck = this.puck && this.puck.ownerId === s.id;
+    if (!hasPuck || s.stunTimer > 0 || (this.phase !== "play" && this.phase !== "shootout")) {
+      this.clearBlueWindup(s);
+      s.charge = 0;
+      return;
+    }
+    w.t += dt;
+    const onLine = this.isOnBlueLine(s);
+    const stillHeld = w.byPlayer && this.input.shootHeld && !this.input.shootCancel;
+    if (stillHeld && !onLine) {
+      // skated off the offensive blue line while still holding: back to a normal charged shot
+      this.clearBlueWindup(s);
+      return;
+    }
+    if (!stillHeld) w.released = true;
+    else s.charge = Math.min(1, s.charge + dt * 4.2);
+    if (w.released && !onLine) {
+      // released / AI, but drifted out of the blue-line band: normal shot, no fireball
+      const charge = Math.max(w.charge, s.charge);
+      this.clearBlueWindup(s);
+      s.charge = 0;
+      this.fireShot(s, charge, false);
+      return;
+    }
+    s.charge = Math.max(s.charge, 0.3); // keep the slapshot wind-up pose during the beat
+    s.blueChargeGlow = Math.min(1, w.t / HD38_BLUE_WINDUP);
+    // crackling energy sparks converging on the stick / puck while charging
+    if (Math.random() < 0.7) {
+      const px = this.puck.x, py = this.puck.y;
+      const a = Math.random() * Math.PI * 2;
+      const d = 16 + Math.random() * 18;
+      this.sparks.push({ x: px + Math.cos(a) * d, y: py + Math.sin(a) * d, vx: -Math.cos(a) * 70, vy: -Math.sin(a) * 70, color: Math.random() < 0.5 ? "#e0f2fe" : "#38bdf8", ttl: 0.22 + Math.random() * 0.12 });
+    }
+    if (w.released && w.t >= HD38_BLUE_WINDUP) {
+      const charge = Math.max(w.charge, s.charge, 0.6);
+      this.clearBlueWindup(s);
+      s.charge = 0;
+      s._blueRelease = true;
+      this.fireShot(s, charge, false);
+      s._blueRelease = false;
+    }
   }
 
   // =========================================================================
@@ -1058,6 +1132,8 @@ export class HogsSim {
       if (s.blueSparkActive && Math.random() < 0.45) {
         this.spawnSparks(s.x, s.y, "#38bdf8", 1);
       }
+      if (s.blueWindup) this.stepBlueWindup(s, dt);
+      else s.blueChargeGlow = this.isBlueShotCharging(s) ? Math.min(1, 0.35 + s.charge * 0.65) : 0;
 
       const prevVx = s.vx;
       const prevVy = s.vy;
@@ -1163,16 +1239,25 @@ export class HogsSim {
     if (this.input.shootCancel) {
       this.input.shootCancel = false;
       s.charge = 0;
+      if (s.blueWindup) this.clearBlueWindup(s);
     }
     if (this.input.passCancel) {
       this.input.passCancel = false;
       s.passCharge = 0;
     }
-    if (this.input.shootHeld) {
+    if (s.blueWindup) {
+      // HD-38: #47 is mid blue-line wind-up; stepBlueWindup owns the release.
+    } else if (this.input.shootHeld) {
       if (hasPuck) {
         // #47 Benjamin charges ~4x faster on the blue line!
         const chargeRate = s.blueSparkActive ? 4.2 : 1.05;
         s.charge = Math.min(1, s.charge + dt * chargeRate);
+        // HD-38: holding Shoot on the offensive blue line starts the sparkly aura immediately
+        if (s.blueSparkActive && s.traits.blueLineHadouken) {
+          s.blueWindup = { t: 0, charge: s.charge, released: false, byPlayer: true };
+          s.blueChargeGlow = 0.35;
+          sound.blueCharge();
+        }
       } else if (s.oneTimerWindow > 0 && hypot(this.puck.x - s.x, this.puck.y - s.y) < 58 && !this.puck.ownerId) {
         // Immediate one-timer strike!
         this.fireShot(s, 0.92, true);
@@ -1180,9 +1265,16 @@ export class HogsSim {
       }
     } else if (s.charge > 0) {
       if (hasPuck) {
-        this.fireShot(s, s.charge, s.oneTimerWindow > 0);
+        if (s.blueSparkActive) {
+          // HD-38: tap or hold-release on the offensive blue line -> visible aura wind-up beat first
+          s.blueWindup = { t: 0, charge: s.charge, released: true, byPlayer: true };
+          s.blueChargeGlow = 0.35;
+          sound.blueCharge();
+        } else {
+          this.fireShot(s, s.charge, s.oneTimerWindow > 0);
+        }
       }
-      s.charge = 0;
+      if (!s.blueWindup) s.charge = 0;
     }
 
     // Pass button (hold for pass strength, release to pass)
@@ -1287,6 +1379,7 @@ export class HogsSim {
 
   updateAiSkater(s, dt) {
     if (s.stunTimer > 0) return;
+    if (s.blueWindup) return; // HD-38: committed to the blue-line wind-up
     const isHogs = s.team === "hogs";
     const attackY = isHogs ? this.topGoalY : this.botGoalY;
     const defendY = isHogs ? this.botGoalY : this.topGoalY;
@@ -1322,6 +1415,7 @@ export class HogsSim {
       desire = 0.95;
 
       // #47 Benjamin loves firing from the blue line
+      if (s.blueWindup) return; // HD-38: committed to the blue-line wind-up
       if (s.blueSparkActive && Math.random() < chancePerStep(0.14, dt)) {
         this.fireShot(s, 1.0, false);
         return;
@@ -2013,7 +2107,19 @@ export class HogsSim {
       shooter.dekeOffset = 0;
       shooter.dekeCooldown = Math.max(shooter.dekeCooldown, 0.55);
     }
-    const isHadouken = !!(shooter.blueSparkActive && charge >= 0.45);
+    // HD-38: any #47 shot attempt from the offensive blue line (tap, hold, one-timer, AI) first
+    // plays the sparkly-aura wind-up beat, then launches as the blue fireball.
+    if (!shooter._blueRelease && shooter.blueSparkActive && this.isOnBlueLine(shooter) && this.puck.ownerId === shooter.id) {
+      if (!shooter.blueWindup) {
+        shooter.blueWindup = { t: 0, charge: Math.max(charge, 0.6), released: true, byPlayer: false };
+        shooter.blueChargeGlow = 0.35;
+        shooter.charge = Math.max(shooter.charge, 0.3);
+        sound.blueCharge();
+      }
+      return;
+    }
+    if (shooter.blueWindup && !shooter._blueRelease) return;
+    const isHadouken = !!(shooter._blueRelease && shooter.traits.blueLineHadouken && this.isOnBlueLine(shooter));
     // HD-23 fresh-ice shot curve: tap wrist ~700 px/s -> full slap ~990 px/s
     const baseSpd = (615 + charge * 255) * PUCK_SPEED_SCALE;
     // One-timers ~3.45x (full charge ~3.55x); goalies instead get reduced reach vs one-timers
@@ -2433,6 +2539,7 @@ export class HogsSim {
       if (!s.activeInShootout) continue;
       this.stepDekeAndPokeTimers(s, dt);
       s.blueSparkActive = !!(s.traits.blueLineHadouken && this.isOnBlueLine(s));
+      if (s.blueWindup) this.stepBlueWindup(s, dt);
 
       if (s.role === "goalie") {
         this.updateGoalie(s, dt);
