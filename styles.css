@@ -2039,3 +2039,339 @@ html, body, #app {
 .pregame-bar.edit-only { justify-content: flex-start; }
 .pregame-bar.edit-only .pregame-meta { width: 100%; }
 #btn-skills-lineup.sub-lineup-btn { margin: 0 0 10px; }
+
+
+/* =========================================================================
+   HD-29 — DIRECTION C "COACH'S BOARD": torn white cloth stick-tape score strip
+   + tape-wrapped round touch buttons (replaces Direction B LED HUD & frosted discs)
+   ========================================================================= */
+@font-face {
+  font-family: "Permanent Marker";
+  src: url("assets/fonts/PermanentMarker-Regular.ttf") format("truetype");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+:root {
+  --cb-ice: #F4F7F5;
+  --cb-blue: #1F5FBF;
+  --cb-red: #D7263D;
+  --cb-green: #2E8B57;
+  --cb-yellow: #FFD400;
+  --cb-purple: #5B3FD9;
+  --cb-tape: #F2F2EE;
+  --cb-ink: #1B1A17;
+  --cb-alu: #B8BEC6;
+  --cb-marker-font: "Permanent Marker", "Marker Felt", "Comic Sans MS", cursive;
+  --cb-weave:
+    repeating-linear-gradient(45deg, rgba(27, 26, 23, 0.055) 0 1.5px, transparent 1.5px 5px),
+    repeating-linear-gradient(-45deg, rgba(27, 26, 23, 0.04) 0 1.5px, transparent 1.5px 5px);
+}
+
+/* ---- Torn stick-tape score strip ---- */
+#game-hud.hud-bar {
+  top: 6px; left: 8px; right: 8px;
+  padding: 0; gap: 6px;
+  align-items: center;
+  max-height: 42px;
+}
+#game-hud .hud-block {
+  position: relative;
+  background-color: rgba(242, 242, 238, 0.96);
+  background-image: var(--cb-weave);
+  background-size: auto;
+  border: 0;
+  border-radius: 1px;
+  color: var(--cb-ink);
+  min-height: 30px;
+  height: 34px;
+  padding: 0 14px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -2px 0 rgba(27, 26, 23, 0.10),
+    0 2px 0 rgba(27, 26, 23, 0.55),
+    0 3px 7px rgba(0, 0, 0, 0.25);
+  font-family: var(--cb-marker-font);
+  font-weight: 400;
+  letter-spacing: 0.3px;
+  text-shadow: none;
+}
+/* one continuous tape strip: left block grows, torn ragged ends on the outer edges */
+#game-hud #hud-left {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  padding-left: 18px;
+  clip-path: polygon(0 8%, 2.5% 0, 6% 12%, 9% 2%, 100% 0, 100% 100%, 8% 100%, 5% 86%, 2% 100%, 0 90%);
+}
+#game-hud #hud-center {
+  flex: 0 0 auto;
+  justify-content: center;
+  background-color: rgba(242, 242, 238, 0.96);
+  color: var(--cb-ink);
+  margin-left: -6px;
+  padding: 0 10px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -2px 0 rgba(27, 26, 23, 0.10),
+    0 2px 0 rgba(27, 26, 23, 0.55);
+}
+#game-hud #hud-left { box-shadow: inset 0 1px 0 rgba(255,255,255,0.9), inset 0 -2px 0 rgba(27,26,23,0.10), 0 2px 0 rgba(27,26,23,0.55); }
+#game-hud .hud-actions {
+  flex: 0 0 auto;
+  margin-left: -6px;
+  padding: 0 14px 0 6px;
+  gap: 5px;
+  background-color: rgba(242, 242, 238, 0.96);
+  clip-path: polygon(0 0, 94% 0, 97% 12%, 100% 4%, 100% 90%, 97.5% 100%, 94% 88%, 90% 100%, 0 100%);
+}
+#game-hud .hud-btn {
+  width: 26px; height: 26px;
+  background-color: #FFFFFF;
+  background-image: var(--cb-weave);
+  border: 2px solid var(--cb-ink);
+  border-radius: 50%;
+  color: var(--cb-ink);
+  font-size: 12px;
+  line-height: 1;
+  box-shadow: 1.5px 1.5px 0 rgba(27, 26, 23, 0.45);
+  pointer-events: auto;
+}
+#game-hud .led-team {
+  color: var(--cb-blue);
+  font-family: var(--cb-marker-font);
+  font-size: 14px;
+  letter-spacing: 0.6px;
+}
+#game-hud #hud-left .led-team:first-child { color: var(--cb-red); }
+#game-hud .led-score {
+  color: var(--cb-blue);
+  font-family: var(--cb-marker-font);
+  font-size: 18px;
+  text-shadow: none;
+}
+#game-hud .led-score.led-red { color: var(--cb-red); text-shadow: none; }
+#game-hud .led-score.led-amber { color: var(--cb-ink); }
+#game-hud .led-sep { color: rgba(27, 26, 23, 0.35); font-family: var(--cb-marker-font); }
+#game-hud .led-per {
+  color: var(--cb-ink);
+  font-family: var(--cb-marker-font);
+  font-weight: 400;
+  font-size: 14px;
+}
+#game-hud .led-clock {
+  color: var(--cb-ink);
+  font-family: var(--cb-marker-font);
+  font-size: 15px;
+  text-shadow: none;
+}
+#game-hud .led-num { color: var(--cb-blue); font-family: var(--cb-marker-font); font-size: 13px; }
+#game-hud .tape-venue {
+  color: var(--cb-blue);
+  font-family: var(--cb-marker-font);
+  font-size: 8.5px;
+  letter-spacing: 0.6px;
+  margin-left: 5px;
+  opacity: 0.9;
+  align-self: flex-end;
+  padding-bottom: 5px;
+}
+#game-hud .led-auto {
+  font-family: var(--cb-marker-font);
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  color: var(--cb-ink);
+  background: var(--cb-yellow);
+  border: 1.5px solid var(--cb-ink);
+  border-radius: 3px;
+  padding: 1px 5px 0;
+  transform: rotate(-3deg);
+  box-shadow: 1px 1px 0 rgba(27, 26, 23, 0.5);
+}
+#game-hud.hud-bar.led-goal-flash .hud-block {
+  border: 0;
+  box-shadow:
+    inset 0 0 0 2.5px var(--cb-red),
+    inset 0 -2px 0 rgba(27, 26, 23, 0.10),
+    0 2px 0 rgba(27, 26, 23, 0.55);
+}
+#game-hud #hud-left .tape-spacer { flex: 1 1 auto; }
+
+/* Goal / period banner: cloth-tape card with marker lettering */
+.game-banner {
+  top: 50px;
+  background-color: rgba(242, 242, 238, 0.97);
+  background-image: var(--cb-weave);
+  background-size: auto;
+  border: 2.5px solid var(--cb-ink);
+  border-radius: 2px;
+  box-shadow: 3px 3px 0 rgba(27, 26, 23, 0.55);
+}
+.banner-title {
+  color: var(--cb-red);
+  font-family: var(--cb-marker-font);
+  text-shadow: none;
+}
+.banner-sub { color: var(--cb-blue); font-family: var(--cb-marker-font); }
+
+/* ---- Tape-wrapped round touch buttons ---- */
+.arc-face {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: rgba(242, 242, 238, 0.84);
+  background-image: var(--cb-weave);
+  box-shadow:
+    2px 2px 0 rgba(27, 26, 23, 0.40),
+    inset 0 0 0 2px var(--cb-ink),
+    inset 0 0 0 5.5px var(--mk, var(--cb-red)),
+    inset 0 0 0 6.5px rgba(255, 255, 255, 0.55);
+}
+.arc-primary .face-off { --mk: var(--cb-red); }
+.arc-primary .face-def { --mk: var(--cb-red); }
+.arc-secondary .face-off { --mk: var(--cb-green); }
+.arc-secondary .face-def { --mk: var(--cb-green); }
+.layout-arc3 .arc-extra .arc-face,
+.arc-extra .arc-face {
+  background-color: rgba(242, 242, 238, 0.84);
+  background-image: var(--cb-weave);
+  border: 0; outline: 0;
+  box-shadow:
+    2px 2px 0 rgba(27, 26, 23, 0.40),
+    inset 0 0 0 2px var(--cb-ink),
+    inset 0 0 0 5px var(--mk, var(--cb-purple)),
+    inset 0 0 0 6px rgba(255, 255, 255, 0.55);
+}
+.layout-arc3 .arc-extra .face-deke { --mk: var(--cb-purple); }
+.layout-arc3 .arc-extra .face-poke { --mk: var(--cb-blue); }
+.layout-arc .arc-extra .arc-face.face-off-switch {
+  background-color: rgba(242, 242, 238, 0.84);
+  background-image: var(--cb-weave);
+  border: 0; outline: 0;
+  --mk: var(--cb-blue);
+  box-shadow:
+    2px 2px 0 rgba(27, 26, 23, 0.40),
+    inset 0 0 0 2px var(--cb-ink),
+    inset 0 0 0 5px var(--cb-blue);
+}
+
+.arc-label {
+  font-family: var(--cb-marker-font);
+  font-weight: 400;
+  letter-spacing: 0.4px;
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
+.arc-primary .arc-label { color: var(--cb-red); font-size: 16px; }
+.arc-secondary .arc-label { color: var(--cb-green); font-size: 15px; }
+.layout-arc3 .arc-extra .face-deke .arc-label { color: var(--cb-purple); font-size: 12px; }
+.layout-arc3 .arc-extra .face-poke .arc-label { color: var(--cb-blue); font-size: 12px; }
+.layout-arc .arc-extra .face-off-switch .arc-label { color: var(--cb-blue); font-size: 9.5px; }
+/* marker labels don't need the pixel icons crowding the tape */
+.arc-face .arc-icon { display: none; }
+
+/* Pressed: marker ring fills with a highlighter tint (keep press feedback) */
+.arc-zone[data-ctx="offense"] .arc-btn.pressed .face-off,
+.arc-zone[data-ctx="defense"] .arc-btn.pressed .face-def,
+.arc-btn.arc-extra.pressed .arc-face {
+  background-color: rgba(255, 255, 255, 0.96);
+  box-shadow:
+    1px 1px 0 rgba(27, 26, 23, 0.40),
+    0 0 0 3px color-mix(in srgb, var(--mk, var(--cb-yellow)) 55%, transparent),
+    inset 0 0 0 2px var(--cb-ink),
+    inset 0 0 0 6px var(--mk, var(--cb-red));
+}
+.arc-btn.pressed .arc-glow { opacity: 0.55; }
+
+/* Charge rings: marker ink track + yellow highlighter fill */
+.arc-charge-bg { stroke: rgba(27, 26, 23, 0.18); }
+.arc-charge-fg { stroke: var(--cb-yellow); }
+
+/* DEKE / POKE cooldown ring: purple / blue marker */
+.arc-cd-fg { stroke: var(--cb-purple); }
+.arc-extra.cd-poke .arc-cd-fg { stroke: var(--cb-blue); }
+.arc-deke-ticks line { stroke: var(--cb-purple); }
+.arc-poke-pulse { stroke: var(--cb-blue); }
+.arc-extra.cd-ready .arc-face { box-shadow: 0 0 0 3px var(--cb-purple), inset 0 0 0 2px var(--cb-ink), inset 0 0 0 5px var(--cb-purple); }
+.arc-zone[data-ctx="defense"] .arc-extra.cd-ready .arc-face { box-shadow: 0 0 0 3px var(--cb-blue), inset 0 0 0 2px var(--cb-ink), inset 0 0 0 5px var(--cb-blue); }
+
+/* OFF / DEF pip: small cloth-tape tag with crisp marker border & text */
+.arc-pip {
+  background-color: rgba(242, 242, 238, 0.92) !important;
+  background-image: var(--cb-weave);
+  color: var(--cb-green);
+  border: 2px solid var(--cb-green);
+  border-radius: 2px;
+  font-family: var(--cb-marker-font);
+  font-weight: 400;
+  box-shadow: 1.5px 1.5px 0 rgba(27, 26, 23, 0.45);
+  transform: rotate(-4deg);
+}
+.arc-zone[data-ctx="defense"] .arc-pip {
+  background-color: rgba(242, 242, 238, 0.92) !important;
+  color: var(--cb-blue);
+  border-color: var(--cb-blue);
+}
+
+/* Floating left thumbstick: dry-erase marker ring & cloth-tape knob */
+#controls-hockey .stick-base {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(244, 247, 245, 0.22);
+  border: 3px dashed rgba(31, 95, 191, 0.62);
+  box-shadow: 0 0 0 1.5px rgba(27, 26, 23, 0.35), inset 0 0 0 1.5px rgba(27, 26, 23, 0.18);
+}
+#controls-hockey .stick-knob {
+  background-color: rgba(242, 242, 238, 0.92);
+  background-image: var(--cb-weave);
+  border: 2.5px solid var(--cb-ink);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.7), 2px 2px 0 rgba(27, 26, 23, 0.45);
+}
+.stick-tick { background: rgba(31, 95, 191, 0.7); }
+#controls-hockey .stick-float.idle-dim .stick-base {
+  background: rgba(244, 247, 245, 0.10);
+  border-color: rgba(31, 95, 191, 0.30);
+  box-shadow: 0 0 0 1.5px rgba(27, 26, 23, 0.16);
+}
+#controls-hockey .stick-float.active .stick-base {
+  background: rgba(244, 247, 245, 0.34);
+  border-color: rgba(31, 95, 191, 0.9);
+  box-shadow: 0 0 0 1.5px rgba(27, 26, 23, 0.6), inset 0 0 0 1.5px rgba(27, 26, 23, 0.25);
+}
+#controls-hockey .stick-float.active .stick-max { border-color: rgba(255, 212, 0, 0.85); }
+
+/* 4-button classic fallback: tape-wrapped too */
+.layout-classic .buttons-zone .ctrl-btn {
+  background-color: rgba(242, 242, 238, 0.86) !important;
+  background-image: var(--cb-weave) !important;
+  border: 2px solid var(--cb-ink) !important;
+  border-radius: 50%;
+  font-family: var(--cb-marker-font);
+  font-weight: 400;
+  opacity: 0.95;
+  text-shadow: none;
+  box-shadow: 2px 2px 0 rgba(27, 26, 23, 0.4), inset 0 0 0 3.5px var(--mk, var(--cb-red));
+}
+.layout-classic .ctrl-shoot { --mk: var(--cb-red); color: var(--cb-red) !important; }
+.layout-classic .ctrl-pass { --mk: var(--cb-green); color: var(--cb-green) !important; }
+.layout-classic .ctrl-switch { --mk: var(--cb-blue); color: var(--cb-blue) !important; }
+.layout-classic .ctrl-hit { --mk: var(--cb-red); color: var(--cb-red) !important; }
+
+@media (max-width: 430px) {
+  #game-hud .hud-block { height: 32px; min-height: 28px; padding: 0 10px; }
+  #game-hud #hud-left { padding-left: 14px; }
+  #game-hud .hud-actions { padding: 0 10px 0 4px; }
+  #game-hud .led-team { font-size: 12px; }
+  #game-hud .led-score { font-size: 16px; }
+  #game-hud .led-per { font-size: 12px; }
+  #game-hud .led-clock { font-size: 13px; }
+  #game-hud .led-num { font-size: 11px; }
+  #game-hud .hud-btn { width: 24px; height: 24px; font-size: 11px; }
+  #game-hud .tape-venue { font-size: 7.5px; }
+  .game-banner { top: 44px; }
+}
+
+/* HD-29: desktop — keep the torn stick-tape score strip compact & centered like the portrait mockup */
+@media (min-width: 760px) {
+  #game-hud.hud-bar {
+    left: 50%; right: auto;
+    width: min(640px, calc(100% - 16px));
+    transform: translateX(-50%);
+  }
+}

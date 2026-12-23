@@ -1740,6 +1740,11 @@ export class HogsSim {
     this.puck.hadouken = false;
     this.puck.vx = ax * speed;
     this.puck.vy = ay * speed;
+    // HD-29: tag passes so the Coach's Board renderer can draw a green marker pass arrow
+    this.puck.coachPassSeq = (this.puck.coachPassSeq || 0) + 1;
+    this.puck.coachPassTeam = passer.team;
+    this.puck.coachPassX = passer.x;
+    this.puck.coachPassY = passer.y;
     sound.pass();
   }
 

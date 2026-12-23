@@ -387,6 +387,11 @@ export function drawGame(ctx, canvas, sim) {
   }
 
   // 6. Skaters & Puck (Y-sorted for isometric depth)
+  // HD-29 Coach's Board marker FX (under skaters)
+  updateCoachFx(sim);
+  drawSkateArcs(g, sim);
+  drawPassArrow(g, sim);
+
   if (sim.puck) {
     drawPuckTrail(g, sim.puck);
   }
@@ -394,14 +399,15 @@ export function drawGame(ctx, canvas, sim) {
     .filter((s) => !(sim.phase === "shootout" && !s.activeInShootout))
     .sort((a, b) => a.y - b.y);
   for (const s of visibleSkaters) {
-    drawDekeAfterimages(g, s);
     drawSkater(g, sim, s);
     drawPokeReachAndSpark(g, s);
   }
   for (const s of visibleSkaters) {
     drawDekeZigzagTrail(g, s);
   }
+  drawCrumbPuffs(g);
   if (sim.puck) {
+    drawPuckHalo(g, sim.puck);
     drawPuck(g, sim.puck);
   }
 
@@ -504,20 +510,55 @@ function drawDekeAfterimages(ctx, s) {
   ctx.restore();
 }
 
-// HD-23: DEKE 6-block zigzag puck trail (4 px blocks, #A78BFA with #F7EFDC cream end block)
+// HD-29: DEKE red dry-erase marker zigzag lightning trail (#D7263D), replaces the plain afterimage.
+// Rebuilds a bold lightning bolt along the deke's lateral cut (the sim's stored zig is only +/-3.5 px).
+// Drawn as filled quads (marker strokes) so it stays crisp and independent of canvas stroke state.
 function drawDekeZigzagTrail(ctx, s) {
-  if (!s.dekeTrail || s.dekeTrail.length === 0) return;
-  ctx.save();
-  for (const pt of s.dekeTrail) {
-    const a = Math.max(0, Math.min(1, pt.ttl / 0.24));
-    ctx.globalAlpha = a * 0.92;
-    const x = Math.round(pt.x) - 2;
-    const y = Math.round(pt.y) - 2;
-    ctx.fillStyle = "#070A12";
-    ctx.fillRect(x - 1, y - 1, 6, 6);
-    ctx.fillStyle = pt.isEnd ? "#F7EFDC" : "#A78BFA";
-    ctx.fillRect(x, y, 4, 4);
+  const tr = s.dekeTrail;
+  if (!tr || tr.length < 2) return;
+  let ttl = 0;
+  for (const pt of tr) ttl = Math.max(ttl, pt.ttl);
+  const a = Math.max(0, Math.min(1, ttl / 0.24));
+  if (a <= 0.02) return;
+  const p0 = tr[0], p1 = tr[tr.length - 1];
+  let dx = p1.x - p0.x, dy = p1.y - p0.y;
+  const len = Math.hypot(dx, dy) || 1;
+  dx /= len; dy /= len;
+  const nx = -dy, ny = dx;
+  const sx = p0.x - dx * 26, sy = p0.y - dy * 26;
+  const ex = p1.x + dx * 8, ey = p1.y + dy * 8;
+  const N = 6;
+  const amp = 8;
+  const pts = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const off = (i === 0 || i === N) ? 0 : (i % 2 === 1 ? amp : -amp);
+    pts.push({ x: sx + (ex - sx) * t + nx * off, y: sy + (ey - sy) * t + ny * off });
   }
+  const band = (width, color, alpha) => {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    for (let i = 1; i < pts.length; i++) {
+      const A = pts[i - 1], B = pts[i];
+      const vx = B.x - A.x, vy = B.y - A.y;
+      const L = Math.hypot(vx, vy) || 1;
+      const ox = (-vy / L) * width * 0.5, oy = (vx / L) * width * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(A.x + ox, A.y + oy);
+      ctx.lineTo(B.x + ox, B.y + oy);
+      ctx.lineTo(B.x - ox, B.y - oy);
+      ctx.lineTo(A.x - ox, A.y - oy);
+      ctx.closePath();
+      ctx.fill();
+      // round joints
+      ctx.beginPath();
+      ctx.arc(B.x, B.y, width * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+  ctx.save();
+  band(8, "#FFFFFF", a * 0.9);
+  band(4.2, CB.red, Math.max(a, 0.6));
   ctx.restore();
 }
 
@@ -2533,41 +2574,129 @@ function drawPersistentIceWear(ctx, sim) {
   }
 }
 
-function drawIceSheet(ctx, sim) {
+// =========================================================================
+// HD-29 — Direction C "Coach's Board": cached static dry-erase whiteboard rink
+// (bright dry-erase ice, hand-marker lines, brushed-aluminum + comic-inked frame).
+// Baked once per venue/size/logo state into an offscreen canvas -> one drawImage per frame.
+// =========================================================================
+const coachBoardCache = new Map();
+const COACH_PAD = 24;
+const CB = {
+  ice: "#F4F7F5",
+  blue: "#1F5FBF",
+  red: "#D7263D",
+  ink: "#1B1A17",
+  alu: "#B8BEC6",
+  aluHi: "#DDE1E5",
+  aluLo: "#969DA6",
+  dasher: "#FBFBF9",
+  yellow: "#FFD400",
+  green: "#2E8B57",
+  tape: "#F2F2EE",
+};
+
+// Slightly wobbly hand-marker stroke: short segments with tiny perpendicular jitter
+function markerLine(ctx, x0, y0, x1, y1, color, width, seed = 1) {
+  const len = Math.hypot(x1 - x0, y1 - y0);
+  const n = Math.max(2, Math.round(len / 26));
+  const nx = -(y1 - y0) / (len || 1);
+  const ny = (x1 - x0) / (len || 1);
+  const rng = mulberry32(seed);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    const j = (rng() - 0.5) * 0.9;
+    ctx.lineTo(x0 + (x1 - x0) * t + nx * j, y0 + (y1 - y0) * t + ny * j);
+  }
+  ctx.lineTo(x1, y1);
+  ctx.stroke();
+}
+
+function markerCircle(ctx, cx, cy, r, color, width, seed = 3, a0 = 0, a1 = Math.PI * 2) {
+  const rng = mulberry32(seed);
+  const span = a1 - a0;
+  const n = Math.max(8, Math.round((Math.abs(span) * r) / 9));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const a = a0 + span * (i / n);
+    const rr = r + (i === 0 || i === n ? 0 : (rng() - 0.5) * 0.8);
+    const x = cx + Math.cos(a) * rr;
+    const y = cy + Math.sin(a) * rr;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+}
+
+function paintStaticCoachBoard(ctx, sim) {
   const r = sim.rink;
   const cr = r.cornerRadius;
 
-  // 1. Outer board cap rail + cel-shaded outline
-  roundRectPath(ctx, sim.rinkLeft - 13, sim.rinkTop - 13, sim.iceW + 26, sim.iceH + 26, cr + 11);
-  ctx.fillStyle = "#0f172a";
+  // 1. Whiteboard frame: dark comic-inked outer rim -> brushed aluminum -> inked dasher outline
+  roundRectPath(ctx, sim.rinkLeft - 15, sim.rinkTop - 15, sim.iceW + 30, sim.iceH + 30, cr + 13);
+  ctx.fillStyle = CB.ink;
   ctx.fill();
 
-  roundRectPath(ctx, sim.rinkLeft - 11, sim.rinkTop - 11, sim.iceW + 22, sim.iceH + 22, cr + 9);
-  ctx.fillStyle = r.rimColor || "#1b5eb8";
+  roundRectPath(ctx, sim.rinkLeft - 12.5, sim.rinkTop - 12.5, sim.iceW + 25, sim.iceH + 25, cr + 10.5);
+  ctx.fillStyle = CB.alu;
+  ctx.fill();
+  ctx.save();
+  roundRectPath(ctx, sim.rinkLeft - 12.5, sim.rinkTop - 12.5, sim.iceW + 25, sim.iceH + 25, cr + 10.5);
+  ctx.clip();
+  ctx.fillStyle = CB.aluHi;
+  ctx.fillRect(sim.rinkLeft - 13, sim.rinkTop - 13, sim.iceW + 26, 3);
+  ctx.fillRect(sim.rinkLeft - 13, sim.rinkTop - 13, 3, sim.iceH + 26);
+  ctx.fillStyle = CB.aluLo;
+  ctx.fillRect(sim.rinkLeft - 13, sim.rinkBottom + 10, sim.iceW + 26, 3);
+  ctx.fillRect(sim.rinkRight + 10, sim.rinkTop - 13, 3, sim.iceH + 26);
+  ctx.strokeStyle = "rgba(27, 26, 23, 0.10)";
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  for (let py = sim.rinkTop + cr; py < sim.rinkBottom - cr; py += 9) {
+    ctx.moveTo(sim.rinkLeft - 12, py); ctx.lineTo(sim.rinkLeft - 7, py);
+    ctx.moveTo(sim.rinkRight + 7, py); ctx.lineTo(sim.rinkRight + 12, py);
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  // Clean white dasher boards with inked outline
+  roundRectPath(ctx, sim.rinkLeft - 7, sim.rinkTop - 7, sim.iceW + 14, sim.iceH + 14, cr + 5);
+  ctx.fillStyle = CB.ink;
+  ctx.fill();
+  roundRectPath(ctx, sim.rinkLeft - 5.5, sim.rinkTop - 5.5, sim.iceW + 11, sim.iceH + 11, cr + 4);
+  ctx.fillStyle = CB.dasher;
   ctx.fill();
 
-  // Clean white dasher boards (NHL 2002 GBA)
-  roundRectPath(ctx, sim.rinkLeft - 6, sim.rinkTop - 6, sim.iceW + 12, sim.iceH + 12, cr + 5);
-  ctx.fillStyle = "#cbd5e1";
-  ctx.fill();
-  roundRectPath(ctx, sim.rinkLeft - 5, sim.rinkTop - 5, sim.iceW + 10, sim.iceH + 10, cr + 4);
-  ctx.fillStyle = r.isRedRink ? "#fff1f1" : "#ffffff";
-  ctx.fill();
-
-  // 2. Crisp clipped ice surface
+  // 2. Bright dry-erase white ice, clipped to the rink
   ctx.save();
   roundRectPath(ctx, sim.rinkLeft, sim.rinkTop, sim.iceW, sim.iceH, cr);
-  // NHL 2002 GBA cool pale ice-blue sheen (blend venue tint toward clean ice blue)
-  ctx.fillStyle = r.iceTint || "#e6f1fd";
+  ctx.fillStyle = CB.ice;
   ctx.fill();
   ctx.clip();
 
-  const iceGrad = ctx.createLinearGradient(sim.rinkLeft, sim.rinkTop, sim.rinkRight, sim.rinkTop);
-  iceGrad.addColorStop(0, "rgba(255, 255, 255, 0.30)");
-  iceGrad.addColorStop(0.5, "rgba(219, 234, 254, 0.10)");
-  iceGrad.addColorStop(1, "rgba(147, 197, 253, 0.18)");
-  ctx.fillStyle = iceGrad;
-  ctx.fillRect(sim.rinkLeft, sim.rinkTop, sim.iceW, sim.iceH);
+  // Very faint dry-erase wipe streaks (static, barely visible, keeps puck contrast max)
+  ctx.save();
+  const wr = mulberry32(hashString(r.id || "sportsplex") + 5);
+  ctx.strokeStyle = "rgba(184, 190, 198, 0.10)";
+  ctx.lineWidth = 6;
+  ctx.lineCap = "round";
+  for (let i = 0; i < 9; i++) {
+    const y = sim.rinkTop + wr() * sim.iceH;
+    const x = sim.rinkLeft + wr() * sim.iceW * 0.6;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + sim.iceW * 0.18, y - 6, x + sim.iceW * 0.36, y + 2);
+    ctx.stroke();
+  }
+  ctx.restore();
 
   // Wake Forest Ice House: faded VERTICAL curling lanes & bullseye houses beneath the hockey ice!
   if (r.hasCurlingLanes) {
@@ -2618,48 +2747,26 @@ function drawIceSheet(ctx, sim) {
     ctx.restore();
   }
 
-  // HD-20 Zamboni: smooth frost mask — snowy/scuffed frost erased along the conditioner's swept
-  // path with rounded capsule strokes, revealing silky glossy resurfaced tracks (no blocky tiles).
-  if (sim.mode === "skills_zamboni" && sim.zamGrid) {
-    drawZamboniFrostMask(ctx, sim);
-  }
+  // Horizontal Goal Lines (marker red)
+  markerLine(ctx, sim.rinkLeft, sim.topGoalY, sim.rinkRight, sim.topGoalY, CB.red, 3, 11);
+  markerLine(ctx, sim.rinkLeft, sim.botGoalY, sim.rinkRight, sim.botGoalY, CB.red, 3, 12);
 
-  // Horizontal Goal Lines (red, north & south ends)
-  ctx.strokeStyle = "#e0242b";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(sim.rinkLeft, sim.topGoalY);
-  ctx.lineTo(sim.rinkRight, sim.topGoalY);
-  ctx.moveTo(sim.rinkLeft, sim.botGoalY);
-  ctx.lineTo(sim.rinkRight, sim.botGoalY);
-  ctx.stroke();
+  // Horizontal Blue Lines (marker blue)
+  markerLine(ctx, sim.rinkLeft, sim.blueTopY, sim.rinkRight, sim.blueTopY, CB.blue, 8, 13);
+  markerLine(ctx, sim.rinkLeft, sim.blueBotY, sim.rinkRight, sim.blueBotY, CB.blue, 8, 14);
 
-  // Horizontal Blue Lines
-  ctx.strokeStyle = "#1f5fd1";
-  ctx.lineWidth = 8;
-  ctx.beginPath();
-  ctx.moveTo(sim.rinkLeft, sim.blueTopY);
-  ctx.lineTo(sim.rinkRight, sim.blueTopY);
-  ctx.moveTo(sim.rinkLeft, sim.blueBotY);
-  ctx.lineTo(sim.rinkRight, sim.blueBotY);
-  ctx.stroke();
+  // Horizontal Center Red Line (marker red, dashed like Artsy's mockup)
+  ctx.save();
+  ctx.setLineDash([16, 9]);
+  markerLine(ctx, sim.rinkLeft, sim.centerY, sim.rinkRight, sim.centerY, CB.red, 6, 15);
+  ctx.restore();
 
-  // Horizontal Center Red Line
-  ctx.strokeStyle = "#e0242b";
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.moveTo(sim.rinkLeft, sim.centerY);
-  ctx.lineTo(sim.rinkRight, sim.centerY);
-  ctx.stroke();
-
-  // Center ice circle + venue club emblem
-  ctx.fillStyle = r.isRedRink ? "rgba(200, 29, 37, 0.12)" : "rgba(20, 22, 27, 0.08)";
+  // Center ice circle (marker blue) + venue club emblem
+  ctx.fillStyle = "rgba(31, 95, 191, 0.05)";
   ctx.beginPath();
   ctx.arc(sim.centerX, sim.centerY, 68, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = r.isRedRink ? "rgba(200, 29, 37, 0.72)" : "rgba(27, 94, 184, 0.68)";
-  ctx.lineWidth = 3;
-  ctx.stroke();
+  markerCircle(ctx, sim.centerX, sim.centerY, 68, CB.blue, 3.2, 21);
 
   const centerTeamId = sim.rink.isHogsHome ? "hogs" : sim.rink.opponent.id;
   const centerLogoKey = LOGO_FILE_ALIAS[centerTeamId] || centerTeamId;
@@ -2673,27 +2780,29 @@ function drawIceSheet(ctx, sim) {
     const aspect = centerLogoImg.naturalWidth / centerLogoImg.naturalHeight;
     const dw = aspect >= 1 ? maxDim : maxDim * aspect;
     const dh = aspect >= 1 ? maxDim / aspect : maxDim;
-    ctx.globalAlpha = 0.36;
+    ctx.globalAlpha = 0.42;
     ctx.drawImage(centerLogoImg, sim.centerX - dw * 0.5, sim.centerY - dh * 0.5, dw, dh);
     ctx.restore();
   } else {
-    ctx.fillStyle = r.isRedRink ? "rgba(185, 28, 28, 0.42)" : "rgba(20, 22, 27, 0.36)";
+    ctx.fillStyle = "rgba(27, 26, 23, 0.38)";
     ctx.font = "900 18px sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(sim.rink.isHogsHome ? "HOGS" : sim.rink.opponent.shortName, sim.centerX, sim.centerY + 6);
   }
 
   if (r.isOlympic) {
-    ctx.fillStyle = "rgba(109, 42, 142, 0.32)";
+    ctx.fillStyle = "rgba(91, 63, 217, 0.36)";
     ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "center";
     ctx.fillText("OLYMPIC 200×100 SHEET", sim.centerX, sim.rinkTop + 26);
   } else if (r.isCompactSheet) {
-    ctx.fillStyle = "rgba(114, 76, 159, 0.36)";
+    ctx.fillStyle = "rgba(91, 63, 217, 0.40)";
     ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "center";
     ctx.fillText("COMPACT 170×75 SHEET", sim.centerX, sim.rinkTop + 26);
   }
 
-  // 4 Zone Faceoff Circles
+  // 4 Zone Faceoff Circles (marker red) + dots
   const dotOffX = Math.round(sim.iceW * 0.26);
   const dots = [
     [sim.centerX - dotOffX, sim.topGoalY + 125],
@@ -2701,121 +2810,65 @@ function drawIceSheet(ctx, sim) {
     [sim.centerX - dotOffX, sim.botGoalY - 125],
     [sim.centerX + dotOffX, sim.botGoalY - 125],
   ];
-  for (const [dx, dy] of dots) {
-    ctx.strokeStyle = "#e5484d";
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(dx, dy, 54, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = "rgba(212, 32, 39, 0.74)";
+  dots.forEach(([dx, dy], i) => {
+    markerCircle(ctx, dx, dy, 54, CB.red, 2.6, 31 + i);
+    ctx.fillStyle = CB.red;
     ctx.beginPath();
     ctx.arc(dx, dy, 5, 0, Math.PI * 2);
     ctx.fill();
-  }
+  });
 
-  // Vertical Goal Creases
-  ctx.fillStyle = "rgba(125, 211, 252, 0.55)";
-  ctx.strokeStyle = "rgba(212, 32, 39, 0.74)";
-  ctx.lineWidth = 2;
+  // Goal Creases: light marker-blue wash + marker-blue outline
+  ctx.fillStyle = "rgba(31, 95, 191, 0.16)";
   ctx.beginPath();
   ctx.arc(sim.centerX, sim.topGoalY, 44, 0, Math.PI);
   ctx.closePath();
   ctx.fill();
-  ctx.stroke();
+  markerCircle(ctx, sim.centerX, sim.topGoalY, 44, CB.blue, 2.4, 41, 0, Math.PI);
 
   ctx.beginPath();
   ctx.arc(sim.centerX, sim.botGoalY, 44, Math.PI, Math.PI * 2);
   ctx.closePath();
   ctx.fill();
-  ctx.stroke();
-
-  // HD-24: Direction B ("6 AM Ice Time") persistent skate-carve wear & cached per-rink arena lighting
-  drawPersistentIceWear(ctx, sim);
-  const lightMap = getRinkLightMap(sim);
-  if (lightMap) {
-    ctx.drawImage(lightMap, sim.rinkLeft, sim.rinkTop, sim.iceW, sim.iceH);
-  }
-  if (sim.goalLightPulse > 0) {
-    ctx.fillStyle = `rgba(255, 250, 240, ${(Math.min(1, sim.goalLightPulse / 0.22) * 0.14).toFixed(3)})`;
-    ctx.fillRect(sim.rinkLeft, sim.rinkTop, sim.iceW, sim.iceH);
-  }
+  markerCircle(ctx, sim.centerX, sim.botGoalY, 44, CB.blue, 2.4, 42, Math.PI, Math.PI * 2);
 
   ctx.restore();
 
-  // 3. Crisp yellow/gold kickplate along inner edge of dasher boards!
-  roundRectPath(ctx, sim.rinkLeft + 1, sim.rinkTop + 1, sim.iceW - 2, sim.iceH - 2, Math.max(10, cr - 1));
-  ctx.strokeStyle = "#eab308";
-  ctx.lineWidth = 3.2;
+  // 3. Crisp comic-inked edge where ice meets the dashers
+  roundRectPath(ctx, sim.rinkLeft + 0.5, sim.rinkTop + 0.5, sim.iceW - 1, sim.iceH - 1, Math.max(10, cr - 0.5));
+  ctx.strokeStyle = CB.ink;
+  ctx.lineWidth = 2.2;
   ctx.stroke();
 
-  // 4. Dasher board panel seams + plexiglass stanchion posts & subtle glint around perimeter
+  // 4. Dasher board panel seams (comic-inked)
   ctx.save();
-  ctx.strokeStyle = "rgba(15, 23, 42, 0.28)";
-  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = "rgba(27, 26, 23, 0.55)";
+  ctx.lineWidth = 1.3;
   for (let py = sim.rinkTop + cr + 16; py < sim.rinkBottom - cr - 12; py += 68) {
     ctx.beginPath();
-    ctx.moveTo(sim.rinkLeft - 11, py);
-    ctx.lineTo(sim.rinkLeft, py);
-    ctx.moveTo(sim.rinkRight, py);
-    ctx.lineTo(sim.rinkRight + 11, py);
+    ctx.moveTo(sim.rinkLeft - 5.5, py);
+    ctx.lineTo(sim.rinkLeft - 1, py);
+    ctx.moveTo(sim.rinkRight + 1, py);
+    ctx.lineTo(sim.rinkRight + 5.5, py);
     ctx.stroke();
-
-    // Evenly spaced dark vertical glass stanchion posts
-    ctx.fillStyle = "#1e293b";
-    ctx.fillRect(sim.rinkLeft - 12, py - 2, 3, 5);
-    ctx.fillRect(sim.rinkRight + 9, py - 2, 3, 5);
   }
   for (let px = sim.rinkLeft + cr + 16; px < sim.rinkRight - cr - 12; px += 68) {
     ctx.beginPath();
-    ctx.moveTo(px, sim.rinkTop - 11);
-    ctx.lineTo(px, sim.rinkTop);
-    ctx.moveTo(px, sim.rinkBottom);
-    ctx.lineTo(px, sim.rinkBottom + 11);
+    ctx.moveTo(px, sim.rinkTop - 5.5);
+    ctx.lineTo(px, sim.rinkTop - 1);
+    ctx.moveTo(px, sim.rinkBottom + 1);
+    ctx.lineTo(px, sim.rinkBottom + 5.5);
     ctx.stroke();
-
-    ctx.fillStyle = "#1e293b";
-    ctx.fillRect(px - 2, sim.rinkTop - 12, 5, 3);
-    ctx.fillRect(px - 2, sim.rinkBottom + 9, 5, 3);
   }
-
-  // Subtle translucent glass panels outside the boards
-  roundRectPath(ctx, sim.rinkLeft - 17, sim.rinkTop - 17, sim.iceW + 34, sim.iceH + 34, cr + 15);
-  ctx.strokeStyle = "rgba(191, 219, 254, 0.30)";
-  ctx.lineWidth = 5;
-  ctx.stroke();
-
-  // Subtle plexiglass sheen along top & side rims
-  roundRectPath(ctx, sim.rinkLeft - 10, sim.rinkTop - 10, sim.iceW + 20, sim.iceH + 20, cr + 8);
-  ctx.strokeStyle = "rgba(186, 230, 253, 0.38)";
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-
-  // Subtle protective end-zone netting behind north & south glass
-  ctx.strokeStyle = "rgba(15, 23, 42, 0.14)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let nx = sim.rinkLeft + cr; nx <= sim.rinkRight - cr; nx += 14) {
-    ctx.moveTo(nx, sim.rinkTop - 18);
-    ctx.lineTo(nx + 7, sim.rinkTop - 10);
-    ctx.moveTo(nx + 7, sim.rinkTop - 18);
-    ctx.lineTo(nx, sim.rinkTop - 10);
-
-    ctx.moveTo(nx, sim.rinkBottom + 10);
-    ctx.lineTo(nx + 7, sim.rinkBottom + 18);
-    ctx.moveTo(nx + 7, sim.rinkBottom + 10);
-    ctx.lineTo(nx, sim.rinkBottom + 18);
-  }
-  ctx.stroke();
 
   // Closed Zamboni double doors: TOP (north) center boards at Sportsplex, south center elsewhere.
-  // (in Zamboni mode, drawZamboniTunnelAndMachine swings them open!)
   if (sim.mode !== "skills_zamboni") {
     const north = !!(sim.rink && sim.rink.id === "sportsplex");
     const dx = sim.centerX - 34;
     const dy = north ? sim.rinkTop - 10 : sim.rinkBottom - 2;
     ctx.fillStyle = "#f8fafc";
     ctx.fillRect(dx, dy, 68, 12);
-    ctx.strokeStyle = "#334155";
+    ctx.strokeStyle = CB.ink;
     ctx.lineWidth = 2;
     ctx.strokeRect(dx, dy, 68, 12);
     ctx.beginPath();
@@ -2825,14 +2878,14 @@ function drawIceSheet(ctx, sim) {
     ctx.fillStyle = "#64748b";
     ctx.fillRect(dx + 2, dy + 3, 5, 6);
     ctx.fillRect(dx + 61, dy + 3, 5, 6);
-    ctx.fillStyle = "#eab308";
+    ctx.fillStyle = CB.yellow;
     ctx.fillRect(dx + 1, north ? dy + 9.5 : dy, 66, 2.5);
     if (north) {
       ctx.save();
-      ctx.fillStyle = "#0f172a";
+      ctx.fillStyle = CB.ink;
       roundRectPath(ctx, sim.centerX - 44, dy - 17, 88, 14, 3);
       ctx.fill();
-      ctx.fillStyle = "#fde047";
+      ctx.fillStyle = CB.yellow;
       ctx.font = "900 8.5px sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -2840,6 +2893,284 @@ function drawIceSheet(ctx, sim) {
       ctx.restore();
     }
   }
+  ctx.restore();
+}
+
+function getCoachBoardLayer(sim) {
+  const r = sim.rink;
+  const centerTeamId = r.isHogsHome ? "hogs" : r.opponent.id;
+  const logoImg = centerLogoCache.get(LOGO_FILE_ALIAS[centerTeamId] || centerTeamId);
+  const logoReady = !!(logoImg && logoImg.complete && logoImg.naturalWidth > 0);
+  const key = [r.id, sim.iceW, sim.iceH, sim.mode === "skills_zamboni" ? 1 : 0, logoReady ? 1 : 0,
+    sim.rinkLeft, sim.rinkTop].join("|");
+  const hit = coachBoardCache.get(key);
+  if (hit) return hit;
+  const w = Math.ceil(sim.iceW + COACH_PAD * 2);
+  const h = Math.ceil(sim.iceH + COACH_PAD * 2);
+  const c = document.createElement("canvas");
+  const S = 2; // bake at 2x so frame & marker lines stay crisp on high-DPR phones
+  c.width = w * S;
+  c.height = h * S;
+  const g = c.getContext("2d");
+  g.scale(S, S);
+  g.translate(COACH_PAD - sim.rinkLeft, COACH_PAD - sim.rinkTop);
+  paintStaticCoachBoard(g, sim);
+  if (coachBoardCache.size >= 6) coachBoardCache.delete(coachBoardCache.keys().next().value);
+  const entry = { canvas: c, x: sim.rinkLeft - COACH_PAD, y: sim.rinkTop - COACH_PAD, w, h };
+  coachBoardCache.set(key, entry);
+  return entry;
+}
+
+function drawIceSheet(ctx, sim) {
+  const r = sim.rink;
+  const cr = r.cornerRadius;
+  const layer = getCoachBoardLayer(sim);
+  const prevSmooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(layer.canvas, layer.x, layer.y, layer.w, layer.h);
+  ctx.imageSmoothingEnabled = prevSmooth;
+
+  const isLane = r.id === "invisalign" || r.isRedRink;
+  const zam = sim.mode === "skills_zamboni" && sim.zamGrid;
+  const pulse = sim.goalLightPulse > 0;
+  if (zam || pulse || isLane) {
+    ctx.save();
+    roundRectPath(ctx, sim.rinkLeft, sim.rinkTop, sim.iceW, sim.iceH, cr);
+    ctx.clip();
+    if (zam) drawZamboniFrostMask(ctx, sim);
+    if (isLane) {
+      // Lane Arena Red: keep the warm ceiling-heater glow indicator on the red-bleacher side
+      const heatersOn = !(sim.laneHeater && sim.laneHeater.heatersOn === false);
+      const heatAlpha = heatersOn ? 0.16 : 0.03;
+      const heatGrad = ctx.createLinearGradient(sim.rinkLeft, 0, sim.rinkLeft + sim.iceW * 0.26, 0);
+      heatGrad.addColorStop(0, "rgba(255, 217, 160, " + heatAlpha + ")");
+      heatGrad.addColorStop(1, "rgba(255, 217, 160, 0)");
+      ctx.fillStyle = heatGrad;
+      ctx.fillRect(sim.rinkLeft, sim.rinkTop, sim.iceW * 0.26, sim.iceH);
+    }
+    if (pulse) {
+      ctx.fillStyle = "rgba(255, 250, 240, " + (Math.min(1, sim.goalLightPulse / 0.22) * 0.14).toFixed(3) + ")";
+      ctx.fillRect(sim.rinkLeft, sim.rinkTop, sim.iceW, sim.iceH);
+    }
+    ctx.restore();
+  }
+}
+
+
+// =========================================================================
+// HD-29 — Direction C "Coach's Board" on-ice dry-erase marker FX
+// yellow puck halo, dashed skate arcs, green marker pass arrows,
+// red zigzag deke trail, eraser-crumb puffs. All pooled / capped, no blur.
+// =========================================================================
+const coachFx = {
+  sim: null,
+  lastClock: -1,
+  trails: new Map(),     // skater id -> [{x,y,age}]
+  crumbs: [],            // pooled eraser-crumb particles
+  crumbIdx: 0,
+  prevSparkLen: 0,
+  prevShockLen: -1,
+  prevPoke: new Map(),
+  prevSpeed: new Map(),
+  pass: null,            // {fromX, fromY, team}
+};
+const CRUMB_POOL = 48;
+for (let i = 0; i < CRUMB_POOL; i++) coachFx.crumbs.push({ x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, s: 2, c: "#B8BEC6" });
+
+function spawnCrumbPuff(x, y, count = 6, spread = 1) {
+  for (let i = 0; i < count; i++) {
+    const c = coachFx.crumbs[coachFx.crumbIdx];
+    coachFx.crumbIdx = (coachFx.crumbIdx + 1) % CRUMB_POOL;
+    const a = Math.random() * Math.PI * 2;
+    const spd = (18 + Math.random() * 46) * spread;
+    c.x = x + (Math.random() - 0.5) * 6;
+    c.y = y + (Math.random() - 0.5) * 4;
+    c.vx = Math.cos(a) * spd;
+    c.vy = Math.sin(a) * spd * 0.7 - 8;
+    c.max = 0.34 + Math.random() * 0.22;
+    c.life = c.max;
+    c.s = Math.random() < 0.5 ? 2 : 3;
+    c.c = i % 3 === 0 ? "#9AA3AD" : i % 3 === 1 ? "#C9CFD6" : "#AEB6BF";
+  }
+}
+
+function updateCoachFx(sim) {
+  const clock = sim.fx ? sim.fx.clock : (sim.elapsed || 0);
+  if (coachFx.sim !== sim) {
+    coachFx.sim = sim;
+    coachFx.trails.clear();
+    coachFx.prevPoke.clear();
+    coachFx.prevSpeed.clear();
+    coachFx.pass = null;
+    coachFx.prevSparkLen = 0;
+    coachFx.prevShockLen = 0;
+    for (const c of coachFx.crumbs) c.life = 0;
+    coachFx.lastClock = clock;
+  }
+  let dt = clock - coachFx.lastClock;
+  coachFx.lastClock = clock;
+  if (!(dt > 0)) dt = 0;
+  if (dt > 0.1) dt = 0.1;
+
+  // Skate arc trails (skaters only), capped at 12 samples each
+  const live = new Set();
+  for (const s of sim.skaters || []) {
+    if (s.role === "goalie" || s.slot === "G") continue;
+    live.add(s.id);
+    let tr = coachFx.trails.get(s.id);
+    if (!tr) { tr = []; coachFx.trails.set(s.id, tr); }
+    for (const p of tr) p.age += dt;
+    while (tr.length && (tr[0].age > 0.42 || tr.length > 12)) tr.shift();
+    const spd = Math.hypot(s.vx || 0, s.vy || 0);
+    const last = tr[tr.length - 1];
+    if (spd > 150) {
+      if (!last || Math.hypot(s.x - last.x, s.y - last.y) > 7) {
+        tr.push({ x: s.x, y: s.y + (s.radius || 14) * 0.55, age: 0, team: s.team });
+        if (tr.length > 12) tr.shift();
+      }
+    } else if (spd < 40 && tr.length && dt > 0) {
+      // fade faster once stopped
+      for (const p of tr) p.age += dt * 1.5;
+    }
+    // Hard stop: big speed drop -> eraser-crumb puff at the skates
+    const prev = coachFx.prevSpeed.get(s.id) || 0;
+    if (prev > 170 && spd < prev * 0.45 && dt > 0) spawnCrumbPuff(s.x, s.y + (s.radius || 14) * 0.6, 5, 0.8);
+    coachFx.prevSpeed.set(s.id, spd);
+    // Poke check spark -> crumb puff
+    const pk = s.pokeSparkTimer || 0;
+    const ppk = coachFx.prevPoke.get(s.id) || 0;
+    if (pk > ppk + 0.001) spawnCrumbPuff(s.pokeSparkX ?? s.x, s.pokeSparkY ?? s.y, 6, 1);
+    coachFx.prevPoke.set(s.id, pk);
+  }
+  for (const id of [...coachFx.trails.keys()]) if (!live.has(id)) coachFx.trails.delete(id);
+
+  // Checks: new shockwaves -> crumb puff at impact
+  const sw = sim.fx && sim.fx.shockwaves;
+  if (sw) {
+    for (const w of sw) {
+      if (w && w.t0 > coachFx.prevShockLen && Number.isFinite(w.x)) spawnCrumbPuff(w.x, w.y, w.kind === "post" ? 4 : 8, 1.2);
+    }
+    if (sw.length) coachFx.prevShockLen = Math.max(coachFx.prevShockLen, ...sw.map((w) => w.t0));
+  }
+
+  // Pass detection: puck released by a skater at pass speed -> green marker arrow
+  const p = sim.puck;
+  if (p) {
+    if (p.coachPassSeq && (!coachFx.pass || coachFx.pass.seq !== p.coachPassSeq)) {
+      coachFx.pass = { seq: p.coachPassSeq, team: p.coachPassTeam, fromX: p.coachPassX, fromY: p.coachPassY, hold: 0.55 };
+    }
+    if (coachFx.pass) {
+      if (p.ownerId) coachFx.pass.hold -= dt * 2.2; // received: fade quickly
+      else coachFx.pass.hold -= dt * 0.35;
+      if (coachFx.pass.hold <= 0) coachFx.pass = null;
+    }
+  }
+
+  // Crumbs physics
+  for (const c of coachFx.crumbs) {
+    if (c.life <= 0) continue;
+    c.life -= dt;
+    c.x += c.vx * dt;
+    c.y += c.vy * dt;
+    c.vx *= 0.92;
+    c.vy *= 0.92;
+  }
+}
+
+function drawSkateArcs(ctx, sim) {
+  if (sim.mode === "skills_zamboni") return;
+  ctx.save();
+  ctx.lineCap = "round";
+  for (const [id, tr] of coachFx.trails) {
+    if (tr.length < 2) continue;
+    for (let i = 1; i < tr.length; i++) {
+      if (i % 2 === 0) continue; // dashed: every other segment
+      const a = tr[i - 1], b = tr[i];
+      if (Math.hypot(b.x - a.x, b.y - a.y) > 60) continue;
+      const fade = Math.max(0, 1 - b.age / 0.42);
+      if (fade <= 0.03) continue;
+      const k = i / tr.length; // newer = stronger
+      ctx.globalAlpha = fade * (0.25 + 0.45 * k);
+      ctx.strokeStyle = b.team === "hogs" ? "#5B6B80" : "#7A7468";
+      ctx.lineWidth = 2.2;
+      // two parallel skate lines
+      const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1;
+      const nx = -dy / L * 2.2, ny = dx / L * 2.2;
+      ctx.beginPath();
+      ctx.moveTo(a.x + nx, a.y + ny); ctx.lineTo(b.x + nx, b.y + ny);
+      ctx.moveTo(a.x - nx, a.y - ny); ctx.lineTo(b.x - nx, b.y - ny);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawPassArrow(ctx, sim) {
+  const pa = coachFx.pass;
+  const p = sim.puck;
+  if (!pa || !p) return;
+  const alpha = Math.max(0, Math.min(1, pa.hold / 0.55));
+  if (alpha <= 0.02) return;
+  let ex = p.x, ey = p.y;
+  const dx = ex - pa.fromX, dy = ey - pa.fromY;
+  const len = Math.hypot(dx, dy);
+  if (len < 26) return;
+  const ux = dx / len, uy = dy / len;
+  const sx = pa.fromX + ux * 10, sy = pa.fromY + uy * 10;
+  // stop the arrow shaft just behind the puck so the puck stays readable
+  const tipBack = p.ownerId ? 4 : 13;
+  const tx = ex - ux * tipBack, ty = ey - uy * tipBack;
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.setLineDash([9, 6]);
+  ctx.globalAlpha = alpha * 0.9;
+  ctx.strokeStyle = CB.green;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(tx - ux * 6, ty - uy * 6);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // arrow head
+  const hx = tx, hy = ty;
+  const px = -uy, py = ux;
+  ctx.fillStyle = CB.green;
+  ctx.beginPath();
+  ctx.moveTo(hx, hy);
+  ctx.lineTo(hx - ux * 11 + px * 6, hy - uy * 11 + py * 6);
+  ctx.lineTo(hx - ux * 11 - px * 6, hy - uy * 11 - py * 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawCrumbPuffs(ctx) {
+  ctx.save();
+  for (const c of coachFx.crumbs) {
+    if (c.life <= 0) continue;
+    const k = c.life / c.max;
+    ctx.globalAlpha = Math.min(1, k * 1.3) * 0.9;
+    ctx.fillStyle = c.c;
+    ctx.fillRect(Math.round(c.x), Math.round(c.y), c.s, c.s);
+  }
+  ctx.restore();
+}
+
+function drawPuckHalo(ctx, puck) {
+  const px = puck.x, py = puck.y;
+  const r = Math.max(4.5, puck.r || 6);
+  ctx.save();
+  // Highlighter-yellow halo ring (crisp, no blur) + soft flat yellow wash
+  ctx.fillStyle = "rgba(255, 212, 0, 0.30)";
+  ctx.beginPath();
+  ctx.ellipse(px, py, r + 7.5, (r + 7.5) * 0.82, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = CB.yellow;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.ellipse(px, py, r + 5.2, (r + 5.2) * 0.82, 0, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.restore();
 }
 
