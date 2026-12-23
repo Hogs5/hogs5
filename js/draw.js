@@ -389,8 +389,6 @@ export function drawGame(ctx, canvas, sim) {
   // 6. Skaters & Puck (Y-sorted for isometric depth)
   // HD-29 Coach's Board marker FX (under skaters)
   updateCoachFx(sim);
-  drawSkateArcs(g, sim);
-  drawPassArrow(g, sim);
 
   if (sim.puck) {
     drawPuckTrail(g, sim.puck);
@@ -401,10 +399,6 @@ export function drawGame(ctx, canvas, sim) {
   for (const s of visibleSkaters) {
     drawSkater(g, sim, s);
     drawPokeReachAndSpark(g, s);
-  }
-  // HD-29 bold FX: bold red zigzag with white chisel outline drawn over the ice with crisp contrast
-  for (const s of visibleSkaters) {
-    drawDekeZigzagTrail(g, s);
   }
   drawCrumbPuffs(g);
   if (sim.puck) {
@@ -508,59 +502,6 @@ function drawDekeAfterimages(ctx, s) {
     ctx.fillStyle = "#E9D5FF";
     ctx.fillRect(x - 5, y - r - 11, 10, 7);
   }
-  ctx.restore();
-}
-
-// HD-29: DEKE red dry-erase marker zigzag lightning trail (#D7263D), replaces the plain afterimage.
-// Rebuilds a bold lightning bolt along the deke's lateral cut (the sim's stored zig is only +/-3.5 px).
-// Drawn as filled quads (marker strokes) so it stays crisp and independent of canvas stroke state.
-function drawDekeZigzagTrail(ctx, s) {
-  const tr = s.dekeTrail;
-  if (!tr || tr.length < 2) return;
-  let ttl = 0;
-  for (const pt of tr) ttl = Math.max(ttl, pt.ttl);
-  // HD-30: lighter accent, soft fade over the 0.20s flash
-  const a = 0.6 * Math.max(0, Math.min(1, ttl / 0.12));
-  if (a <= 0.02) return;
-  const p0 = tr[0], p1 = tr[tr.length - 1];
-  let dx = p1.x - p0.x, dy = p1.y - p0.y;
-  const len = Math.hypot(dx, dy) || 1;
-  dx /= len; dy /= len;
-  const nx = -dy, ny = dx;
-  const sx = p0.x - dx * 14, sy = p0.y - dy * 14;
-  const ex = p1.x + dx * 4, ey = p1.y + dy * 4;
-  const N = 6;
-  const amp = 5.5;
-  const pts = [];
-  for (let i = 0; i <= N; i++) {
-    const t = i / N;
-    const off = (i === 0 || i === N) ? 0 : (i % 2 === 1 ? amp : -amp);
-    pts.push({ x: sx + (ex - sx) * t + nx * off, y: sy + (ey - sy) * t + ny * off });
-  }
-  const band = (width, color, alpha) => {
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = color;
-    for (let i = 1; i < pts.length; i++) {
-      const A = pts[i - 1], B = pts[i];
-      const vx = B.x - A.x, vy = B.y - A.y;
-      const L = Math.hypot(vx, vy) || 1;
-      const ox = (-vy / L) * width * 0.5, oy = (vx / L) * width * 0.5;
-      ctx.beginPath();
-      ctx.moveTo(A.x + ox, A.y + oy);
-      ctx.lineTo(B.x + ox, B.y + oy);
-      ctx.lineTo(B.x - ox, B.y - oy);
-      ctx.lineTo(A.x - ox, A.y - oy);
-      ctx.closePath();
-      ctx.fill();
-      // round joints
-      ctx.beginPath();
-      ctx.arc(B.x, B.y, width * 0.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  };
-  ctx.save();
-  band(5.2, "#FFFFFF", a * 0.55);
-  band(3, CB.red, a);
   ctx.restore();
 }
 
@@ -2577,7 +2518,7 @@ function drawPersistentIceWear(ctx, sim) {
 }
 
 // =========================================================================
-// HD-29 — Direction C "Coach's Board": cached static dry-erase whiteboard rink
+// HD-29 — Direction C "Coach's Board": cached static dry-erase whiteboard rink (HD-30: pass arrows, skate trails and deke zigzags removed from live ice)
 // (bright dry-erase ice, hand-marker lines, brushed-aluminum + comic-inked frame).
 // Baked once per venue/size/logo state into an offscreen canvas -> one drawImage per frame.
 // =========================================================================
@@ -2960,21 +2901,18 @@ function drawIceSheet(ctx, sim) {
 
 
 // =========================================================================
-// HD-29 — Direction C "Coach's Board" on-ice dry-erase marker FX
-// yellow puck halo, dashed skate arcs, green marker pass arrows,
-// red zigzag deke trail, eraser-crumb puffs. All pooled / capped, no blur.
+// HD-29 — Direction C "Coach's Board" on-ice dry-erase marker FX (HD-30: pass arrows, skate trails and deke zigzags removed from live ice)
+// yellow puck halo, eraser-crumb puffs. All pooled / capped, no blur.
 // =========================================================================
 const coachFx = {
   sim: null,
   lastClock: -1,
-  trails: new Map(),     // skater id -> [{x,y,age}]
   crumbs: [],            // pooled eraser-crumb particles
   crumbIdx: 0,
   prevSparkLen: 0,
   prevShockLen: -1,
   prevPoke: new Map(),
   prevSpeed: new Map(),
-  pass: null,            // {fromX, fromY, team}
 };
 const CRUMB_POOL = 48;
 for (let i = 0; i < CRUMB_POOL; i++) coachFx.crumbs.push({ x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, s: 2, c: "#B8BEC6" });
@@ -3000,10 +2938,8 @@ function updateCoachFx(sim) {
   const clock = sim.fx ? sim.fx.clock : (sim.elapsed || 0);
   if (coachFx.sim !== sim) {
     coachFx.sim = sim;
-    coachFx.trails.clear();
     coachFx.prevPoke.clear();
     coachFx.prevSpeed.clear();
-    coachFx.pass = null;
     coachFx.prevSparkLen = 0;
     coachFx.prevShockLen = 0;
     for (const c of coachFx.crumbs) c.life = 0;
@@ -3014,26 +2950,9 @@ function updateCoachFx(sim) {
   if (!(dt > 0)) dt = 0;
   if (dt > 0.1) dt = 0.1;
 
-  // Skate arc trails (skaters only), capped at 12 samples each
-  const live = new Set();
   for (const s of sim.skaters || []) {
     if (s.role === "goalie" || s.slot === "G") continue;
-    live.add(s.id);
-    let tr = coachFx.trails.get(s.id);
-    if (!tr) { tr = []; coachFx.trails.set(s.id, tr); }
-    for (const p of tr) p.age += dt;
-    while (tr.length && (tr[0].age > 0.25 || tr.length > 6)) tr.shift(); // HD-30: shorter, whisper-light trails
     const spd = Math.hypot(s.vx || 0, s.vy || 0);
-    const last = tr[tr.length - 1];
-    if (spd > 150) {
-      if (!last || Math.hypot(s.x - last.x, s.y - last.y) > 7) {
-        tr.push({ x: s.x, y: s.y + (s.radius || 14) * 0.55, age: 0, team: s.team });
-        if (tr.length > 12) tr.shift();
-      }
-    } else if (spd < 40 && tr.length && dt > 0) {
-      // fade faster once stopped
-      for (const p of tr) p.age += dt * 1.5;
-    }
     // Hard stop: big speed drop -> eraser-crumb puff at the skates
     const prev = coachFx.prevSpeed.get(s.id) || 0;
     if (prev > 170 && spd < prev * 0.45 && dt > 0) spawnCrumbPuff(s.x, s.y + (s.radius || 14) * 0.6, 5, 0.8);
@@ -3044,7 +2963,6 @@ function updateCoachFx(sim) {
     if (pk > ppk + 0.001) spawnCrumbPuff(s.pokeSparkX ?? s.x, s.pokeSparkY ?? s.y, 6, 1);
     coachFx.prevPoke.set(s.id, pk);
   }
-  for (const id of [...coachFx.trails.keys()]) if (!live.has(id)) coachFx.trails.delete(id);
 
   // Checks: new shockwaves -> crumb puff at impact
   const sw = sim.fx && sim.fx.shockwaves;
@@ -3053,22 +2971,6 @@ function updateCoachFx(sim) {
       if (w && w.t0 > coachFx.prevShockLen && Number.isFinite(w.x)) spawnCrumbPuff(w.x, w.y, w.kind === "post" ? 4 : 8, 1.2);
     }
     if (sw.length) coachFx.prevShockLen = Math.max(coachFx.prevShockLen, ...sw.map((w) => w.t0));
-  }
-
-  // Pass detection: puck released by a skater at pass speed -> green marker arrow
-  const p = sim.puck;
-  if (p) {
-    if (p.coachPassSeq && (!coachFx.pass || coachFx.pass.seq !== p.coachPassSeq)) {
-      coachFx.pass = { seq: p.coachPassSeq, team: p.coachPassTeam, fromX: p.coachPassX, fromY: p.coachPassY, hold: 0.55, linger: 0.15 };
-    }
-    if (coachFx.pass) {
-      // HD-30: once received it fades quickly (~0.15s) instead of lingering boldly
-      if (p.ownerId) {
-        coachFx.pass.linger = (coachFx.pass.linger ?? 0.15) - dt;
-        coachFx.pass.hold = 0.55 * Math.max(0, coachFx.pass.linger / 0.15);
-      } else coachFx.pass.hold = 0.55;
-      if (coachFx.pass.hold <= 0) coachFx.pass = null;
-    }
   }
 
   // Crumbs physics
@@ -3080,88 +2982,6 @@ function updateCoachFx(sim) {
     c.vx *= 0.92;
     c.vy *= 0.92;
   }
-}
-
-function drawSkateArcs(ctx, sim) {
-  if (sim.mode === "skills_zamboni") return;
-  ctx.save();
-  ctx.lineCap = "round";
-  for (const [id, tr] of coachFx.trails) {
-    if (tr.length < 2) continue;
-    for (let i = 1; i < tr.length; i++) {
-      if (i % 2 === 0) continue; // dashed: every other segment
-      const a = tr[i - 1], b = tr[i];
-      if (Math.hypot(b.x - a.x, b.y - a.y) > 60) continue;
-      const fade = Math.max(0, 1 - b.age / 0.25);
-      if (fade <= 0.03) continue;
-      const k = i / tr.length; // newer = stronger
-      // HD-30: thin, faint skate whisper (was 3.4px bold dark tracks)
-      ctx.globalAlpha = 0.28 * fade * (0.7 + 0.3 * k);
-      ctx.strokeStyle = b.team === "hogs" ? "#4A5A72" : "#5E594F";
-      ctx.lineWidth = 1.5;
-      // two parallel skate lines
-      const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1;
-      const nx = -dy / L * 3.0, ny = dx / L * 3.0;
-      ctx.beginPath();
-      ctx.moveTo(a.x + nx, a.y + ny); ctx.lineTo(b.x + nx, b.y + ny);
-      ctx.moveTo(a.x - nx, a.y - ny); ctx.lineTo(b.x - nx, b.y - ny);
-      ctx.stroke();
-    }
-  }
-  ctx.restore();
-}
-
-function drawPassArrow(ctx, sim) {
-  const pa = coachFx.pass;
-  const p = sim.puck;
-  if (!pa || !p) return;
-  const alpha = Math.max(0, Math.min(1, pa.hold / 0.55));
-  if (alpha <= 0.02) return;
-  let ex = p.x, ey = p.y;
-  const dx = ex - pa.fromX, dy = ey - pa.fromY;
-  const len = Math.hypot(dx, dy);
-  if (len < 26) return;
-  const ux = dx / len, uy = dy / len;
-  const sx = pa.fromX + ux * 10, sy = pa.fromY + uy * 10;
-  // stop the arrow shaft just behind the puck so the puck stays readable
-  const tipBack = p.ownerId ? 4 : 13;
-  const tx = ex - ux * tipBack, ty = ey - uy * tipBack;
-  const headA = 0.55 * alpha;
-  ctx.save();
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  ctx.setLineDash([12, 7]);
-  // HD-30: thin, light green marker (~2.4px, ~50% opacity)
-  ctx.lineCap = "butt";
-  ctx.globalAlpha = 0.5 * alpha;
-  ctx.strokeStyle = CB.green;
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.moveTo(sx, sy);
-  ctx.lineTo(tx - ux * 8, ty - uy * 8);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  // arrow head
-  const hx = tx, hy = ty;
-  const px = -uy, py = ux;
-  // crisp white backing keeps the arrowhead readable over lines/logo
-  ctx.globalAlpha = headA * 0.6;
-  ctx.fillStyle = "#FFFFFF";
-  ctx.beginPath();
-  ctx.moveTo(hx + ux * 2, hy + uy * 2);
-  ctx.lineTo(hx - ux * 11 + px * 6.5, hy - uy * 11 + py * 6.5);
-  ctx.lineTo(hx - ux * 11 - px * 6.5, hy - uy * 11 - py * 6.5);
-  ctx.closePath();
-  ctx.fill();
-  ctx.globalAlpha = headA;
-  ctx.fillStyle = CB.green;
-  ctx.beginPath();
-  ctx.moveTo(hx, hy);
-  ctx.lineTo(hx - ux * 9.5 + px * 5, hy - uy * 9.5 + py * 5);
-  ctx.lineTo(hx - ux * 9.5 - px * 5, hy - uy * 9.5 - py * 5);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
 }
 
 function drawCrumbPuffs(ctx) {

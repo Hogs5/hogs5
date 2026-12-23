@@ -341,7 +341,6 @@ export class HogsSim {
       dekeOffset: 0,
       dekeBurstTimer: 0,
       dekeAfterimages: [],
-      dekeTrail: [],
       dekeSampleAcc: 0,
       pokeTimer: 0,
       pokeDuration: 0.25,
@@ -1510,12 +1509,6 @@ export class HogsSim {
         if (s.dekeAfterimages[i].ttl <= 0) s.dekeAfterimages.splice(i, 1);
       }
     }
-    if (s.dekeTrail && s.dekeTrail.length) {
-      for (let i = s.dekeTrail.length - 1; i >= 0; i--) {
-        s.dekeTrail[i].ttl -= dt;
-        if (s.dekeTrail[i].ttl <= 0) s.dekeTrail.splice(i, 1);
-      }
-    }
     if (s.dekeBurstTimer > 0) s.dekeBurstTimer = Math.max(0, s.dekeBurstTimer - dt);
     if (s.dekeTimer > 0) {
       s.dekeTimer = Math.max(0, s.dekeTimer - dt);
@@ -1590,22 +1583,6 @@ export class HogsSim {
     s.dekeOffset = 10 * side;
     s.dekeSampleAcc = 0;
     s.dekeAfterimages = [{ x: s.x, y: s.y, dirX: s.dirX, dirY: s.dirY, ttl: 0.22, maxTtl: 0.22 }];
-
-    // Build 6-block zigzag puck trail tracing the 24 px lateral shift
-    const stickDist = s.radius + 7;
-    const baseX = s.x + fx * stickDist;
-    const baseY = s.y + fy * stickDist;
-    s.dekeTrail = [];
-    for (let i = 0; i < 6; i++) {
-      const frac = (i + 1) / 6;
-      const zig = (i % 2 === 0 ? 1 : -1) * 3.5;
-      s.dekeTrail.push({
-        x: baseX + px * side * (24 * frac) + fx * zig,
-        y: baseY + py * side * (24 * frac) + fy * zig,
-        isEnd: i === 5,
-        ttl: 0.20, // HD-30: short crisp deke flash
-      });
-    }
 
     // Quick 14% speed burst + lateral slip impulse (clean burst)
     s.vx += (fx * 36 + px * side * 95);
@@ -1740,11 +1717,6 @@ export class HogsSim {
     this.puck.hadouken = false;
     this.puck.vx = ax * speed;
     this.puck.vy = ay * speed;
-    // HD-29: tag passes so the Coach's Board renderer can draw a green marker pass arrow
-    this.puck.coachPassSeq = (this.puck.coachPassSeq || 0) + 1;
-    this.puck.coachPassTeam = passer.team;
-    this.puck.coachPassX = passer.x;
-    this.puck.coachPassY = passer.y;
     sound.pass();
   }
 
