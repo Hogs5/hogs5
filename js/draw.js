@@ -721,6 +721,259 @@ function drawConcourseFloor(ctx, x0, y0, w0, h0, theme) {
   ctx.strokeRect(x0 + 18, y0 + 18, w0 - 36, h0 - 36);
 }
 
+// HD-25: Orange County Sportsplex — speckled black rubber mat floor encompassing the whole rink.
+// Same base (#1f242d) and fleck palette as the south-end / bench rubber mats, with a continuous
+// 4x4 ft interlocking mat grid. Drawn once into the cached backdrop with a seeded PRNG (zero flicker).
+function drawSportsplexRubberFloor(ctx, x0, y0, w0, h0, seed = 77) {
+  ctx.save();
+  ctx.fillStyle = "#1f242d";
+  ctx.fillRect(x0, y0, w0, h0);
+
+  // Interlocking rubber mat seams (world-aligned grid so seams line up everywhere)
+  const tile = 32;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.045)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let gx = Math.floor(x0 / tile) * tile; gx < x0 + w0; gx += tile) {
+    ctx.moveTo(gx + 0.5, y0);
+    ctx.lineTo(gx + 0.5, y0 + h0);
+  }
+  for (let gy = Math.floor(y0 / tile) * tile; gy < y0 + h0; gy += tile) {
+    ctx.moveTo(x0, gy + 0.5);
+    ctx.lineTo(x0 + w0, gy + 0.5);
+  }
+  ctx.stroke();
+  // Slightly darker seam shadow on alternating tile edges gives the mats a little thickness
+  ctx.fillStyle = "rgba(8, 10, 14, 0.35)";
+  for (let gy = Math.floor(y0 / tile) * tile; gy < y0 + h0; gy += tile) {
+    ctx.fillRect(x0, gy + 1, w0, 1);
+  }
+
+  // Classic arena rubber speckles (light grey, white, blue-grey flecks), density matched to the bench mats
+  const rng = mulberry32(seed);
+  const count = Math.floor((w0 * h0) / 150);
+  for (let i = 0; i < count; i++) {
+    const fx = Math.round(x0 + rng() * w0);
+    const fy = Math.round(y0 + rng() * h0);
+    const pick = rng();
+    ctx.fillStyle =
+      pick < 0.55 ? "rgba(148, 163, 184, 0.34)" : pick < 0.82 ? "rgba(241, 245, 249, 0.28)" : "rgba(56, 189, 248, 0.24)";
+    ctx.fillRect(fx, fy, 2, 2);
+  }
+
+  // Outer arena wall border (dark rubber edge trim, replaces the light concrete frame)
+  ctx.strokeStyle = "#14171d";
+  ctx.lineWidth = 18;
+  ctx.strokeRect(x0 + 9, y0 + 9, w0 - 18, h0 - 18);
+  ctx.strokeStyle = "#3a4150";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(x0 + 18, y0 + 18, w0 - 36, h0 - 36);
+  ctx.restore();
+}
+
+// HD-25: stored youth-rink gear in the Sportsplex back right-hand (north-east) corner, on the rubber mat.
+// Everything stays outside the boards (boards extend 11 px past the rink rect) and inside the
+// portrait-mobile view (world x <= ~670 is visible on 390 px wide phones at face-off).
+function drawSportsplexStoredGear(ctx, sim) {
+  const R = sim.rinkRight;
+  const T = sim.rinkTop;
+  ctx.save();
+  const shadow = (x, y, w, h, r = 3) => {
+    ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
+    roundRectPath(ctx, x + 2, y + 3, w, h, r);
+    ctx.fill();
+  };
+
+  // --- 1. Spare rubber mats: flat stack of speckled mats (bottom layer of the pile) ---
+  {
+    const x = R + 22, y = T + 182, w = 46, h = 30;
+    shadow(x, y, w, h);
+    for (let i = 2; i >= 0; i--) {
+      const ox = i * 2, oy = -i * 3;
+      ctx.fillStyle = i === 0 ? "#3a4150" : "#313845";
+      roundRectPath(ctx, x + ox, y + oy, w, h, 2);
+      ctx.fill();
+      ctx.strokeStyle = "#6b7280";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(203, 213, 225, 0.5)";
+    const mr = mulberry32(2525);
+    for (let i = 0; i < 16; i++) ctx.fillRect(Math.round(x + 3 + mr() * (w - 6)), Math.round(y + 3 + mr() * (h - 6)), 2, 2);
+    // yellow caution tape band across the stack
+    ctx.fillStyle = "#eab308";
+    ctx.fillRect(x + 18, y, 5, h);
+  }
+
+  // --- 2. Turned / stacked practice goal net: red frame + white mesh, lying on its side ---
+  {
+    const x = R + 4, y = T + 22, w = 40, h = 62;
+    shadow(x, y, w, h, 4);
+    // back net (second stacked net peeking out)
+    ctx.fillStyle = "#7f1d1d";
+    roundRectPath(ctx, x + 5, y - 5, w, h, 4);
+    ctx.fill();
+    // mesh
+    ctx.fillStyle = "#e5e7eb";
+    roundRectPath(ctx, x, y, w, h, 4);
+    ctx.fill();
+    ctx.save();
+    roundRectPath(ctx, x, y, w, h, 4);
+    ctx.clip();
+    ctx.strokeStyle = "rgba(71, 85, 105, 0.75)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let mx = x + 4; mx < x + w; mx += 5) { ctx.moveTo(mx, y); ctx.lineTo(mx, y + h); }
+    for (let my = y + 4; my < y + h; my += 5) { ctx.moveTo(x, my); ctx.lineTo(x + w, my); }
+    ctx.stroke();
+    // darker mesh depth toward the back of the net
+    ctx.fillStyle = "rgba(30, 41, 59, 0.22)";
+    ctx.fillRect(x, y, w, 12);
+    ctx.restore();
+    // red steel frame
+    ctx.strokeStyle = "#dc2626";
+    ctx.lineWidth = 3.2;
+    roundRectPath(ctx, x + 1.5, y + 1.5, w - 3, h - 3, 3);
+    ctx.stroke();
+    ctx.strokeStyle = "#f87171";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 3, y + h - 3);
+    ctx.lineTo(x + 3, y + 3);
+    ctx.lineTo(x + w - 3, y + 3);
+    ctx.stroke();
+    // crossbar brace
+    ctx.strokeStyle = "#b91c1c";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 3, y + h * 0.5);
+    ctx.lineTo(x + w - 3, y + h * 0.5);
+    ctx.stroke();
+  }
+
+  // --- 3. Stacked orange practice cones ---
+  {
+    const cx = R + 54, base = T + 84;
+    ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
+    ctx.beginPath();
+    ctx.ellipse(cx + 2, base + 3, 13, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 5; i++) {
+      const by = base - i * 6;
+      const halfW = 12 - i * 0.6;
+      // cone base rim
+      ctx.fillStyle = "#c2410c";
+      ctx.fillRect(Math.round(cx - halfW - 1), Math.round(by - 2), Math.round(halfW * 2 + 2), 3);
+      // cone body (trapezoid)
+      ctx.fillStyle = i % 2 ? "#fb923c" : "#f97316";
+      ctx.beginPath();
+      ctx.moveTo(cx - halfW, by - 2);
+      ctx.lineTo(cx - halfW * 0.45, by - 8);
+      ctx.lineTo(cx + halfW * 0.45, by - 8);
+      ctx.lineTo(cx + halfW, by - 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(67, 20, 7, 0.6)";
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      // white reflective band
+      ctx.fillStyle = "#fff7ed";
+      ctx.fillRect(Math.round(cx - halfW * 0.7), Math.round(by - 5), Math.round(halfW * 1.4), 1.6);
+    }
+  }
+
+  // --- 4. Blue / black foam cross-ice divider pads (stacked) ---
+  {
+    const x = R + 8, y = T + 112;
+    for (let i = 2; i >= 0; i--) {
+      const px = x + i * 3, py = y - i * 7;
+      shadow(px, py, 48, 9, 2);
+      ctx.fillStyle = "#1d4ed8";
+      roundRectPath(ctx, px, py, 48, 9, 2);
+      ctx.fill();
+      ctx.strokeStyle = "#0b1220";
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      // black end caps + velcro strap
+      ctx.fillStyle = "#111827";
+      ctx.fillRect(px + 1, py + 1, 5, 7);
+      ctx.fillRect(px + 42, py + 1, 5, 7);
+      ctx.fillStyle = "#60a5fa";
+      ctx.fillRect(px + 8, py + 2, 32, 1.5);
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(px + 22, py, 3, 9);
+    }
+  }
+
+  // --- 5. Plastic storage totes + puck crate ---
+  {
+    // big blue tote with grey lid
+    const x = R + 6, y = T + 140, w = 30, h = 26;
+    shadow(x, y, w, h);
+    ctx.fillStyle = "#1e40af";
+    roundRectPath(ctx, x, y + 4, w, h - 4, 2);
+    ctx.fill();
+    ctx.fillStyle = "#9ca3af";
+    roundRectPath(ctx, x - 1, y, w + 2, 6, 2);
+    ctx.fill();
+    ctx.strokeStyle = "#0b1220";
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(x - 1, y, w + 2, 6);
+    ctx.strokeStyle = "rgba(147, 197, 253, 0.5)";
+    ctx.beginPath();
+    ctx.moveTo(x + 4, y + 10);
+    ctx.lineTo(x + 4, y + h - 3);
+    ctx.stroke();
+    // label sticker
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(x + 10, y + 12, 11, 7);
+    ctx.fillStyle = "#d42027";
+    ctx.fillRect(x + 12, y + 14, 7, 3);
+
+    // black gear tote stacked on top-right of it
+    const x2 = R + 38, y2 = T + 134, w2 = 26, h2 = 22;
+    shadow(x2, y2, w2, h2);
+    ctx.fillStyle = "#1f2937";
+    roundRectPath(ctx, x2, y2 + 4, w2, h2 - 4, 2);
+    ctx.fill();
+    ctx.strokeStyle = "#0b0e13";
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.fillStyle = "#facc15";
+    roundRectPath(ctx, x2 - 1, y2, w2 + 2, 6, 2);
+    ctx.fill();
+    ctx.strokeStyle = "#0b0e13";
+    ctx.strokeRect(x2 - 1, y2, w2 + 2, 6);
+    // handles
+    ctx.fillStyle = "#6b7280";
+    ctx.fillRect(x2 + 2, y2 + 11, 3, 5);
+    ctx.fillRect(x2 + w2 - 5, y2 + 11, 3, 5);
+
+    // wooden puck crate with black pucks
+    const x3 = R + 40, y3 = T + 160, w3 = 26, h3 = 18;
+    shadow(x3, y3, w3, h3, 2);
+    ctx.fillStyle = "#a3713f";
+    ctx.fillRect(x3, y3, w3, h3);
+    ctx.strokeStyle = "#5c3a1a";
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(x3, y3, w3, h3);
+    ctx.fillStyle = "#3b2712";
+    ctx.fillRect(x3 + 2, y3 + 2, w3 - 4, h3 - 4);
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 2; j++) {
+        const px = x3 + 6 + i * 7, py = y3 + 6 + j * 6;
+        ctx.fillStyle = "#0b0e13";
+        ctx.beginPath();
+        ctx.ellipse(px, py, 3, 2.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#374151";
+        ctx.fillRect(px - 1.5, py - 1.6, 3, 1);
+      }
+    }
+  }
+  ctx.restore();
+}
+
 // Dark speckled rubber skate matting walkways (to benches, penalty boxes, Zamboni tunnel)
 function drawRubberMatting(ctx, x, y, w, h, seed = 101) {
   ctx.save();
@@ -1329,6 +1582,9 @@ function renderStaticArenaExterior(ctx, sim) {
     drawConcourseFloor(ctx, x0, y0, w0, h0, "slate");
   } else if (r.id === "greenville") {
     drawConcourseFloor(ctx, x0, y0, w0, h0, "purple");
+  } else if (r.id === "sportsplex") {
+    // HD-25: Orange County Sportsplex floor is speckled black rubber matting all the way around the rink
+    drawSportsplexRubberFloor(ctx, x0, y0, w0, h0, seedBase + 7);
   } else {
     drawConcourseFloor(ctx, x0, y0, w0, h0, "cool");
   }
@@ -1520,6 +1776,9 @@ function renderStaticArenaExterior(ctx, sim) {
 
     // --- NORTH end: clean arena wall + exposed steel rafters / trusses (banners hang here) ---
     drawSportsplexNorthRafters(ctx, sim);
+
+    // HD-25: stored practice gear in the back right-hand (north-east) corner
+    drawSportsplexStoredGear(ctx, sim);
   } else if (r.id === "invisalign") {
     // LANE ARENA / formerly INVISALIGN ARENA (Carolina Junior Hurricanes — Red Rink!)
     drawDetailedBleachers(
