@@ -1603,7 +1603,7 @@ export class HogsSim {
         x: baseX + px * side * (24 * frac) + fx * zig,
         y: baseY + py * side * (24 * frac) + fy * zig,
         isEnd: i === 5,
-        ttl: 0.42, // HD-29 bold FX: longer visible deke zigzag with brief fade
+        ttl: 0.20, // HD-30: short crisp deke flash
       });
     }
 

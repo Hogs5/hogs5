@@ -2375,3 +2375,56 @@ html, body, #app {
     transform: translateX(-50%);
   }
 }
+
+/* =========================================================================
+   HD-30 — bigger torn stick-tape score strip (easier to read on phones)
+   ========================================================================= */
+#game-hud.hud-bar { max-height: none; top: 6px; }
+#game-hud .hud-block { height: 54px; min-height: 54px; }
+#game-hud .led-team { font-size: 19px; }
+#game-hud .led-score { font-size: 27px; }
+#game-hud .led-per { font-size: 19px; }
+#game-hud .led-clock { font-size: 22px; }
+#game-hud .led-num { font-size: 18px; }
+#game-hud .tape-venue { font-size: 10px; padding-bottom: 8px; }
+#game-hud .led-auto { font-size: 15px; padding: 2px 7px 0; }
+#game-hud .hud-btn { width: 36px; height: 36px; font-size: 16px; }
+.game-banner { top: 70px; }
+
+@media (max-width: 430px) {
+  #game-hud.hud-bar { left: 6px; right: 6px; gap: 4px; }
+  #game-hud .hud-block { height: 48px; min-height: 48px; padding: 0 8px; }
+  #game-hud #hud-left { padding-left: 12px; padding-right: 8px; }
+  #game-hud #hud-center { padding: 0 6px; margin-left: -4px; }
+  #game-hud .hud-actions { padding: 0 8px 0 4px; margin-left: -4px; gap: 4px; }
+  #game-hud .led-team { font-size: 15px; letter-spacing: 0.3px; }
+  #game-hud .led-score { font-size: 23px; }
+  #game-hud .led-per { font-size: 15px; }
+  #game-hud .led-clock { font-size: 18px; }
+  #game-hud .led-num { font-size: 15px; }
+  #game-hud .tape-venue { font-size: 8px; padding-bottom: 7px; }
+  #game-hud .led-auto { font-size: 13px; padding: 1px 5px 0; }
+  #game-hud .hud-btn { width: 32px; height: 32px; font-size: 14px; }
+  .game-banner { top: 62px; }
+}
+
+/* HD-30: keep the whole strip (incl. the AUTO badge + pause button) on screen on narrow phones */
+@media (max-width: 430px) {
+  #game-hud.hud-bar { left: 3px; right: 3px; gap: 3px; }
+  #game-hud #hud-left { padding-left: 10px; padding-right: 5px; gap: 2px; }
+  #game-hud #hud-center { padding: 0 4px; margin-left: -3px; gap: 3px; }
+  #game-hud .hud-actions { padding: 0 6px 0 3px; margin-left: -3px; gap: 3px; }
+  #game-hud .hud-btn { width: 30px; height: 30px; font-size: 13px; }
+  #game-hud .led-auto { padding: 1px 4px 0; letter-spacing: 0.2px; }
+}
+@media (max-width: 372px) {
+  #game-hud #hud-left { padding-left: 8px; padding-right: 4px; }
+  #game-hud .led-team { font-size: 13.5px; }
+  #game-hud .led-score { font-size: 21px; }
+  #game-hud .led-per { font-size: 13.5px; }
+  #game-hud .led-clock { font-size: 16px; }
+  #game-hud .led-num { font-size: 13.5px; }
+  #game-hud .led-auto { font-size: 12px; }
+  #game-hud .hud-btn { width: 28px; height: 28px; font-size: 12px; }
+  #game-hud #hud-center .led-sep { display: none; }
+}

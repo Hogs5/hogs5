@@ -519,18 +519,18 @@ function drawDekeZigzagTrail(ctx, s) {
   if (!tr || tr.length < 2) return;
   let ttl = 0;
   for (const pt of tr) ttl = Math.max(ttl, pt.ttl);
-  // HD-29 bold FX: hold full strength, then a brief fade over the last 0.14s
-  const a = Math.max(0, Math.min(1, ttl / 0.14));
+  // HD-30: lighter accent, soft fade over the 0.20s flash
+  const a = 0.6 * Math.max(0, Math.min(1, ttl / 0.12));
   if (a <= 0.02) return;
   const p0 = tr[0], p1 = tr[tr.length - 1];
   let dx = p1.x - p0.x, dy = p1.y - p0.y;
   const len = Math.hypot(dx, dy) || 1;
   dx /= len; dy /= len;
   const nx = -dy, ny = dx;
-  const sx = p0.x - dx * 26, sy = p0.y - dy * 26;
-  const ex = p1.x + dx * 8, ey = p1.y + dy * 8;
+  const sx = p0.x - dx * 14, sy = p0.y - dy * 14;
+  const ex = p1.x + dx * 4, ey = p1.y + dy * 4;
   const N = 6;
-  const amp = 11;
+  const amp = 5.5;
   const pts = [];
   for (let i = 0; i <= N; i++) {
     const t = i / N;
@@ -559,8 +559,8 @@ function drawDekeZigzagTrail(ctx, s) {
     }
   };
   ctx.save();
-  band(12.5, "#FFFFFF", a * 0.95);
-  band(7.2, CB.red, a);
+  band(5.2, "#FFFFFF", a * 0.55);
+  band(3, CB.red, a);
   ctx.restore();
 }
 
@@ -3022,7 +3022,7 @@ function updateCoachFx(sim) {
     let tr = coachFx.trails.get(s.id);
     if (!tr) { tr = []; coachFx.trails.set(s.id, tr); }
     for (const p of tr) p.age += dt;
-    while (tr.length && (tr[0].age > 0.55 || tr.length > 12)) tr.shift();
+    while (tr.length && (tr[0].age > 0.25 || tr.length > 6)) tr.shift(); // HD-30: shorter, whisper-light trails
     const spd = Math.hypot(s.vx || 0, s.vy || 0);
     const last = tr[tr.length - 1];
     if (spd > 150) {
@@ -3059,13 +3059,13 @@ function updateCoachFx(sim) {
   const p = sim.puck;
   if (p) {
     if (p.coachPassSeq && (!coachFx.pass || coachFx.pass.seq !== p.coachPassSeq)) {
-      coachFx.pass = { seq: p.coachPassSeq, team: p.coachPassTeam, fromX: p.coachPassX, fromY: p.coachPassY, hold: 0.55, linger: 0.3 };
+      coachFx.pass = { seq: p.coachPassSeq, team: p.coachPassTeam, fromX: p.coachPassX, fromY: p.coachPassY, hold: 0.55, linger: 0.15 };
     }
     if (coachFx.pass) {
-      // HD-29 bold FX: stays fully readable through the pass; once received it lingers then fades over ~0.3s
+      // HD-30: once received it fades quickly (~0.15s) instead of lingering boldly
       if (p.ownerId) {
-        coachFx.pass.linger = (coachFx.pass.linger ?? 0.3) - dt;
-        coachFx.pass.hold = 0.55 * Math.max(0, coachFx.pass.linger / 0.3);
+        coachFx.pass.linger = (coachFx.pass.linger ?? 0.15) - dt;
+        coachFx.pass.hold = 0.55 * Math.max(0, coachFx.pass.linger / 0.15);
       } else coachFx.pass.hold = 0.55;
       if (coachFx.pass.hold <= 0) coachFx.pass = null;
     }
@@ -3092,13 +3092,13 @@ function drawSkateArcs(ctx, sim) {
       if (i % 2 === 0) continue; // dashed: every other segment
       const a = tr[i - 1], b = tr[i];
       if (Math.hypot(b.x - a.x, b.y - a.y) > 60) continue;
-      const fade = Math.max(0, 1 - b.age / 0.55);
+      const fade = Math.max(0, 1 - b.age / 0.25);
       if (fade <= 0.03) continue;
       const k = i / tr.length; // newer = stronger
-      // HD-29 bold FX: darker slate marker ink, thicker chisel strokes, stronger opacity
-      ctx.globalAlpha = Math.min(1, fade * (0.6 + 0.4 * k) + 0.12);
-      ctx.strokeStyle = b.team === "hogs" ? "#34445A" : "#4E4940";
-      ctx.lineWidth = 3.4;
+      // HD-30: thin, faint skate whisper (was 3.4px bold dark tracks)
+      ctx.globalAlpha = 0.28 * fade * (0.7 + 0.3 * k);
+      ctx.strokeStyle = b.team === "hogs" ? "#4A5A72" : "#5E594F";
+      ctx.lineWidth = 1.5;
       // two parallel skate lines
       const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1;
       const nx = -dy / L * 3.0, ny = dx / L * 3.0;
@@ -3126,38 +3126,39 @@ function drawPassArrow(ctx, sim) {
   // stop the arrow shaft just behind the puck so the puck stays readable
   const tipBack = p.ownerId ? 4 : 13;
   const tx = ex - ux * tipBack, ty = ey - uy * tipBack;
+  const headA = 0.55 * alpha;
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.setLineDash([12, 7]);
-  // HD-29 bold FX: thicker chisel-tip green marker, full opacity until the linger fade
+  // HD-30: thin, light green marker (~2.4px, ~50% opacity)
   ctx.lineCap = "butt";
-  ctx.globalAlpha = Math.min(1, alpha * 1.15 + 0.1);
+  ctx.globalAlpha = 0.5 * alpha;
   ctx.strokeStyle = CB.green;
-  ctx.lineWidth = 5.2;
+  ctx.lineWidth = 2.4;
   ctx.beginPath();
   ctx.moveTo(sx, sy);
-  ctx.lineTo(tx - ux * 12, ty - uy * 12);
+  ctx.lineTo(tx - ux * 8, ty - uy * 8);
   ctx.stroke();
   ctx.setLineDash([]);
   // arrow head
   const hx = tx, hy = ty;
   const px = -uy, py = ux;
   // crisp white backing keeps the arrowhead readable over lines/logo
-  ctx.globalAlpha = Math.min(1, alpha * 1.15 + 0.1) * 0.9;
+  ctx.globalAlpha = headA * 0.6;
   ctx.fillStyle = "#FFFFFF";
   ctx.beginPath();
-  ctx.moveTo(hx + ux * 3, hy + uy * 3);
-  ctx.lineTo(hx - ux * 19 + px * 11, hy - uy * 19 + py * 11);
-  ctx.lineTo(hx - ux * 19 - px * 11, hy - uy * 19 - py * 11);
+  ctx.moveTo(hx + ux * 2, hy + uy * 2);
+  ctx.lineTo(hx - ux * 11 + px * 6.5, hy - uy * 11 + py * 6.5);
+  ctx.lineTo(hx - ux * 11 - px * 6.5, hy - uy * 11 - py * 6.5);
   ctx.closePath();
   ctx.fill();
-  ctx.globalAlpha = Math.min(1, alpha * 1.15 + 0.1);
+  ctx.globalAlpha = headA;
   ctx.fillStyle = CB.green;
   ctx.beginPath();
   ctx.moveTo(hx, hy);
-  ctx.lineTo(hx - ux * 16 + px * 8.5, hy - uy * 16 + py * 8.5);
-  ctx.lineTo(hx - ux * 16 - px * 8.5, hy - uy * 16 - py * 8.5);
+  ctx.lineTo(hx - ux * 9.5 + px * 5, hy - uy * 9.5 + py * 5);
+  ctx.lineTo(hx - ux * 9.5 - px * 5, hy - uy * 9.5 - py * 5);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
@@ -4126,16 +4127,17 @@ function drawSpeechBubble(ctx, view, text, cx, cy, opts = {}) {
   const W = view.bufW;
   const H = view.bufH;
   const margin = 4 * dpr;
-  const maxBoxW = W - margin * 2;
-  let fontPx = (opts.fontPx || 16) * dpr;
+  // HD-30: compact bubbles — cap width so a long callout never spans the rink
+  const maxBoxW = Math.min(W - margin * 2, W * 0.64);
+  let fontPx = (opts.fontPx || 10) * dpr;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = opts.alpha == null ? 1 : opts.alpha;
   const setFont = () => { ctx.font = 'bold ' + Math.round(fontPx) + 'px "Silkscreen", "Courier New", monospace'; };
   setFont();
-  const padX = 10 * dpr;
+  const padX = 6 * dpr;
   let tw = ctx.measureText(text).width;
-  while (tw + padX * 2 > maxBoxW && fontPx > 13 * dpr) {
+  while (tw + padX * 2 > maxBoxW && fontPx > 8 * dpr) {
     fontPx -= dpr;
     setFont();
     tw = ctx.measureText(text).width;
@@ -4155,11 +4157,11 @@ function drawSpeechBubble(ctx, view, text, cx, cy, opts = {}) {
     tw = Math.max(...lines.map((l) => ctx.measureText(l).width));
   }
   const lineH = fontPx * 1.25;
-  const padY = 7 * dpr;
+  const padY = 4 * dpr;
   const bw = Math.min(maxBoxW, Math.round(tw + padX * 2));
   const bh = Math.round(lineH * lines.length + padY * 2);
-  const tailH = 8 * dpr;
-  const tailW = 10 * dpr;
+  const tailH = 5 * dpr;
+  const tailW = 7 * dpr;
   let left = Math.round(cx - bw / 2);
   left = Math.max(margin, Math.min(W - margin - bw, left));
   const topSafe = (opts.topSafe || 0) * dpr;
@@ -4170,7 +4172,7 @@ function drawSpeechBubble(ctx, view, text, cx, cy, opts = {}) {
     tailDown = false;
   }
   top = Math.max(margin, Math.min(H - margin - bh, top));
-  const r = Math.min(8 * dpr, bh / 2);
+  const r = Math.min(6 * dpr, bh / 2);
 
   ctx.fillStyle = "rgba(5, 7, 12, 0.55)";
   bubbleRoundRectPath(ctx, left + 2 * dpr, top + 3 * dpr, bw, bh, r);
@@ -4179,7 +4181,7 @@ function drawSpeechBubble(ctx, view, text, cx, cy, opts = {}) {
   bubbleRoundRectPath(ctx, left, top, bw, bh, r);
   ctx.fillStyle = "#fffdf5";
   ctx.fill();
-  ctx.lineWidth = 2 * dpr;
+  ctx.lineWidth = 1.5 * dpr;
   ctx.strokeStyle = "#0e1118";
   ctx.lineJoin = "round";
   ctx.stroke();
@@ -4199,7 +4201,7 @@ function drawSpeechBubble(ctx, view, text, cx, cy, opts = {}) {
   ctx.fillStyle = "#fffdf5";
   ctx.fill();
   ctx.strokeStyle = "#0e1118";
-  ctx.lineWidth = 2 * dpr;
+  ctx.lineWidth = 1.5 * dpr;
   ctx.stroke();
   ctx.fillStyle = "#fffdf5";
   if (tailDown) ctx.fillRect(tailX - tailW / 2 + 1.5 * dpr, top + bh - 2.5 * dpr, tailW - 3 * dpr, 3 * dpr);
@@ -4218,11 +4220,11 @@ function drawSpeechBubble(ctx, view, text, cx, cy, opts = {}) {
 function drawBubbles(ctx, sim, view) {
   for (const b of sim.crowdBubbles) {
     const p = worldToScreen(view, b.x, b.y);
-    drawSpeechBubble(ctx, view, b.text, p.x, p.y, { alpha: Math.min(1, b.ttl * 1.4), fontPx: 16, topSafe: 44 });
+    drawSpeechBubble(ctx, view, b.text, p.x, p.y, { alpha: Math.min(1, b.ttl * 1.4), fontPx: 10, topSafe: 62 });
   }
   for (const y of sim.benchYells) {
     const p = worldToScreen(view, y.x, y.y);
-    drawSpeechBubble(ctx, view, y.text, p.x, p.y, { alpha: Math.min(1, y.ttl * 1.3), fontPx: 16, color: "#7f1d1d", topSafe: 44 });
+    drawSpeechBubble(ctx, view, y.text, p.x, p.y, { alpha: Math.min(1, y.ttl * 1.3), fontPx: 10, color: "#7f1d1d", topSafe: 62 });
   }
 }
 
@@ -4553,5 +4555,5 @@ function drawLaneHeaterBubble(ctx, sim, view) {
   if (!h || !h.active || h.phase !== "cheer" || !(h.t > 0.2)) return;
   const text = h.cycle % 2 === 0 ? "WAY TO GO KID!" : "HEAT'S ON!";
   const p = worldToScreen(view, sim.rinkLeft - 72 + 4, sim.rinkTop + 236);
-  drawSpeechBubble(ctx, view, text, p.x, p.y, { fontPx: 17, color: "#9f1239", topSafe: 44 });
+  drawSpeechBubble(ctx, view, text, p.x, p.y, { fontPx: 10.5, color: "#9f1239", topSafe: 62 });
 }
