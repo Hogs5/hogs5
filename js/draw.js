@@ -402,6 +402,7 @@ export function drawGame(ctx, canvas, sim) {
     drawSkater(g, sim, s);
     drawPokeReachAndSpark(g, s);
   }
+  // HD-29 bold FX: bold red zigzag with white chisel outline drawn over the ice with crisp contrast
   for (const s of visibleSkaters) {
     drawDekeZigzagTrail(g, s);
   }
@@ -518,7 +519,8 @@ function drawDekeZigzagTrail(ctx, s) {
   if (!tr || tr.length < 2) return;
   let ttl = 0;
   for (const pt of tr) ttl = Math.max(ttl, pt.ttl);
-  const a = Math.max(0, Math.min(1, ttl / 0.24));
+  // HD-29 bold FX: hold full strength, then a brief fade over the last 0.14s
+  const a = Math.max(0, Math.min(1, ttl / 0.14));
   if (a <= 0.02) return;
   const p0 = tr[0], p1 = tr[tr.length - 1];
   let dx = p1.x - p0.x, dy = p1.y - p0.y;
@@ -528,7 +530,7 @@ function drawDekeZigzagTrail(ctx, s) {
   const sx = p0.x - dx * 26, sy = p0.y - dy * 26;
   const ex = p1.x + dx * 8, ey = p1.y + dy * 8;
   const N = 6;
-  const amp = 8;
+  const amp = 11;
   const pts = [];
   for (let i = 0; i <= N; i++) {
     const t = i / N;
@@ -557,8 +559,8 @@ function drawDekeZigzagTrail(ctx, s) {
     }
   };
   ctx.save();
-  band(8, "#FFFFFF", a * 0.9);
-  band(4.2, CB.red, Math.max(a, 0.6));
+  band(12.5, "#FFFFFF", a * 0.95);
+  band(7.2, CB.red, a);
   ctx.restore();
 }
 
@@ -3020,7 +3022,7 @@ function updateCoachFx(sim) {
     let tr = coachFx.trails.get(s.id);
     if (!tr) { tr = []; coachFx.trails.set(s.id, tr); }
     for (const p of tr) p.age += dt;
-    while (tr.length && (tr[0].age > 0.42 || tr.length > 12)) tr.shift();
+    while (tr.length && (tr[0].age > 0.55 || tr.length > 12)) tr.shift();
     const spd = Math.hypot(s.vx || 0, s.vy || 0);
     const last = tr[tr.length - 1];
     if (spd > 150) {
@@ -3057,11 +3059,14 @@ function updateCoachFx(sim) {
   const p = sim.puck;
   if (p) {
     if (p.coachPassSeq && (!coachFx.pass || coachFx.pass.seq !== p.coachPassSeq)) {
-      coachFx.pass = { seq: p.coachPassSeq, team: p.coachPassTeam, fromX: p.coachPassX, fromY: p.coachPassY, hold: 0.55 };
+      coachFx.pass = { seq: p.coachPassSeq, team: p.coachPassTeam, fromX: p.coachPassX, fromY: p.coachPassY, hold: 0.55, linger: 0.3 };
     }
     if (coachFx.pass) {
-      if (p.ownerId) coachFx.pass.hold -= dt * 2.2; // received: fade quickly
-      else coachFx.pass.hold -= dt * 0.35;
+      // HD-29 bold FX: stays fully readable through the pass; once received it lingers then fades over ~0.3s
+      if (p.ownerId) {
+        coachFx.pass.linger = (coachFx.pass.linger ?? 0.3) - dt;
+        coachFx.pass.hold = 0.55 * Math.max(0, coachFx.pass.linger / 0.3);
+      } else coachFx.pass.hold = 0.55;
       if (coachFx.pass.hold <= 0) coachFx.pass = null;
     }
   }
@@ -3087,15 +3092,16 @@ function drawSkateArcs(ctx, sim) {
       if (i % 2 === 0) continue; // dashed: every other segment
       const a = tr[i - 1], b = tr[i];
       if (Math.hypot(b.x - a.x, b.y - a.y) > 60) continue;
-      const fade = Math.max(0, 1 - b.age / 0.42);
+      const fade = Math.max(0, 1 - b.age / 0.55);
       if (fade <= 0.03) continue;
       const k = i / tr.length; // newer = stronger
-      ctx.globalAlpha = fade * (0.25 + 0.45 * k);
-      ctx.strokeStyle = b.team === "hogs" ? "#5B6B80" : "#7A7468";
-      ctx.lineWidth = 2.2;
+      // HD-29 bold FX: darker slate marker ink, thicker chisel strokes, stronger opacity
+      ctx.globalAlpha = Math.min(1, fade * (0.6 + 0.4 * k) + 0.12);
+      ctx.strokeStyle = b.team === "hogs" ? "#34445A" : "#4E4940";
+      ctx.lineWidth = 3.4;
       // two parallel skate lines
       const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1;
-      const nx = -dy / L * 2.2, ny = dx / L * 2.2;
+      const nx = -dy / L * 3.0, ny = dx / L * 3.0;
       ctx.beginPath();
       ctx.moveTo(a.x + nx, a.y + ny); ctx.lineTo(b.x + nx, b.y + ny);
       ctx.moveTo(a.x - nx, a.y - ny); ctx.lineTo(b.x - nx, b.y - ny);
@@ -3123,23 +3129,35 @@ function drawPassArrow(ctx, sim) {
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  ctx.setLineDash([9, 6]);
-  ctx.globalAlpha = alpha * 0.9;
+  ctx.setLineDash([12, 7]);
+  // HD-29 bold FX: thicker chisel-tip green marker, full opacity until the linger fade
+  ctx.lineCap = "butt";
+  ctx.globalAlpha = Math.min(1, alpha * 1.15 + 0.1);
   ctx.strokeStyle = CB.green;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 5.2;
   ctx.beginPath();
   ctx.moveTo(sx, sy);
-  ctx.lineTo(tx - ux * 6, ty - uy * 6);
+  ctx.lineTo(tx - ux * 12, ty - uy * 12);
   ctx.stroke();
   ctx.setLineDash([]);
   // arrow head
   const hx = tx, hy = ty;
   const px = -uy, py = ux;
+  // crisp white backing keeps the arrowhead readable over lines/logo
+  ctx.globalAlpha = Math.min(1, alpha * 1.15 + 0.1) * 0.9;
+  ctx.fillStyle = "#FFFFFF";
+  ctx.beginPath();
+  ctx.moveTo(hx + ux * 3, hy + uy * 3);
+  ctx.lineTo(hx - ux * 19 + px * 11, hy - uy * 19 + py * 11);
+  ctx.lineTo(hx - ux * 19 - px * 11, hy - uy * 19 - py * 11);
+  ctx.closePath();
+  ctx.fill();
+  ctx.globalAlpha = Math.min(1, alpha * 1.15 + 0.1);
   ctx.fillStyle = CB.green;
   ctx.beginPath();
   ctx.moveTo(hx, hy);
-  ctx.lineTo(hx - ux * 11 + px * 6, hy - uy * 11 + py * 6);
-  ctx.lineTo(hx - ux * 11 - px * 6, hy - uy * 11 - py * 6);
+  ctx.lineTo(hx - ux * 16 + px * 8.5, hy - uy * 16 + py * 8.5);
+  ctx.lineTo(hx - ux * 16 - px * 8.5, hy - uy * 16 - py * 8.5);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
