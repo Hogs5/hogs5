@@ -2933,3 +2933,63 @@ html, body, #app {
 @media (max-width: 899px) and (min-height: 681px) {
   #screen-splash .splash-caption { font-size: 14px; letter-spacing: 0.3px; }
 }
+
+/* =========================================================================
+   HD-39: Between-period intermission board + intermission lineup editor
+   ========================================================================= */
+.intermission-backdrop { z-index: 18; background: rgba(12, 20, 16, 0.62); padding: 14px; }
+.intermission-card { max-width: 380px; padding: 16px 16px 14px; }
+.intermission-kicker {
+  font-family: var(--font-pixel); font-size: 9px; letter-spacing: 1px;
+  color: var(--chalk-cream, #F5F1E6); opacity: 0.8; margin-bottom: 8px;
+}
+.intermission-card h3 { margin-bottom: 8px; font-size: 17px; }
+.intermission-score {
+  font-family: var(--font-pixel); font-size: 12px; color: #F5F1E6;
+  margin: 0 0 10px; letter-spacing: 0.5px;
+}
+.intermission-lines {
+  display: grid; gap: 4px; text-align: left;
+  background: rgba(10, 18, 14, 0.55);
+  border: 2px dashed rgba(245, 241, 230, 0.28);
+  border-radius: 4px; padding: 8px 10px; margin: 0 0 10px;
+}
+.intermission-line { display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: #F5F1E6; line-height: 1.35; }
+.intermission-line b {
+  flex: 0 0 26px; font-family: var(--font-pixel); font-size: 9px; color: #FDE68A;
+}
+.intermission-line > span { font-weight: 700; display: flex; flex-wrap: wrap; gap: 2px 0; }
+.intermission-line .il-name:not(:last-child)::after { content: "·"; opacity: 0.6; margin-left: 6px; }
+.intermission-line .il-name:not(:last-child) { margin-right: 12px; }
+.intermission-line .il-name { white-space: nowrap; }
+.intermission-note {
+  font-family: var(--font-pixel); font-size: 9px; color: #101915;
+  background: #FDE68A; display: inline-block; padding: 5px 9px; margin: 0 0 10px;
+  border-radius: 2px; transform: rotate(-1deg); box-shadow: 2px 2px 0 rgba(8, 14, 11, 0.7);
+}
+.intermission-actions { gap: 10px; }
+.intermission-actions .btn { min-height: 52px; font-size: 14px; letter-spacing: 0.5px; }
+.intermission-foot { margin-top: 10px; font-size: 11.5px; color: rgba(245, 241, 230, 0.62); font-weight: 700; }
+@media (max-height: 560px) {
+  .intermission-card { padding: 10px 14px; }
+  .intermission-lines { margin-bottom: 6px; padding: 6px 10px; }
+  .intermission-actions .btn { min-height: 44px; }
+  .intermission-foot { margin-top: 6px; }
+}
+
+/* Intermission lineup editor: sticky APPLY / CANCEL bar, pre-game-only controls hidden */
+#screen-lineup.lineup-intermission .lineup-diff-panel,
+#screen-lineup.lineup-intermission .lineup-jersey-panel { display: none !important; }
+#screen-lineup.lineup-intermission #btn-lineup-reset { visibility: hidden; pointer-events: none; }
+.intermission-apply-bar {
+  flex: 0 0 auto; display: flex; gap: 10px; align-items: stretch;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, #1E2E26 0%, #15211B 100%);
+  border-top: 3px solid var(--chalk-frame, #8a7a55);
+}
+.intermission-apply-bar .btn { min-height: 52px; font-size: 14px; }
+.intermission-apply-bar .btn-inter-cancel { flex: 0 0 34%; }
+.intermission-apply-bar .btn-inter-apply { flex: 1 1 auto; }
+#screen-lineup.lineup-intermission .pregame-bar { border-color: #FDE68A; }
+#screen-lineup.lineup-intermission .scroll-body { padding-bottom: 18px; }
+.controls-layer.intermission-hidden { display: none !important; }

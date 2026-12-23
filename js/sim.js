@@ -104,7 +104,8 @@ export class HogsSim {
     this.rink = RINK_BY_ID[opts.rinkId] || RINK_BY_ID.sportsplex;
     this.difficultyKey = opts.difficulty || "A";
     this.diff = DIFFICULTIES[this.difficultyKey] || DIFFICULTIES.A;
-    this.lineup = opts.lineup;
+    // HD-39: own a copy so between-period lineup changes never mutate the saved locker-room lineup.
+    this.lineup = HogsSim.cloneLineup(opts.lineup) || opts.lineup;
     this.selectedSkaterId = opts.selectedSkaterId || "benjamin47";
     this.conesCourseNum = opts.conesCourseNum || 1;
     this.conesSeed = opts.conesSeed ?? null;
@@ -1037,21 +1038,10 @@ export class HogsSim {
           this.faceoffDuration = FACEOFF_GOAL_DURATION;
           this.phaseTimer = FACEOFF_GOAL_DURATION;
         } else if (this.phase === "intermission") {
-          this.period++;
-          if (this.period === 4) {
-            this.wentOT = true;
-            this.clock = this.otLength; // 60s sudden-death OT
-            this.showBanner("OVERTIME!", "60s SUDDEN DEATH", 2.0);
-          } else {
-            this.clock = this.periodLength;
-            this.showBanner(`PERIOD ${this.period}`, "", 1.5);
-          }
-          this.iceScuffs = [];
-          this.iceWearVersion = (this.iceWearVersion || 0) + 1;
-          this.resetFaceoff(this.centerX, this.centerY);
-          this.phase = "faceoff";
-          this.faceoffDuration = FACEOFF_DURATION;
-          this.phaseTimer = FACEOFF_DURATION;
+          // HD-39: intermission waits for the coach (START PERIOD / START OVERTIME) so there is
+          // always time to switch up the lineup. Never auto-advance past the intermission board.
+          this.phaseTimer = 0;
+          this.intermissionHold = true;
         } else {
           this.phase = "play";
           sound.whistle();
@@ -1080,11 +1070,13 @@ export class HogsSim {
       if (this.period < 3) {
         this.phase = "intermission";
         this.phaseTimer = 2.0;
+        this.intermissionHold = true; // HD-39
         this.showBanner(`END OF PERIOD ${this.period}`, `HOGS ${this.score.hogs} - ${this.score.opp} ${this.rink.opponent.shortName}`, 2.0);
       } else if (this.period === 3) {
         if (this.score.hogs === this.score.opp) {
           this.phase = "intermission";
           this.phaseTimer = 2.2;
+          this.intermissionHold = true; // HD-39
           this.showBanner("TIED AFTER REGULATION!", "60s OVERTIME NEXT", 2.2);
         } else {
           this.finishMatch();
@@ -2877,6 +2869,118 @@ export class HogsSim {
   // =========================================================================
   // MID-GAME SAVE & RESUME SERIALIZATION
   // =========================================================================
+  // =========================================================================
+  // HD-39: BETWEEN-PERIOD INTERMISSION + LINEUP SWITCHING
+  // =========================================================================
+  static cloneLineup(l) {
+    if (!l || !Array.isArray(l.offense) || !Array.isArray(l.defense)) return null;
+    return { offense: [...l.offense], defense: [...l.defense], goalie: l.goalie };
+  }
+
+  static isValidLineup(l) {
+    if (!l || !Array.isArray(l.offense) || l.offense.length !== 3) return false;
+    if (!Array.isArray(l.defense) || l.defense.length !== 2 || typeof l.goalie !== "string") return false;
+    const ids = [...l.offense, ...l.defense, l.goalie];
+    return ids.every((id) => typeof id === "string" && !!HOGS_BY_ID[id]) && new Set(ids).size === ids.length;
+  }
+
+  nextPeriodNumber() {
+    return Math.min(4, (this.period || 1) + 1);
+  }
+
+  // Drop the puck for the next period / OT from the intermission board.
+  startNextPeriod() {
+    if (this.phase !== "intermission" || this.finished) return false;
+    if (this.mode !== "quick" && this.mode !== "season") return false;
+    this.period++;
+    this.intermissionHold = false;
+    if (this.period === 4) {
+      this.wentOT = true;
+      this.clock = this.otLength; // 60s sudden-death OT
+      this.showBanner("OVERTIME!", "60s SUDDEN DEATH", 2.0);
+    } else {
+      this.clock = this.periodLength;
+      this.showBanner(`PERIOD ${this.period}`, "", 1.5);
+    }
+    this.iceScuffs = [];
+    this.iceWearVersion = (this.iceWearVersion || 0) + 1;
+    this.resetFaceoff(this.centerX, this.centerY);
+    this.phase = "faceoff";
+    this.faceoffDuration = FACEOFF_DURATION;
+    this.phaseTimer = FACEOFF_DURATION;
+    this.ensureControlledHogsSkater();
+    return true;
+  }
+
+  ensureControlledHogsSkater() {
+    const cur = this.skaters.find((s) => s.id === this.controlledId);
+    if (cur && cur.team === "hogs" && cur.role === "skater") return;
+    this.controlledId = this.skaters.find((s) => s.team === "hogs" && s.role === "skater")?.id || null;
+  }
+
+  getMatchLineup() {
+    const hogs = this.skaters.filter((s) => s.team === "hogs");
+    const offense = hogs.filter((s) => s.slot === "F").map((s) => s.id);
+    const defense = hogs.filter((s) => s.slot === "D").map((s) => s.id);
+    const goalie = hogs.find((s) => s.slot === "G")?.id;
+    const live = { offense, defense, goalie };
+    if (HogsSim.isValidLineup(live)) return live;
+    return HogsSim.cloneLineup(this.lineup);
+  }
+
+  // Swap the active Hogs (3 O, 2 D, 1 G) — only allowed while the intermission board is up.
+  // Keeps score, clock, period, shots/hits, goal log, rink, opponent, difficulty, kits,
+  // opponent story, ice wear, and each returning kid's streak / on-fire state.
+  applyLineup(newLineup, opts = {}) {
+    if (!opts.force && this.phase !== "intermission") return false;
+    if (this.mode !== "quick" && this.mode !== "season") return false;
+    if (!HogsSim.isValidLineup(newLineup)) return false;
+    const next = HogsSim.cloneLineup(newLineup);
+
+    const slots = [
+      { id: next.offense[0], slot: "F", lane: -1, role: "skater" },
+      { id: next.offense[1], slot: "F", lane: 0, role: "skater" },
+      { id: next.offense[2], slot: "F", lane: 1, role: "skater" },
+      { id: next.defense[0], slot: "D", lane: -0.75, role: "skater" },
+      { id: next.defense[1], slot: "D", lane: 0.75, role: "skater" },
+      { id: next.goalie, slot: "G", lane: 0, role: "goalie" },
+    ];
+    const prevHogs = new Map(this.skaters.filter((s) => s.team === "hogs").map((s) => [s.id, s]));
+    const newHogs = slots.map((e) => {
+      const p = HOGS_BY_ID[e.id];
+      // Same builder as game start: slot decides skater vs goalie play (Logan can skate out,
+      // any skater can play net unpadded); the sprite always follows the kid's own identity.
+      const ns = this.makeSkater(p, "hogs", e.slot, e.lane, e.role);
+      const prev = prevHogs.get(e.id);
+      if (prev) {
+        ns.streakGoals = prev.streakGoals || 0;
+        ns.onFire = !!prev.onFire;
+      }
+      return ns;
+    });
+    const opp = this.skaters.filter((s) => s.team !== "hogs");
+    this.skaters = [...newHogs, ...opp];
+    this.lineup = next;
+    this.lineupChanges = (this.lineupChanges || 0) + 1;
+
+    for (const s of this.skaters) {
+      s.blueWindup = null;
+      s.blueSparkActive = false;
+      s.blueChargeGlow = 0;
+      s.charge = 0;
+      s.passCharge = 0;
+    }
+    this.puck.ownerId = null;
+    this.puck.lastShooterId = null;
+    this.puck.isOneTimer = false;
+    this.puck.hadouken = false;
+    this.puck.trail = [];
+    this.ensureControlledHogsSkater();
+    if (this.phase === "intermission" || opts.resetPositions) this.resetFaceoff(this.centerX, this.centerY);
+    this.ensureControlledHogsSkater();
+    return true;
+  }
+
   serializeState(meta = {}) {
     if (this.mode !== "quick" && this.mode !== "season") return null;
     if (this.finished || this.phase === "over") return null;
@@ -2887,7 +2991,7 @@ export class HogsSim {
       mode: this.mode,
       rinkId: this.rink.id,
       difficulty: this.difficultyKey,
-      lineup: this.lineup,
+      lineup: HogsSim.cloneLineup(this.lineup) || this.lineup, // HD-39: the match's current (possibly switched) lineup
       // HD-31 QA (P3): snapshot the kit this match started in so a Resume keeps it
       // even if the Lineup jersey pref is changed while the game is saved.
       hogsJerseyId: this.hogsJerseyId || null,
@@ -2932,6 +3036,15 @@ export class HogsSim {
       this.oppKit = kits.oppKit;
     }
     if (snap.oppStory && typeof snap.oppStory === "object") this.oppStory = { ...snap.oppStory };
+    // HD-39: rebuild the Hogs from the saved match lineup (between-period switches survive Resume).
+    if (HogsSim.isValidLineup(snap.lineup)) {
+      const cur = this.getMatchLineup();
+      const same = cur && cur.goalie === snap.lineup.goalie &&
+        cur.offense.every((id, i) => id === snap.lineup.offense[i]) &&
+        cur.defense.every((id, i) => id === snap.lineup.defense[i]);
+      if (!same) this.applyLineup(snap.lineup, { force: true });
+      else this.lineup = HogsSim.cloneLineup(snap.lineup);
+    }
     this.period = snap.period ?? 1;
     this.clock = snap.clock ?? this.periodLength;
     this.score = snap.score ? { ...snap.score } : { hogs: 0, opp: 0 };
@@ -2947,6 +3060,11 @@ export class HogsSim {
     if (snap.phase === "shootout" && this.shootout) {
       this.phase = "shootout";
       this.phaseTimer = snap.phaseTimer ?? 0;
+    } else if (snap.phase === "intermission" && (this.mode === "quick" || this.mode === "season")) {
+      // HD-39: resuming during an intermission returns to the intermission board.
+      this.phase = "intermission";
+      this.phaseTimer = 0;
+      this.intermissionHold = true;
     } else if (snap.phase === "period_end") {
       this.phase = "period_end";
       this.phaseTimer = Math.max(0.25, snap.phaseTimer ?? 0.6);
@@ -2985,6 +3103,8 @@ export class HogsSim {
       this.cam.x = this.puck.x;
       this.cam.y = this.puck.y;
     }
+    if (this.puck && this.puck.ownerId && !this.skaters.some((s) => s.id === this.puck.ownerId)) this.puck.ownerId = null;
+    this.ensureControlledHogsSkater();
     const perLabel = this.phase === "shootout" ? "SO" : this.period === 4 ? "OT" : `P${this.period}`;
     this.showBanner("GAME RESUMED", `${perLabel} • HOGS ${this.score.hogs} - ${this.score.opp} ${this.rink.opponent.shortName}`, 1.6);
   }

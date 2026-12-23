@@ -44,6 +44,9 @@ const state = {
   selectedSkillsSkaterId: "benjamin47",
   selectedConesCourse: 1,
   swapPick: null, // for tap-to-swap in Lineup
+  // HD-39: between-period lineup editing ({ draft, backupLocker, changed }) while the intermission board is up
+  intermissionEdit: null,
+  intermissionApplied: false,
   pendingLaunch: null, // HD-23: pre-game Lineup context ({ mode, rinkId, seasonGameIndex, label, backScreen })
   poppedIds: new Set(),
   activeSeasonGameIndex: null,
@@ -77,6 +80,8 @@ function formatClock(sec) {
 // SCREEN ROUTING
 // =========================================================================
 function showScreen(name) {
+  // HD-39: any navigation away from the intermission lineup editor without APPLY discards the draft.
+  if (state.intermissionEdit && name !== "lineup") cancelIntermissionLineup(false);
   state.screen = name;
   document.querySelectorAll(".screen").forEach((el) => el.classList.remove("screen-active"));
   const target = $(`screen-${name}`);
@@ -525,7 +530,12 @@ function renderJerseyPicker() {
 function renderLineup() {
   renderDifficultyPills("lineup-diff-row");
   renderJerseyPicker();
-  const pl = state.pendingLaunch;
+  const ie = state.intermissionEdit;
+  const lineupScreen = $("screen-lineup");
+  if (lineupScreen) lineupScreen.classList.toggle("lineup-intermission", !!ie);
+  const interBar = $("lineup-intermission-bar");
+  if (interBar) interBar.classList.toggle("hidden", !ie);
+  const pl = ie ? null : state.pendingLaunch;
   const backBtn = $("btn-lineup-back");
   if (backBtn) {
     if (pl?.backScreen === "quick") { backBtn.textContent = "← Rinks"; backBtn.setAttribute("data-back", "quick"); }
@@ -539,9 +549,20 @@ function renderLineup() {
   const subEl = $("lineup-matchup-sub");
   const dropBtn = $("btn-lineup-drop-puck");
   const preBar = $("lineup-pregame-bar");
-  if (preBar) preBar.classList.toggle("edit-only", !!pl?.editOnly);
-  if (dropBtn) dropBtn.classList.toggle("hidden", !!pl?.editOnly);
-  if (pl?.editOnly) {
+  if (preBar) preBar.classList.toggle("edit-only", !!pl?.editOnly || !!ie);
+  if (dropBtn) dropBtn.classList.toggle("hidden", !!pl?.editOnly || !!ie);
+  if (ie) {
+    const sim = state.sim;
+    const next = sim ? sim.nextPeriodNumber() : 2;
+    if (backBtn) { backBtn.textContent = "✕ Cancel"; backBtn.setAttribute("data-back", "game"); }
+    if (titleEl) titleEl.textContent = "Lineup";
+    if (kickerEl) kickerEl.textContent = next === 4 ? "INTERMISSION — OVERTIME LINEUP" : `INTERMISSION — PERIOD ${next} LINEUP`;
+    if (subEl) {
+      subEl.textContent = sim
+        ? `HOGS ${sim.score.hogs} - ${sim.score.opp} ${sim.rink.opponent.shortName} · Swap any kids, then APPLY LINEUP`
+        : "Swap any kids, then APPLY LINEUP";
+    }
+  } else if (pl?.editOnly) {
     if (kickerEl) kickerEl.textContent = pl.kicker || "TEAM LINEUP";
     if (subEl) subEl.textContent = "Saved starters ready · Changes carry into Quick Game & Season";
   } else if (pl) {
@@ -652,6 +673,7 @@ function swapLineupPlayers(a, b) {
   } else if (a.loc.group === "bench" && b.loc.group !== "bench") {
     setSlot(b.loc, a.playerId);
   }
+  if (state.intermissionEdit) return; // HD-39: between-period edits stay a draft until APPLY LINEUP
   saveLineup(state.lineup);
 }
 
@@ -715,6 +737,8 @@ function launchGame(opts) {
     onFinish: (result) => handleGameFinish(result),
   });
   state.lastAutoSaveAt = performance.now();
+  state.intermissionApplied = false;
+  state.intermissionEdit = null;
   state.sim = sim;
   showScreen("game");
   configureControlsForMode(opts.mode);
@@ -784,6 +808,7 @@ function stopLoop() {
 }
 
 function updateHud(sim) {
+  updateIntermissionBoard(); // HD-39
   $("btn-game-mute").textContent = state.prefs.muted ? "🔇" : "🔊";
 
   // Dynamically hide PASS / HIT / SWITCH during post-OT match shootouts (just like Skills Shootout)
@@ -824,7 +849,8 @@ function updateHud(sim) {
 
   // Center Banner
   const bEl = $("game-banner");
-  if (sim.bannerTimer > 0 && sim.bannerText) {
+  // HD-39: the intermission board already shows the period result; keep the canvas banner from overlapping it.
+  if (sim.bannerTimer > 0 && sim.bannerText && !(sim.phase === "intermission" && (sim.mode === "quick" || sim.mode === "season"))) {
     bEl.classList.remove("hidden");
     bEl.classList.toggle("zam-start-banner", sim.mode === "skills_zamboni" && sim.bannerText === "ZAMBONI CHALLENGE");
     $("game-banner-title").textContent = sim.bannerText;
@@ -1587,6 +1613,10 @@ $("nav-skills").onclick = () => showScreen("skills");
 document.querySelectorAll("[data-back]").forEach((btn) => {
   btn.onclick = () => {
     const dest = btn.getAttribute("data-back");
+    if (btn.id === "btn-lineup-back" && state.intermissionEdit) {
+      cancelIntermissionLineup(true);
+      return;
+    }
     if (btn.id === "btn-lineup-back") state.pendingLaunch = null;
     showScreen(dest);
   };
@@ -1678,13 +1708,141 @@ window.__HOGS5__ = {
   clearActiveGameForSlot,
   registerCenterLogo,
   controls: ctl,
+  openIntermissionLineup,
+  applyIntermissionLineup,
+  cancelIntermissionLineup,
+  startNextPeriodFromIntermission,
   hapticLog, // HD-22 verification: recorded vibration requests
   arcLocks,
 };
 
+// =========================================================================
+// HD-39: BETWEEN-PERIOD INTERMISSION BOARD + LINEUP SWITCHING
+// =========================================================================
+function cloneLineupObj(l) {
+  return { offense: [...l.offense], defense: [...l.defense], goalie: l.goalie };
+}
+
+function intermissionActive() {
+  const sim = state.sim;
+  return !!sim && !sim.finished && (sim.mode === "quick" || sim.mode === "season") && sim.phase === "intermission";
+}
+
+function shortNameOf(id) {
+  const p = HOGS_BY_ID[id];
+  if (!p) return "";
+  return `#${p.number} ${p.shortName || p.name}`;
+}
+
+function nameChip(id) {
+  return '<span class="il-name">' + shortNameOf(id) + "</span>";
+}
+
+function updateIntermissionBoard() {
+  const ov = $("overlay-intermission");
+  if (!ov) return;
+  const show = state.screen === "game" && intermissionActive() && !state.sim.paused;
+  ov.classList.toggle("hidden", !show);
+  const controls = $("controls-hockey");
+  if (controls && (state.sim?.mode === "quick" || state.sim?.mode === "season")) {
+    controls.classList.toggle("intermission-hidden", intermissionActive());
+  }
+  if (!show) return;
+  const sim = state.sim;
+  const next = sim.nextPeriodNumber();
+  $("intermission-kicker").textContent = sim.mode === "season" ? "NCHL SEASON · INTERMISSION" : "QUICK GAME · INTERMISSION";
+  $("intermission-title").textContent =
+    sim.period === 3 ? "TIED AFTER REGULATION" : `END OF PERIOD ${sim.period}`;
+  $("intermission-score").textContent = `HOGS ${sim.score.hogs} - ${sim.score.opp} ${sim.rink.opponent.shortName}`;
+  $("btn-intermission-start").textContent = next === 4 ? "START OVERTIME →" : `START PERIOD ${next} →`;
+  const lu = sim.getMatchLineup();
+  const lines = $("intermission-lines");
+  const html =
+    `<div class="intermission-line"><b>OFF</b><span>${lu.offense.map(nameChip).join("")}</span></div>` +
+    `<div class="intermission-line"><b>DEF</b><span>${lu.defense.map(nameChip).join("")}</span></div>` +
+    `<div class="intermission-line"><b>G</b><span>${nameChip(lu.goalie)}</span></div>`;
+  if (lines.innerHTML !== html) lines.innerHTML = html;
+  $("intermission-note").classList.toggle("hidden", !state.intermissionApplied);
+  $("intermission-foot").textContent = next === 4 ? "Fresh ice for overtime once you start" : "Fresh ice for the next period once you start";
+}
+
+function openIntermissionLineup() {
+  if (!intermissionActive()) return;
+  sound.unlock();
+  sound.uiClick(false);
+  const sim = state.sim;
+  state.intermissionEdit = {
+    backupLocker: cloneLineupObj(state.lineup),
+    pendingLaunch: state.pendingLaunch,
+  };
+  state.lineup = cloneLineupObj(sim.getMatchLineup());
+  state.swapPick = null;
+  state.poppedIds.clear();
+  showScreen("lineup"); // stops the game loop; the intermission stays frozen
+}
+
+function returnToIntermission() {
+  showScreen("game");
+  resizeCanvas();
+  startLoop();
+  updateIntermissionBoard();
+}
+
+function applyIntermissionLineup() {
+  const ie = state.intermissionEdit;
+  if (!ie) return;
+  sound.unlock();
+  const sim = state.sim;
+  const draft = cloneLineupObj(state.lineup);
+  let changed = false;
+  if (sim && intermissionActive()) {
+    const before = sim.getMatchLineup();
+    changed = JSON.stringify(before) !== JSON.stringify(draft);
+    if (changed) sim.applyLineup(draft);
+  }
+  state.intermissionEdit = null;
+  state.lineup = ie.backupLocker; // saved locker-room lineup is untouched by between-period changes
+  state.pendingLaunch = ie.pendingLaunch;
+  state.swapPick = null;
+  if (changed) state.intermissionApplied = true;
+  sound.uiClick(true);
+  haptic("swap");
+  persistActiveGameNow(); // Resume keeps the switched lineup
+  returnToIntermission();
+}
+
+function cancelIntermissionLineup(navigate) {
+  const ie = state.intermissionEdit;
+  if (!ie) return;
+  state.intermissionEdit = null;
+  state.lineup = ie.backupLocker;
+  state.pendingLaunch = ie.pendingLaunch;
+  state.swapPick = null;
+  if (navigate) {
+    sound.uiClick(false);
+    returnToIntermission();
+  }
+}
+
+function startNextPeriodFromIntermission() {
+  if (!intermissionActive()) return;
+  sound.unlock();
+  if (state.sim.startNextPeriod()) {
+    state.intermissionApplied = false;
+    sound.uiClick(true);
+    persistActiveGameNow();
+    updateIntermissionBoard();
+  }
+}
+
+$("btn-intermission-lineup").onclick = openIntermissionLineup;
+$("btn-intermission-start").onclick = startNextPeriodFromIntermission;
+$("btn-intermission-apply").onclick = applyIntermissionLineup;
+$("btn-intermission-cancel").onclick = () => cancelIntermissionLineup(true);
+
 // Auto-save active 5v5 game state when pausing, switching apps, or closing tab
 function persistActiveGameNow() {
-  if (state.screen === "game" && state.sim && !state.sim.finished && (state.sim.mode === "quick" || state.sim.mode === "season")) {
+  if ((state.screen === "game" || state.intermissionEdit) && state.sim && !state.sim.finished && (state.sim.mode === "quick" || state.sim.mode === "season")) {
     const snap = state.sim.serializeState({ activeSeasonGameIndex: state.activeSeasonGameIndex, slotId: state.activeSlotId, seasonNumber: state.season?.seasonNumber ?? 1 });
     if (snap) saveActiveGame(snap);
   }

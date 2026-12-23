@@ -187,6 +187,11 @@
           <div id="lineup-bench" class="bench-grid"></div>
         </div>
       </div>
+      <!-- HD-39: between-period lineup actions (only visible in intermission mode) -->
+      <div id="lineup-intermission-bar" class="intermission-apply-bar hidden">
+        <button id="btn-intermission-cancel" class="btn btn-ghost btn-inter-cancel" type="button">CANCEL</button>
+        <button id="btn-intermission-apply" class="btn btn-primary btn-inter-apply" type="button">APPLY LINEUP</button>
+      </div>
     </section>
 
     <!-- 6. SKILLS HUB -->
@@ -326,6 +331,22 @@
             <button id="zam-steer-right" class="zam-steer-pad" type="button" aria-label="Steer right">▶</button>
           </div>
           <div class="wheel-hint">Spin wheel, hold ◀ ▶, or use ← / →</div>
+        </div>
+      </div>
+
+      <!-- HD-39: Between-period intermission board (Coach's Board) — waits for the coach -->
+      <div id="overlay-intermission" class="modal-backdrop intermission-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="intermission-title">
+        <div class="modal-card intermission-card">
+          <div class="intermission-kicker" id="intermission-kicker">INTERMISSION</div>
+          <h3 id="intermission-title">END OF PERIOD 1</h3>
+          <div id="intermission-score" class="intermission-score"></div>
+          <div id="intermission-lines" class="intermission-lines" aria-label="Current Hogs lineup"></div>
+          <div id="intermission-note" class="intermission-note hidden">LINEUP UPDATED</div>
+          <div class="modal-actions intermission-actions">
+            <button id="btn-intermission-lineup" class="btn btn-ghost btn-lg" type="button">EDIT LINEUP</button>
+            <button id="btn-intermission-start" class="btn btn-primary btn-lg" type="button">START PERIOD 2</button>
+          </div>
+          <div id="intermission-foot" class="intermission-foot">Fresh ice for the next period once you start</div>
         </div>
       </div>
 
