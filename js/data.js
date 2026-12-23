@@ -677,8 +677,7 @@ export const RINKS = [
     rimColor: "#d4a62a",
     wallColor: "#1d1f26",
     iceTint: "#ecf5ff",
-    hasPuddleView: true,
-    description: "Charlotte home of Queen City Royals — black & gold boards, club gallery & Puddle mini-rink.",
+    description: "Charlotte home of Queen City Royals — black & gold boards, club gallery & bottom-left mezzanine restaurant.",
     opponent: {
       id: "royals",
       name: "Queen City Royals",

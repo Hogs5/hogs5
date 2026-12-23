@@ -2875,7 +2875,7 @@ function renderStaticArenaExterior(ctx, sim) {
 
     drawTeamBenchesAndScorer(ctx, sim);
   } else if (r.id === "charlotte") {
-    // EXTREME ICE CENTER, CHARLOTTE (Queen City Royals — blue bleachers, Center Ice Tavern viewing windows w/ wood tables, pro shop corner, THE PUDDLE mini-rink!)
+    // EXTREME ICE CENTER, CHARLOTTE (Queen City Royals — blue bleachers, Center Ice Tavern viewing windows w/ wood tables, pro shop corner; bottom-left mezzanine restaurant)
     drawPerimeterWallBands(ctx, x0, y0, w0, h0, {
       thickness: 40,
       wall: "#334155",
@@ -2962,52 +2962,7 @@ function renderStaticArenaExterior(ctx, sim) {
     ctx.fillStyle = "#64748b";
     ctx.fillRect(psx + 26, psy + 62, 66, 8);
 
-    const px = sim.rinkLeft - 140;
-    const py = sim.rinkTop + sim.iceH * 0.58;
-    const pw = 120;
-    const ph = 248;
-    roundRectPath(ctx, px - 6, py - 6, pw + 12, ph + 12, 24);
-    ctx.fillStyle = "#d4a62a";
-    ctx.fill();
-    ctx.strokeStyle = "#0f172a";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    roundRectPath(ctx, px, py, pw, ph, 19);
-    ctx.fillStyle = "#e0f2fe";
-    ctx.fill();
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(212, 32, 39, 0.65)";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(px + 2, py + ph * 0.5);
-    ctx.lineTo(px + pw - 2, py + ph * 0.5);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(27, 94, 184, 0.55)";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(px + 2, py + ph * 0.32);
-    ctx.lineTo(px + pw - 2, py + ph * 0.32);
-    ctx.moveTo(px + 2, py + ph * 0.68);
-    ctx.lineTo(px + pw - 2, py + ph * 0.68);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(px + pw * 0.5, py + ph * 0.5, 18, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = "#dc2626";
-    ctx.fillRect(px + pw * 0.5 - 12, py + 12, 24, 8);
-    ctx.fillRect(px + pw * 0.5 - 12, py + ph - 20, 24, 8);
-    ctx.fillStyle = "#0f172a";
-    roundRectPath(ctx, px + 14, py + ph * 0.5 - 11, pw - 28, 22, 4);
-    ctx.fill();
-    ctx.strokeStyle = "#eab308";
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.fillStyle = "#fef08a";
-    ctx.font = "900 9.5px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("THE PUDDLE", px + pw * 0.5, py + ph * 0.5 + 3.5);
+    // HD-40b: THE PUDDLE mini-rink removed (John: the mezzanine restaurant replaces the pond)
 
     drawTeamBenchesAndScorer(ctx, sim);
   } else {
@@ -6021,10 +5976,15 @@ function drawLaneDadBeers(ctx, sim) {
 
 // =========================================================================
 // HD-40: QUEEN CITY ROYALS (charlotte) — bottom-left mezzanine restaurant
+// HD-40b: sits in the old THE PUDDLE mini-rink spot on the left side, lower half
+// (John: "The mezzanine needs to replace the pond"). Railing faces the ice.
 // =========================================================================
 const ROYALS_DAD_YELLS = ["SKATE!", "SHOOT IT!", "PASS!", "GET BACK ON D!", "KEEP MOVING!"];
 function royalsMezzRect(sim) {
-  return { x: sim.rinkLeft + 34, y: sim.rinkBottom + 12, w: 226, h: 104 };
+  return { x: sim.rinkLeft - 140, y: sim.rinkTop + sim.iceH * 0.58, w: 120, h: 248 };
+}
+function royalsMezzDadYs(m) {
+  return [m.y + 52, m.y + 98, m.y + 144, m.y + 190];
 }
 
 function drawRoyalsMezzanine(ctx, sim) {
@@ -6033,45 +5993,60 @@ function drawRoyalsMezzanine(ctx, sim) {
   const t = sim.elapsed || 0;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  // drop shadow (elevated balcony)
+  // gold outer deck rim (same footprint the old mini-rink had)
   ctx.fillStyle = "rgba(0,0,0,0.45)";
-  ctx.fillRect(m.x + 5, m.y + 6, m.w, m.h);
+  roundRectPath(ctx, m.x - 1, m.y, m.w + 12, m.h + 12, 16);
+  ctx.fill();
+  ctx.fillStyle = "#d4a62a";
+  roundRectPath(ctx, m.x - 6, m.y - 6, m.w + 12, m.h + 12, 16);
+  ctx.fill();
+  ctx.strokeStyle = "#0f172a";
+  ctx.lineWidth = 2;
+  ctx.stroke();
   // warm restaurant interior
   ctx.fillStyle = "#3b2214";
   ctx.fillRect(m.x, m.y, m.w, m.h);
   ctx.fillStyle = "#5a3420";
-  ctx.fillRect(m.x + 4, m.y + 16, m.w - 8, m.h - 20);
-  // warm glow
-  const glow = ctx.createRadialGradient(m.x + m.w * 0.5, m.y + 60, 6, m.x + m.w * 0.5, m.y + 60, m.w * 0.6);
-  glow.addColorStop(0, "rgba(251,191,36,0.30)");
+  ctx.fillRect(m.x + 3, m.y + 16, m.w - 6, m.h - 19);
+  const glow = ctx.createRadialGradient(m.x + 50, m.y + m.h * 0.55, 6, m.x + 50, m.y + m.h * 0.55, m.h * 0.55);
+  glow.addColorStop(0, "rgba(251,191,36,0.32)");
   glow.addColorStop(1, "rgba(251,191,36,0)");
   ctx.fillStyle = glow;
-  ctx.fillRect(m.x + 4, m.y + 16, m.w - 8, m.h - 20);
-  // back bar with bottles & taps (left side)
+  ctx.fillRect(m.x + 3, m.y + 16, m.w - 6, m.h - 19);
+  // striped awning / sign across the top
+  for (let i = 0; i < Math.ceil(m.w / 12); i++) {
+    ctx.fillStyle = i % 2 ? "#f8fafc" : "#1d4ed8";
+    ctx.fillRect(m.x + i * 12, m.y, Math.min(12, m.w - i * 12), 13);
+  }
+  ctx.fillStyle = "#0b0f17";
+  ctx.fillRect(m.x + 8, m.y + 1, m.w - 16, 11);
+  ctx.fillStyle = "#facc15";
+  ctx.font = '900 8px "Press Start 2P", monospace, sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("MEZZANINE", m.x + m.w * 0.5, m.y + 6.5);
+  // back bar with bottles & taps along the left (back) wall
   ctx.fillStyle = "#2a160b";
-  ctx.fillRect(m.x + 8, m.y + 62, 54, 40);
+  ctx.fillRect(m.x + 4, m.y + 22, 16, m.h - 30);
   ctx.fillStyle = "#78350f";
-  ctx.fillRect(m.x + 8, m.y + 62, 54, 5);
+  ctx.fillRect(m.x + 17, m.y + 22, 3, m.h - 30);
   const bottleCols = ["#16a34a", "#b45309", "#f8fafc", "#d42027", "#1d4ed8"];
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 16; i++) {
     ctx.fillStyle = bottleCols[i % bottleCols.length];
-    ctx.fillRect(m.x + 11 + i * 5.5, m.y + 70 + (i % 2) * 2, 3, 9);
+    ctx.fillRect(m.x + 7 + (i % 2) * 5, m.y + 27 + i * 13, 3, 8);
   }
-  ctx.fillStyle = "#d1d5db";
-  ctx.fillRect(m.x + 30, m.y + 84, 3, 8);
-  ctx.fillRect(m.x + 38, m.y + 84, 3, 8);
   // hanging lamps
-  for (const lx of [m.x + 40, m.x + 120, m.x + 196]) {
-    ctx.fillStyle = "#1c1917";
-    ctx.fillRect(lx, m.y + 16, 1, 8);
+  for (const ly of [m.y + 40, m.y + 122, m.y + 204]) {
     ctx.fillStyle = "#fde68a";
-    ctx.fillRect(lx - 4, m.y + 24, 9, 4);
+    ctx.fillRect(m.x + 26, ly - 3, 6, 6);
+    ctx.fillStyle = "#fffbeb";
+    ctx.fillRect(m.x + 28, ly - 1, 2, 2);
   }
-  // tables
-  for (const [tx, ty] of [[m.x + 92, m.y + 78], [m.x + 150, m.y + 80], [m.x + 204, m.y + 76]]) {
+  // round tables with beers between the bar and the dads
+  for (const [tx, ty] of [[m.x + 42, m.y + 76], [m.x + 40, m.y + 128], [m.x + 42, m.y + 180], [m.x + 40, m.y + 226]]) {
     ctx.fillStyle = "#92400e";
     ctx.beginPath();
-    ctx.arc(tx, ty, 11, 0, Math.PI * 2);
+    ctx.arc(tx, ty, 10, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "#451a03";
     ctx.lineWidth = 1.5;
@@ -6079,87 +6054,53 @@ function drawRoyalsMezzanine(ctx, sim) {
     drawBeerCup16(ctx, tx - 3, ty - 1, 0.9);
     drawBeerCup16(ctx, tx + 4, ty + 2, 0.9);
   }
-  // striped awning / sign across the top
-  for (let i = 0; i < Math.floor(m.w / 12); i++) {
-    ctx.fillStyle = i % 2 ? "#f8fafc" : "#1d4ed8";
-    ctx.fillRect(m.x + i * 12, m.y, 12, 12);
-  }
-  ctx.fillStyle = "#0b0f17";
-  ctx.fillRect(m.x + 44, m.y + 1, m.w - 88, 11);
-  ctx.fillStyle = "#facc15";
-  ctx.font = '900 8px "Press Start 2P", monospace, sans-serif';
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("MEZZANINE", m.x + m.w * 0.5, m.y + 6.5);
 
-  // Dads standing at the railing (ice side = top edge of mezzanine), holding beers, yelling
-  const dadXs = [m.x + 84, m.x + 124, m.x + 164, m.x + 204];
-  // HD-40: bigger, unmistakable dads on phones
-  ctx.save();
-  ctx.translate(m.x + m.w * 0.62, m.y + 40);
-  ctx.scale(1.35, 1.35);
-  ctx.translate(-(m.x + m.w * 0.62), -(m.y + 40));
+  // 4 dads standing at the railing on the ice side (right edge), holding beers, yelling toward the ice
+  const dadYs = royalsMezzDadYs(m);
   const shirts = ["#1d4ed8", "#374151", "#eab308", "#0f766e"];
-  dadXs.forEach((dx, i) => {
+  dadYs.forEach((dy0, i) => {
     const ph = t * 3.1 + i * 1.7;
-    const lean = Math.sin(ph) * 2; // leaning over the railing
-    const wave = Math.sin(ph * 1.6) > 0.2 ? -4 : 0;
-    const y = m.y + 30 + lean;
+    const lean = Math.sin(ph) * 2; // leaning over the railing toward the ice
+    const wave = Math.sin(ph * 1.6) > 0.2 ? 4 : 0;
+    const dx = m.x + 76 + lean;
+    const dy = dy0;
     // body
     ctx.fillStyle = "#0b0f17";
-    ctx.fillRect(dx - 8, y - 2, 16, 20);
+    ctx.fillRect(dx - 9, dy - 10, 18, 20);
     ctx.fillStyle = shirts[i];
-    ctx.fillRect(dx - 7, y - 1, 14, 18);
-    // head (facing up toward the ice)
+    ctx.fillRect(dx - 8, dy - 9, 16, 18);
+    // head (side profile facing right toward the ice)
     ctx.fillStyle = "#0b0f17";
-    ctx.fillRect(dx - 5, y - 12, 10, 10);
+    ctx.fillRect(dx + 5, dy - 7, 11, 13);
     ctx.fillStyle = ["#f5cfa0", "#e2b285", "#fde6c4", "#c58c5f"][i];
-    ctx.fillRect(dx - 4, y - 11, 8, 8);
+    ctx.fillRect(dx + 6, dy - 6, 9, 11);
+    ctx.fillRect(dx + 15, dy - 1, 2, 3); // nose toward the ice
     ctx.fillStyle = i % 2 ? "#78350f" : "#1f2937";
-    ctx.fillRect(dx - 4, y - 12, 8, 3);
+    ctx.fillRect(dx + 5, dy - 7, 8, 4); // hair / cap
     // open yelling mouth
     if (Math.sin(ph * 2) > -0.2) {
       ctx.fillStyle = "#7f1d1d";
-      ctx.fillRect(dx - 1, y - 6, 3, 2);
+      ctx.fillRect(dx + 12, dy + 2, 3, 2);
     }
-    // left arm raised waving / pointing at the ice
+    // arm reaching toward the ice, waving / pointing
     ctx.fillStyle = shirts[i];
-    ctx.fillRect(dx - 11, y - 8 + wave, 4, 10);
+    ctx.fillRect(dx + 8, dy - 13, 8 + wave, 4);
     ctx.fillStyle = "#f5cfa0";
-    ctx.fillRect(dx - 11, y - 10 + wave, 4, 3);
-    // right arm holding a beer up
+    ctx.fillRect(dx + 16 + wave, dy - 13, 3, 4);
+    // other arm holding a beer up
     ctx.fillStyle = shirts[i];
-    ctx.fillRect(dx + 7, y - 2, 4, 8);
-    drawBeerCup16(ctx, dx + 10, y - 6, 1.7);
+    ctx.fillRect(dx + 2, dy + 9, 8, 4);
+    drawBeerCup16(ctx, dx + 13, dy + 12, 1.6);
   });
-  ctx.restore();
 
-  // railing along the ice-side edge (in front of the dads' lower bodies)
-  const ry = m.y + 40;
+  // railing along the ice-side edge (right edge), in front of the dads
+  const rx = m.x + m.w - 16;
   ctx.fillStyle = "#d1d5db";
-  ctx.fillRect(m.x + 2, ry, m.w - 4, 3);
+  ctx.fillRect(rx, m.y + 16, 3, m.h - 19);
   ctx.fillStyle = "#6b7280";
-  for (let rx = m.x + 6; rx < m.x + m.w - 4; rx += 14) ctx.fillRect(rx, ry + 3, 2, 8);
+  for (let ry = m.y + 20; ry < m.y + m.h - 4; ry += 14) ctx.fillRect(rx + 3, ry, 8, 2);
   ctx.fillStyle = "#9ca3af";
-  ctx.fillRect(m.x + 2, ry + 10, m.w - 4, 2);
-  // balcony front face
-  ctx.fillStyle = "#1e293b";
-  ctx.fillRect(m.x, m.y + 52, m.w, 0);
-  ctx.strokeStyle = "#eab308";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(m.x + 1, m.y + 1, m.w - 2, m.h - 2);
-  // HD-40: redraw the awning sign on top so the scaled dads' heads never cover "MEZZANINE"
-  for (let i = 0; i < Math.floor(m.w / 12); i++) {
-    ctx.fillStyle = i % 2 ? "#f8fafc" : "#1d4ed8";
-    ctx.fillRect(m.x + i * 12, m.y, 12, 12);
-  }
-  ctx.fillStyle = "#0b0f17";
-  ctx.fillRect(m.x + 44, m.y + 1, m.w - 88, 11);
-  ctx.fillStyle = "#facc15";
-  ctx.font = '900 8px "Press Start 2P", monospace, sans-serif';
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("MEZZANINE", m.x + m.w * 0.5, m.y + 6.5);
+  ctx.fillRect(rx + 10, m.y + 16, 2, m.h - 19);
   ctx.strokeStyle = "#eab308";
   ctx.lineWidth = 2;
   ctx.strokeRect(m.x + 1, m.y + 1, m.w - 2, m.h - 2);
@@ -6175,10 +6116,19 @@ function drawRoyalsDadBubbles(ctx, sim, view) {
   const slot = Math.floor(t / period);
   const local = t - slot * period;
   if (local > 1.9) return;
-  const dadXs = [m.x + 84, m.x + 124, m.x + 164, m.x + 204];
-  const di = slot % dadXs.length;
+  const dadYs = royalsMezzDadYs(m);
+  const di = slot % dadYs.length;
   const text = ROYALS_DAD_YELLS[(slot * 3 + di) % ROYALS_DAD_YELLS.length];
-  const p = worldToScreen(view, dadXs[di], m.y + 16);
+  // HD-40b: bubble sits just right of the yelling dad, toward the ice; on phones the left-side
+  // mezzanine can slide partly off-screen, so keep the bubble inside the left screen edge.
+  const p = worldToScreen(view, m.x + m.w + 6, dadYs[di] - 8);
+  ctx.save();
+  ctx.font = '900 9.5px "Press Start 2P", monospace, sans-serif';
+  let halfW = text.length * 5 + 8;
+  try { halfW = ctx.measureText(text).width * 0.5 + 8; } catch (e) {}
+  ctx.restore();
+  const sx = p.x / view.dpr;
+  const shift = Math.max(0, halfW + 4 - sx);
   const alpha = Math.min(1, local * 5, (1.9 - local) * 4);
-  drawSpeechBubble(ctx, view, text, p.x, p.y, { alpha, fontPx: 9.5, color: "#1e3a8a", topSafe: 62 });
+  drawSpeechBubble(ctx, view, text, p.x + shift * view.dpr, p.y, { alpha, fontPx: 9.5, color: "#1e3a8a", topSafe: 62 });
 }

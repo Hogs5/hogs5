@@ -24,6 +24,7 @@ const SKATE_SPEED_SCALE = 1.14;
 const HAT_TRICK_DURATION = 4.8;
 const HAT_TRICK_CREW_IN = 1.8;
 const HAT_TRICK_CREW_OUT = 4.2;
+const HAT_TRICK_CREW_EXIT_BY = 4.42; // HD-40b: all helpers are through the Zamboni doors by here
 const HAT_POOL = 36;
 const LANE_KID_RUN_DUR = 5.0;
 const LANE_KID_RETURN_DUR = 4.2;
@@ -894,8 +895,12 @@ export class HogsSim {
     // Doors: open 1.80 -> 2.05, close 4.40 -> 4.65
     if (t < HAT_TRICK_CREW_IN) h.doorOpen = 0;
     else if (t < HAT_TRICK_CREW_IN + 0.25) h.doorOpen = (t - HAT_TRICK_CREW_IN) / 0.25;
-    else if (t < 4.40) h.doorOpen = 1;
-    else h.doorOpen = Math.max(0, 1 - (t - 4.40) / 0.25);
+    else {
+      // HD-40b: doors stay open until every helper is through, then swing shut (closed by ~4.65 s)
+      if (h.doorCloseAt == null && t >= HAT_TRICK_CREW_IN + 0.25 && h.crew.every((c) => c.exited)) h.doorCloseAt = Math.max(t, 4.40);
+      if (h.doorCloseAt == null && t >= 4.40 && h.crew.every((c) => c.exited)) h.doorCloseAt = t;
+      h.doorOpen = h.doorCloseAt == null ? 1 : Math.max(0, 1 - (t - h.doorCloseAt) / 0.2);
+    }
 
     const north = h.north;
     const doorX = this.centerX;
@@ -903,15 +908,24 @@ export class HogsSim {
     const outY = doorY + (north ? -30 : 30);
     const speed = 640; // ~1.4x normal skater top speed
     const bandW = this.iceW / 3;
-    const exiting = t >= HAT_TRICK_CREW_OUT;
     const remaining = () => h.hats.filter((q) => q.landed && !q.collected);
+    // HD-40b (Testy P2-1): once every hat is scooped the crew skates off right away (no waiting for 4.2 s),
+    // and a helper with nothing left to scoop heads back early while the others finish.
+    const allScooped = h.hats.every((q) => q.collected);
+    const exiting = allScooped || t >= HAT_TRICK_CREW_OUT;
 
     if (t >= HAT_TRICK_CREW_IN + 0.12) {
       for (const c of h.crew) {
         if (c.exited) continue;
         if (c.scoopT > 0) c.scoopT = Math.max(0, c.scoopT - dt);
         let tx, ty;
-        if (exiting) {
+        let cExit = exiting || !!c.leaving;
+        if (!cExit && t >= 3.0) {
+          const mine = c.target >= 0 && h.hats[c.target] && !h.hats[c.target].collected;
+          const unclaimed = remaining().some((q) => !h.crew.some((o) => o !== c && o.target >= 0 && h.hats[o.target] === q));
+          if (!mine && !unclaimed && c.scoopT <= 0) { c.leaving = true; cExit = true; }
+        }
+        if (cExit) {
           tx = doorX + (c.band - 1) * 12; ty = outY;
         } else {
           // validate / pick target
@@ -941,7 +955,8 @@ export class HogsSim {
         const dx = tx - c.x, dy = ty - c.y;
         const d = Math.hypot(dx, dy);
         // During the safety window speed up so every helper reaches the door by 4.8 s
-        const spd = exiting ? Math.max(speed, d / Math.max(0.12, HAT_TRICK_DURATION - 0.06 - t)) : speed * (t > 3.4 ? 1.35 : 1);
+        // Fast skate-off: ~2.2x pace, and always quick enough to be through the doors by 4.42 s
+        const spd = cExit ? Math.max(speed * 2.2, d / Math.max(0.1, HAT_TRICK_CREW_EXIT_BY - t)) : speed * (t > 3.4 ? 1.35 : 1);
         if (d > 1) {
           const step = Math.min(d, spd * dt);
           c.x += (dx / d) * step;
@@ -949,7 +964,7 @@ export class HogsSim {
           if (Math.abs(dy) > 0.5) c.face = dy > 0 ? 1 : -1;
           c.moving = step > 0.2;
         } else c.moving = false;
-        if (exiting) {
+        if (cExit) {
           if (d <= 3) c.exited = true;
           continue;
         }
