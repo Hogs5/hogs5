@@ -3595,3 +3595,34 @@ html, body, #app {
   .ss-goalie th { font-size: 10px; }
 }
 .ss-table tr.ss-band th { white-space: normal; overflow: visible; }
+
+
+/* Fix real mobile browsers with address/nav bars (660-790px visible height):
+   keep Quick Game, Season, Skills, Saved Match, and INSTALL APP all cleanly above the bottom bar. */
+@media (max-width: 899px) {
+  #screen-menu.start-screen {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  #screen-menu .menu-wrap.start-menu {
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 899px) and (max-height: 790px) {
+  :is(#screen-menu, #screen-splash) .start-topstrip { padding: 7px 10px 4px; min-height: 38px; }
+  :is(#screen-menu, #screen-splash) .start-jumbo { padding: 7px; }
+  :is(#screen-menu, #screen-splash) .start-jumbo-screen { padding: 8px 8px 12px; }
+  :is(#screen-menu, #screen-splash) .start-title { font-size: clamp(32px, 9.5vw, 40px); margin: 3px 0 2px; }
+  :is(#screen-menu, #screen-splash) .start-league { margin-top: 4px; font-size: clamp(14px, 4.2vw, 18px); }
+  :is(#screen-menu, #screen-splash) .start-hero { height: clamp(120px, 19dvh, 165px); }
+  :is(#screen-menu, #screen-splash) .start-crest { width: clamp(76px, 21vw, 96px); }
+  :is(#screen-menu, #screen-splash) .start-tape-stack { gap: 9px; }
+  :is(#screen-menu, #screen-splash) .tape-btn { height: 44px; }
+  :is(#screen-menu, #screen-splash) .tape-btn.tape-quick { height: 52px; }
+  :is(#screen-menu, #screen-splash) .tape-btn .tile-title { font-size: 24px; }
+  :is(#screen-menu, #screen-splash) .tape-btn.tape-quick .tile-title { font-size: 29px; }
+  :is(#screen-menu, #screen-splash) .resume-box.start-resume { margin-top: 8px; min-height: 54px; padding-top: 4px; padding-bottom: 4px; }
+  #screen-menu .install-btn,
+  #screen-menu .resume-box.start-resume:not(.hidden) ~ .install-btn { margin-top: 9px; height: 34px; min-width: 175px; }
+  #screen-menu .install-btn .install-label { font-size: 18px; }
+}
