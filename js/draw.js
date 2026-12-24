@@ -4501,9 +4501,35 @@ function drawNet(ctx, cx, goalY, halfW, depth, side, goalLit = false) {
   const y0 = Math.round(side === "top" ? goalY - depth : goalY);
   const h = Math.round(depth);
 
+  const cr = Math.min(16, Math.round(h * 0.56), Math.round(w * 0.24));
+  const traceRoundedNet = () => {
+    ctx.beginPath();
+    if (side === "top") {
+      ctx.moveTo(x0, goalY);
+      ctx.lineTo(x0, y0 + cr);
+      ctx.quadraticCurveTo(x0, y0, x0 + cr, y0);
+      ctx.lineTo(x0 + w - cr, y0);
+      ctx.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + cr);
+      ctx.lineTo(x0 + w, goalY);
+    } else {
+      ctx.moveTo(x0, goalY);
+      ctx.lineTo(x0, y0 + h - cr);
+      ctx.quadraticCurveTo(x0, y0 + h, x0 + cr, y0 + h);
+      ctx.lineTo(x0 + w - cr, y0 + h);
+      ctx.quadraticCurveTo(x0 + w, y0 + h, x0 + w, y0 + h - cr);
+      ctx.lineTo(x0 + w, goalY);
+    }
+  };
+
+  // Clip shadow & netting inside the rounded hockey goal silhouette
+  ctx.save();
+  traceRoundedNet();
+  ctx.closePath();
+  ctx.clip();
+
   // Subtle ice shadow inside net
   ctx.fillStyle = "rgba(15, 23, 42, 0.14)";
-  ctx.fillRect(x0 + 2, y0 + 2, w - 4, h - 4);
+  ctx.fillRect(x0 + 1, y0 + 1, w - 2, h - 2);
 
   // Crisp checkered white/silver pixel netting (NHL 2002 GBA diamond-mesh look!)
   const cell = 5;
@@ -4514,31 +4540,25 @@ function drawNet(ctx, cx, goalY, halfW, depth, side, goalLit = false) {
       ctx.fillRect(px, py, Math.min(cell, x0 + w - px), Math.min(cell, y0 + h - py));
     }
   }
+  ctx.restore();
 
-  // Dark 1px outer frame outline + chunky red iron pipes
+  // Dark outer frame outline + chunky red iron pipes with smooth rounded back corners
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  traceRoundedNet();
   ctx.strokeStyle = "#0e1118";
   ctx.lineWidth = 6;
-  ctx.beginPath();
-  if (side === "top") {
-    ctx.moveTo(x0, goalY);
-    ctx.lineTo(x0, y0);
-    ctx.lineTo(x0 + w, y0);
-    ctx.lineTo(x0 + w, goalY);
-  } else {
-    ctx.moveTo(x0, goalY);
-    ctx.lineTo(x0, y0 + h);
-    ctx.lineTo(x0 + w, y0 + h);
-    ctx.lineTo(x0 + w, goalY);
-  }
   ctx.stroke();
 
   ctx.strokeStyle = "#d42027";
   ctx.lineWidth = 4;
   ctx.stroke();
 
-  // Specular highlight along crossbar
+  // Specular highlight along back pipe
   ctx.fillStyle = "#fca5a5";
-  ctx.fillRect(x0 + 2, side === "top" ? y0 - 1 : y0 + h - 1, w - 4, 1.5);
+  ctx.fillRect(x0 + cr, side === "top" ? y0 - 1 : y0 + h - 1, Math.max(4, w - cr * 2), 1.5);
+  ctx.restore();
 
   // Chunky pixel goal posts on goal line
   ctx.fillStyle = "#0e1118";
@@ -4617,10 +4637,59 @@ export function drawSkater(ctx, sim, s) {
   // HD-38c: hidden Easter egg - no idle glints while #47 merely stands/skates on the blue line.
 
   if (s.onFire) {
-    const pulse = Math.round(Math.cos(sim.elapsed * 18) * 2);
+    // Animated fiery ring around the skater's skates (replaces old orange rectangle)
+    const ft = sim.elapsed;
+    const pulse = Math.sin(ft * 16) * 1.6;
+    const rx = sr0 + 10 + pulse;
+    const ry = 8.5 + pulse * 0.45;
+    const cy = footY - 1;
+    ctx.save();
+    // Soft warm glow under the ring
+    const glow = ctx.createRadialGradient(0, cy, rx * 0.2, 0, cy, rx * 1.35);
+    glow.addColorStop(0, "rgba(251, 146, 60, 0.22)");
+    glow.addColorStop(0.65, "rgba(239, 68, 68, 0.28)");
+    glow.addColorStop(1, "rgba(239, 68, 68, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.ellipse(0, cy, rx * 1.35, ry * 1.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Outer deep red-orange ring
+    ctx.strokeStyle = "#dc2626";
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.ellipse(0, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // Mid blaze-orange ring
     ctx.strokeStyle = "#f97316";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(-(sr0 + 8 + pulse), footY - 8, (sr0 + 8 + pulse) * 2, 14);
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.ellipse(0, cy, rx - 0.6, ry - 0.4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // Inner bright gold core ring
+    ctx.strokeStyle = "#fde047";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(0, cy, rx - 1.6, ry - 1.0, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // Dancing flame tongues around the ring perimeter
+    for (let fi = 0; fi < 8; fi++) {
+      const ang = (fi / 8) * Math.PI * 2 + ft * 3.2;
+      const fx = Math.cos(ang) * (rx - 0.5);
+      const fy = cy + Math.sin(ang) * (ry - 0.5);
+      const fh = 5 + Math.abs(Math.sin(ft * 20 + fi * 1.7)) * 5.5;
+      ctx.fillStyle = fi % 2 === 0 ? "#f97316" : "#ef4444";
+      ctx.beginPath();
+      ctx.moveTo(fx - 2.6, fy);
+      ctx.quadraticCurveTo(fx - 1.2, fy - fh * 0.6, fx, fy - fh);
+      ctx.quadraticCurveTo(fx + 1.2, fy - fh * 0.6, fx + 2.6, fy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#fef08a";
+      ctx.beginPath();
+      ctx.arc(fx, fy - fh * 0.35, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   if (s.stunTimer > 0) {

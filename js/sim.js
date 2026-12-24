@@ -4444,21 +4444,46 @@ export class HogsSim {
   keepOutsideNets(s, r) {
     const leftX = this.centerX - this.netHalfW;
     const rightX = this.centerX + this.netHalfW;
+    const cr = Math.min(18, this.netDepth * 0.6, this.netHalfW * 0.45);
     const boxes = [
       { minX: leftX, maxX: rightX, minY: this.topGoalY - this.netDepth, maxY: this.topGoalY },
       { minX: leftX, maxX: rightX, minY: this.botGoalY, maxY: this.botGoalY + this.netDepth },
     ];
     for (const box of boxes) {
-      if (s.x + r > box.minX && s.x - r < box.maxX && s.y + r > box.minY && s.y - r < box.maxY) {
-        const dL = Math.abs(s.x - box.minX);
-        const dR = Math.abs(box.maxX - s.x);
-        const dT = Math.abs(s.y - box.minY);
-        const dB = Math.abs(box.maxY - s.y);
-        const m = Math.min(dL, dR, dT, dB);
-        if (m === dT) s.y = box.minY - r;
-        else if (m === dB) s.y = box.maxY + r;
-        else if (m === dL) s.x = box.minX - r;
-        else s.x = box.maxX + r;
+      // Rounded-rectangle (capsule-corner) pushout so skaters glide cleanly around the net corners without snagging
+      const cMinX = box.minX + cr;
+      const cMaxX = box.maxX - cr;
+      const cMinY = box.minY + cr;
+      const cMaxY = box.maxY - cr;
+      const cx = Math.max(cMinX, Math.min(cMaxX, s.x));
+      const cy = Math.max(cMinY, Math.min(cMaxY, s.y));
+      let dx = s.x - cx;
+      let dy = s.y - cy;
+      const dist = Math.hypot(dx, dy);
+      const minDist = r + cr;
+      if (dist < minDist) {
+        let nx, ny;
+        if (dist > 1e-4) {
+          nx = dx / dist;
+          ny = dy / dist;
+        } else {
+          // Center fallback: push out nearest face
+          const dL = Math.abs(s.x - box.minX), dR = Math.abs(box.maxX - s.x);
+          const dT = Math.abs(s.y - box.minY), dB = Math.abs(box.maxY - s.y);
+          const m = Math.min(dL, dR, dT, dB);
+          if (m === dT) { nx = 0; ny = -1; }
+          else if (m === dB) { nx = 0; ny = 1; }
+          else if (m === dL) { nx = -1; ny = 0; }
+          else { nx = 1; ny = 0; }
+        }
+        s.x = cx + nx * minDist;
+        s.y = cy + ny * minDist;
+        // Slide smoothly along tangent instead of sticking against the net
+        const vn = s.vx * nx + s.vy * ny;
+        if (vn < 0) {
+          s.vx -= vn * nx;
+          s.vy -= vn * ny;
+        }
       }
     }
   }

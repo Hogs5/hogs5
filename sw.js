@@ -3,7 +3,7 @@
    Strategy: network-first for navigations / HTML / JS / CSS / manifest (online players
    always get the newest GitHub Pages push; offline players fall back to cache),
    cache-first for images, icons, fonts and other static assets. */
-const CACHE_VERSION = "hogs5-v14";
+const CACHE_VERSION = "hogs5-v15";
 const PRECACHE = [
   "./",
   "./index.html",
