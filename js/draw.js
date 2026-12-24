@@ -5745,14 +5745,8 @@ function drawLaneHeaterEasterEgg(ctx, sim) {
   // Run sprites are side views facing right: rotate them to run vertically along the concourse.
   flip = !faceNorth;
   if (kidVisible) {
-    // HD-40: the phone camera pans with the puck, so the left concourse can slide off-screen.
-    // Keep the sprinting kid just inside the left screen edge so players always catch the full-length run.
-    const mtx = ctx.getTransform();
-    if (mtx.a > 0) {
-      const visLeft = (0 - mtx.e) / mtx.a;
-      const minX = visLeft + 19;
-      if (kidX < minX) kidX = minX;
-    }
+    // Keep the heater kid strictly on the left concourse in world coordinates (never pulled onto the ice when the camera pans!)
+    if (kidX > L - 22) kidX = L - 22;
     const bob = frame.startsWith("kid_run") ? -Math.abs(Math.sin(t * 14)) * 3 : 0;
     // tiny drop shadow
     ctx.fillStyle = "rgba(0,0,0,0.28)";
