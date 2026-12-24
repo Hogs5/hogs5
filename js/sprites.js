@@ -488,6 +488,10 @@ function setSheetCache(key, val) {
 export function clearSpriteCache() {
   for (const val of sheetCache.values()) releaseCanvasEntry(val);
   sheetCache.clear();
+  if (typeof spectatorCache !== "undefined" && spectatorCache) {
+    for (const c of spectatorCache.values()) releaseCanvasEntry(c);
+    spectatorCache.clear();
+  }
 }
 
 function makeSkaterKey(prefix, opts) {
@@ -723,6 +727,11 @@ export function getSpectatorSprite(opts) {
 
   g.addOutline(OUTLINE);
   const canvas = g.toCanvas();
+  if (spectatorCache.size >= 80) {
+    const oldest = spectatorCache.keys().next().value;
+    releaseCanvasEntry(spectatorCache.get(oldest));
+    spectatorCache.delete(oldest);
+  }
   spectatorCache.set(key, canvas);
   return canvas;
 }

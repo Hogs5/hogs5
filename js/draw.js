@@ -294,8 +294,11 @@ function getArenaBackdrop(sim) {
   octx.restore();
 
   // Cap cache size to 4 venues to keep memory super light
-  if (arenaBackdropCache.size >= 4) {
+  if (arenaBackdropCache.size >= 2) {
     const firstKey = arenaBackdropCache.keys().next().value;
+    const old = arenaBackdropCache.get(firstKey);
+    const oc = old && (old.canvas || old);
+    if (oc && typeof oc.width === "number") { oc.width = 0; oc.height = 0; }
     arenaBackdropCache.delete(firstKey);
   }
   const entry = { canvas: off, offsetX: sim.rinkLeft - ARENA_PAD, offsetY: sim.rinkTop - ARENA_PAD };
@@ -4047,7 +4050,13 @@ function getCoachBoardLayer(sim) {
   g.scale(S, S);
   g.translate(COACH_PAD - sim.rinkLeft, COACH_PAD - sim.rinkTop);
   paintStaticCoachBoard(g, sim);
-  if (coachBoardCache.size >= 6) coachBoardCache.delete(coachBoardCache.keys().next().value);
+  if (coachBoardCache.size >= 2) {
+    const fk = coachBoardCache.keys().next().value;
+    const ov = coachBoardCache.get(fk);
+    const oc = ov && (ov.canvas || ov);
+    if (oc && typeof oc.width === "number") { oc.width = 0; oc.height = 0; }
+    coachBoardCache.delete(fk);
+  }
   const entry = { canvas: c, x: sim.rinkLeft - COACH_PAD, y: sim.rinkTop - COACH_PAD, w, h };
   coachBoardCache.set(key, entry);
   return entry;
@@ -6461,22 +6470,24 @@ function drawRoyalsDadBubbles(ctx, sim, view) {
 
 // Release large offscreen arena & coach-board canvases between games so mobile browsers never hit GPU canvas memory limits
 export function clearArenaCaches() {
-  try {
-    if (typeof arenaBackdropCache !== "undefined" && arenaBackdropCache) {
-      for (const v of arenaBackdropCache.values()) {
-        const c = v && (v.canvas || v);
-        if (c && typeof c.width === "number") { c.width = 0; c.height = 0; }
-      }
-      arenaBackdropCache.clear();
+  const freeMap = (m) => {
+    if (!m) return;
+    for (const v of m.values()) {
+      const c = v && (v.canvas || v);
+      if (c && typeof c.width === "number") { c.width = 0; c.height = 0; }
     }
-  } catch {}
+    m.clear();
+  };
+  try { if (typeof arenaBackdropCache !== "undefined") freeMap(arenaBackdropCache); } catch {}
+  try { if (typeof coachBoardCache !== "undefined") freeMap(coachBoardCache); } catch {}
+  try { if (typeof rinkLightCache !== "undefined") freeMap(rinkLightCache); } catch {}
   try {
-    if (typeof coachBoardCache !== "undefined" && coachBoardCache) {
-      for (const v of coachBoardCache.values()) {
-        const c = v && (v.canvas || v);
-        if (c && typeof c.width === "number") { c.width = 0; c.height = 0; }
-      }
-      coachBoardCache.clear();
+    if (typeof iceWearState !== "undefined" && iceWearState && iceWearState.canvas) {
+      iceWearState.canvas.width = 0;
+      iceWearState.canvas.height = 0;
+      iceWearState.canvas = null;
+      iceWearState.ctx = null;
+      iceWearState.sim = null;
     }
   } catch {}
 }
