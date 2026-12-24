@@ -2007,12 +2007,11 @@ export class HogsSim {
         // Breakout from own DZ
         const gs = g.gSign;
         if (s.slot === "D") {
-          if (owner && owner.slot === "D" && owner !== s) {
-            tx = laneX(-strong * 0.16); ty = g.defendY - gs * 70;
-          } else {
-            tx = laneX(-strong * 0.16); ty = g.defendY - gs * 70;
-          }
-          desire = 0.78;
+          const weave = Math.sin(this.clock * 1.5 + (s.lane < 0 ? 0.3 : 2.6)) * 0.08 * W;
+          const baseLane = s.lane < 0 ? -0.22 : 0.22;
+          tx = cx + baseLane * W + weave;
+          ty = g.ownBlueY + gs * 22; // stay active near the top of their own blue line
+          desire = 0.80;
         } else if (role === "F1" || s.lane === 0) {
           tx = cx; ty = g.defendY - gs * 190; // center curls low middle
         } else {
@@ -2038,15 +2037,17 @@ export class HogsSim {
       } else if (zone === "DZ") {
         const gs = g.gSign;
         if (role === "SD") {
-          tx = lerp(this.puck.x, cx, 0.15);
-          ty = this.puck.y + gs * 40;
-          const halfLo = strong < 0 ? L : cx - strong * 0.05 * W;
-          const halfHi = strong < 0 ? cx - strong * 0.05 * W : R;
-          tx = clamp(tx, Math.min(halfLo, halfHi), Math.max(halfLo, halfHi));
-          // don't go behind own goal line too far
-          ty = gs > 0 ? Math.min(ty, g.defendY + 30) : Math.max(ty, g.defendY - 30);
+          const weave = Math.sin(this.clock * 1.6 + (s.lane < 0 ? 0.4 : 2.4)) * 0.07 * W;
+          tx = lerp(this.puck.x, cx + (s.lane < 0 ? -0.20 : 0.20) * W, 0.55) + weave;
+          // Patrol near the top of their own blue line / high slot, never getting pinned near the goal
+          const highY = g.ownBlueY + gs * 36;
+          const maxDeepY = g.defendY - gs * 145;
+          ty = gs > 0 ? Math.min(Math.max(this.puck.y + gs * 20, highY), maxDeepY)
+                      : Math.max(Math.min(this.puck.y + gs * 20, highY), maxDeepY);
         } else if (role === "WD") {
-          tx = laneX(-strong * 0.06); ty = g.defendY - gs * 65; anchor = true; // net-front, toward center ice
+          const weave = Math.sin(this.clock * 1.45 + (s.lane < 0 ? 0.9 : 3.1)) * 0.09 * W;
+          tx = cx + (s.lane < 0 ? -0.22 : 0.22) * W + weave;
+          ty = g.ownBlueY + gs * 26; // skate around the top of their own blue line, never stuck near the goal
         } else if (role === "C") {
           tx = laneX(strong * 0.10); ty = g.defendY - gs * 150;
         } else if (role === "SW") {
@@ -2060,16 +2061,17 @@ export class HogsSim {
       } else if (zone === "NZ") {
         const gs = g.gSign;
         if (s.slot === "D") {
-          // gap control: hold ~120 px (2.5 sticks) goal-side of the lead rusher, shade own lane
           const rusher = owner || this.puck;
-          const gap = 120;
-          // anticipate an advancing rusher so the D starts skating backward before the gap collapses
+          const weave = Math.sin(this.clock * 1.5 + (s.lane < 0 ? 0.2 : 2.5)) * 0.07 * W;
+          const gap = 115;
           const closing = Math.max(0, (rusher.vy || 0) * gs);
-          let ty0 = rusher.y + gs * (gap + Math.min(90, closing * 0.45));
-          // never retreat past own blue line + a bit; never chase above the rusher
-          tx = lerp(rusher.x, cx + (s.lane < 0 ? -0.18 : 0.18) * W, 0.55);
-          ty = ty0;
-          desire = 0.86;
+          let ty0 = rusher.y + gs * (gap + Math.min(70, closing * 0.35));
+          // Keep D patrolling close to the top of their own blue line (never backing all the way to the net)
+          const minUp = g.ownBlueY - gs * 42;
+          const maxBack = g.ownBlueY + gs * 38;
+          ty = gs > 0 ? clamp(ty0, minUp, maxBack) : clamp(ty0, maxBack, minUp);
+          tx = lerp(rusher.x, cx + (s.lane < 0 ? -0.22 : 0.22) * W, 0.6) + weave;
+          desire = 0.84;
         } else {
           const li = s.lane;
           tx = cx + li * 0.26 * W;
@@ -2112,9 +2114,10 @@ export class HogsSim {
       if (threat) {
         const gs = g.gSign;
         const goalSide = (s.y - threat.y) * gs > 20;
+        const aboveOwnBlue = (s.y - g.ownBlueY) * gs < 18;
         const targetUpIce = (ty - s.y) * gs < -8;
-        if (goalSide && targetUpIce) {
-          ty = s.y + gs * 6; // hold depth, drift slightly toward own net
+        if (goalSide && aboveOwnBlue && targetUpIce) {
+          ty = s.y + gs * 4; // only hold depth above own blue line; never ratchet back into the net
         }
       }
     }
