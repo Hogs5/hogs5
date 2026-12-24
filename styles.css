@@ -3628,10 +3628,12 @@ html, body, #app {
 }
 
 /* =========================================================================
-   UNIFIED DRY-ERASE WHITEBOARD + SPORTSPLEX JUMBOTRON + HOCKEY-TAPE THEME
-   Carries the exact Concept 3 visual system from #screen-menu across every
-   sub-screen and modal (while preserving #overlay-install 3.5" floppy &
-   #overlay-scoresheet ruled-paper scoresheets).
+   UNIFIED DRY-ERASE WHITEBOARD + DARK SPORTSPLEX JUMBOTRON SCOREBOARD THEME
+   Outer layer: bright ice-white Coach's Board with red/blue rink lines & X/O plays.
+   Inner windows/panels/modals: dark Sportsplex LED scoreboard (#090C12 dot-matrix,
+   metallic slate bezel, crimson inner frame, amber LED accents) so bright woven
+   hockey-tape buttons pop with high contrast!
+   Preserves #overlay-install (3.5" floppy) & #overlay-scoresheet (ruled paper).
    ========================================================================= */
 :root {
   --hf-ink: #14161B;
@@ -3646,25 +3648,25 @@ html, body, #app {
   --hf-mono: "JetBrains Mono", ui-monospace, "Courier New", monospace;
 }
 
-/* 1. Sub-screens: exact ice-white Coach's Board with red/blue rink lines & X's/O's */
+/* 1. Outer layer of sub-screens: bright ice-white Coach's Board */
 :is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) {
   background-color: #F4F8FC !important;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='390' height='700' viewBox='0 0 390 700'%3E%3Crect width='390' height='700' fill='%23F4F8FC'/%3E%3Cline x1='0' y1='42' x2='390' y2='42' stroke='%23CF072C' stroke-opacity='0.22' stroke-width='4'/%3E%3Cline x1='0' y1='340' x2='390' y2='340' stroke='%231F5FBF' stroke-opacity='0.18' stroke-width='5'/%3E%3Cline x1='0' y1='640' x2='390' y2='640' stroke='%23CF072C' stroke-opacity='0.18' stroke-width='4'/%3E%3Cg fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3C!-- Top-left Red X + red curved arrow --%3E%3Cpath d='M16 92 L32 108 M32 92 L16 108' stroke='%23CF072C' stroke-opacity='0.55' stroke-width='3'/%3E%3Cpath d='M12 245 Q10 175 24 122' stroke='%23CF072C' stroke-opacity='0.48' stroke-width='2.6'/%3E%3Cpath d='M18 130 L24 120 L29 131' stroke='%23CF072C' stroke-opacity='0.48' stroke-width='2.6'/%3E%3C!-- Top-right Red X + blue O --%3E%3Cpath d='M356 104 L372 120 M372 104 L356 120' stroke='%23CF072C' stroke-opacity='0.55' stroke-width='3'/%3E%3Ccircle cx='366' cy='192' r='10' stroke='%231F5FBF' stroke-opacity='0.52' stroke-width='2.8'/%3E%3C!-- Left blue O + dashed arrow --%3E%3Ccircle cx='22' cy='385' r='9' stroke='%231F5FBF' stroke-opacity='0.5' stroke-width='2.8'/%3E%3Cpath d='M18 525 Q16 465 20 408' stroke='%231F5FBF' stroke-opacity='0.46' stroke-width='2.6' stroke-dasharray='8 7'/%3E%3Cpath d='M14 416 L20 406 L26 416' stroke='%231F5FBF' stroke-opacity='0.46' stroke-width='2.6'/%3E%3C!-- Right blue O + red squiggle skate path --%3E%3Ccircle cx='370' cy='395' r='9' stroke='%231F5FBF' stroke-opacity='0.5' stroke-width='2.8'/%3E%3Cpath d='M370 416 C377 434 363 450 370 468 C377 486 363 502 370 520 C377 538 363 554 370 572' stroke='%23CF072C' stroke-opacity='0.45' stroke-width='2.6'/%3E%3C!-- Bottom-left dark X --%3E%3Cpath d='M14 590 L28 604 M28 590 L14 604' stroke='%2314161B' stroke-opacity='0.45' stroke-width='2.8'/%3E%3C!-- Ice skate marks --%3E%3Cpath d='M80 78 L112 75 M260 220 L296 216 M64 560 L106 557 M278 612 L318 609' stroke='%2394A3B8' stroke-opacity='0.32' stroke-width='1.8'/%3E%3C/g%3E%3C/svg%3E") !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='390' height='700' viewBox='0 0 390 700'%3E%3Crect width='390' height='700' fill='%23F4F8FC'/%3E%3Cline x1='0' y1='42' x2='390' y2='42' stroke='%23CF072C' stroke-opacity='0.26' stroke-width='4'/%3E%3Cline x1='0' y1='340' x2='390' y2='340' stroke='%231F5FBF' stroke-opacity='0.22' stroke-width='5'/%3E%3Cline x1='0' y1='640' x2='390' y2='640' stroke='%23CF072C' stroke-opacity='0.22' stroke-width='4'/%3E%3Cg fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 92 L30 108 M30 92 L14 108' stroke='%23CF072C' stroke-opacity='0.65' stroke-width='3'/%3E%3Cpath d='M11 245 Q9 175 23 122' stroke='%23CF072C' stroke-opacity='0.58' stroke-width='2.6'/%3E%3Cpath d='M17 130 L23 120 L28 131' stroke='%23CF072C' stroke-opacity='0.58' stroke-width='2.6'/%3E%3Cpath d='M358 104 L374 120 M374 104 L358 120' stroke='%23CF072C' stroke-opacity='0.65' stroke-width='3'/%3E%3Ccircle cx='367' cy='192' r='10' stroke='%231F5FBF' stroke-opacity='0.60' stroke-width='2.8'/%3E%3Ccircle cx='21' cy='385' r='9' stroke='%231F5FBF' stroke-opacity='0.58' stroke-width='2.8'/%3E%3Cpath d='M17 525 Q15 465 19 408' stroke='%231F5FBF' stroke-opacity='0.54' stroke-width='2.6' stroke-dasharray='8 7'/%3E%3Cpath d='M13 416 L19 406 L25 416' stroke='%231F5FBF' stroke-opacity='0.54' stroke-width='2.6'/%3E%3Ccircle cx='370' cy='395' r='9' stroke='%231F5FBF' stroke-opacity='0.58' stroke-width='2.8'/%3E%3Cpath d='M370 416 C377 434 363 450 370 468 C377 486 363 502 370 520 C377 538 363 554 370 572' stroke='%23CF072C' stroke-opacity='0.54' stroke-width='2.6'/%3E%3Cpath d='M14 590 L28 604 M28 590 L14 604' stroke='%2314161B' stroke-opacity='0.52' stroke-width='2.8'/%3E%3Cpath d='M80 78 L112 75 M260 220 L296 216 M64 560 L106 557 M278 612 L318 609' stroke='%2394A3B8' stroke-opacity='0.36' stroke-width='1.8'/%3E%3C/g%3E%3C/svg%3E") !important;
   background-size: 100% auto !important;
   background-repeat: repeat-y !important;
   background-position: top center !important;
-  color: var(--hf-ink) !important;
+  color: #F8FAFC !important;
   font-family: var(--hf-barlow) !important;
 }
 
-/* 2. Top bar = Sportsplex Jumbotron LED board + yellow/navy arena kickplate */
+/* 2. Top bar = Sportsplex Jumbotron LED header + yellow/navy kickplate */
 :is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .top-bar {
   position: relative !important;
   background-color: #090C12 !important;
   background-image: radial-gradient(rgba(255, 255, 255, 0.085) 1px, transparent 1.3px) !important;
   background-size: 6px 6px !important;
   border-bottom: 5px solid #FACC15 !important;
-  box-shadow: 0 3px 0 #1E3A8A, 0 6px 14px rgba(9, 12, 18, 0.30) !important;
+  box-shadow: 0 3px 0 #1E3A8A, 0 6px 16px rgba(9, 12, 18, 0.35) !important;
   color: #F8FAFC !important;
   padding-top: max(10px, env(safe-area-inset-top, 10px)) !important;
   padding-bottom: 10px !important;
@@ -3675,14 +3677,12 @@ html, body, #app {
   font-size: clamp(16px, 4.6vw, 22px) !important;
   letter-spacing: 1px !important;
   text-transform: uppercase !important;
-  background: none !important;
   color: #FFFFFF !important;
   -webkit-text-fill-color: #FFFFFF !important;
-  filter: none !important;
   text-shadow: 0 2px 0 #CF072C, 0 3px 6px rgba(0, 0, 0, 0.75) !important;
 }
 :is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .top-bar button {
-  background: rgba(15, 23, 42, 0.92) !important;
+  background: rgba(15, 23, 42, 0.94) !important;
   color: #F8FAFC !important;
   border: 2px solid #94A3B8 !important;
   border-radius: 6px !important;
@@ -3695,57 +3695,64 @@ html, body, #app {
   padding: 5px 11px !important;
 }
 
-/* 3. Panels / Cards on Coach's Board: translucent crisp white so coach X's/O's peek around margins */
+/* 3. Secondary menu containers/panels = DARK Sportsplex LED Scoreboard bezel! */
 :is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) :is(
-  .panel, .rink-card, .roster-slot, .bench-chip, .slot-card,
-  .season-slot-card, .standings-wrap, .schedule-card, .skills-card,
-  .pregame-bar, .lineup-jersey-row, .banner-rack, .playoff-bracket
+  .panel, .pregame-bar, .standings-wrap, .schedule-card, .skills-card,
+  .season-slot-card, .banner-rack, .playoff-bracket, .lineup-jersey-row
 ) {
-  background: rgba(255, 253, 248, 0.94) !important;
-  border: 2.2px solid #14161B !important;
-  border-radius: 8px !important;
-  box-shadow: 3px 4px 0 rgba(20, 22, 27, 0.22) !important;
-  color: var(--hf-ink) !important;
+  background-color: #090C12 !important;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.075) 1px, transparent 1.3px) !important;
+  background-size: 6px 6px !important;
+  border: 2.5px solid #94A3B8 !important;
+  border-radius: 11px !important;
+  box-shadow:
+    inset 0 0 0 2px var(--hf-crimson),
+    inset 0 0 18px rgba(0, 0, 0, 0.85),
+    3px 5px 0 rgba(9, 12, 18, 0.42) !important;
+  color: #F8FAFC !important;
   font-family: var(--hf-barlow) !important;
 }
-:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .rink-card.selected,
-:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .slot-card.selected,
-:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .bench-chip.selected {
-  background: #FFF1F2 !important;
-  border-color: var(--hf-crimson) !important;
-  box-shadow: 0 0 0 2px rgba(207, 7, 44, 0.20), 3px 4px 0 rgba(207, 7, 44, 0.28) !important;
+
+/* Inner cards inside dark scoreboard panels (rink cards, roster slots, bench chips) */
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) :is(.rink-card, .slot-card, .roster-slot, .bench-chip) {
+  background: rgba(20, 26, 38, 0.94) !important;
+  border: 1.8px solid #475569 !important;
+  border-radius: 7px !important;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.55) !important;
+  color: #F8FAFC !important;
+}
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) :is(.rink-card.selected, .slot-card.selected, .bench-chip.selected) {
+  background: rgba(207, 7, 44, 0.22) !important;
+  border-color: #FF3B4D !important;
+  box-shadow: 0 0 0 1.5px rgba(255, 59, 77, 0.45), 0 3px 10px rgba(0, 0, 0, 0.5) !important;
 }
 
-/* Headings & labels on Coach's Board */
+/* LED scoreboard typography inside dark panels */
 :is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) :is(h3, h4, .panel-title, .section-label, .pregame-kicker, .pregame-title) {
-  font-family: var(--hf-cond) !important;
-  color: var(--hf-crimson) !important;
-  letter-spacing: 0.9px !important;
+  font-family: var(--hf-mono) !important;
+  font-weight: 700 !important;
+  color: var(--hf-amber) !important;
+  letter-spacing: 0.8px !important;
   text-transform: uppercase !important;
-  text-shadow: none !important;
+  text-shadow: 0 0 6px rgba(255, 176, 0, 0.40) !important;
 }
-:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .rink-name,
-:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .slot-name,
-:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .bench-name {
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) :is(.rink-name, .slot-name, .bench-name) {
   font-family: var(--hf-cond) !important;
-  color: var(--hf-ink) !important;
-  letter-spacing: 0.5px !important;
+  color: #FFFFFF !important;
+  letter-spacing: 0.6px !important;
   text-shadow: none !important;
 }
 :is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .rink-opp {
   font-family: var(--hf-barlow) !important;
   font-weight: 800 !important;
-  color: var(--hf-blue) !important;
+  color: #60A5FA !important;
   letter-spacing: 0.5px !important;
 }
-:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .rink-desc,
-:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .pregame-bar *,
-:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel .muted,
-:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel .subtle,
-:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel .note,
-:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .lineup-hint,
-:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .lineup-jersey-sub {
-  color: #334155 !important;
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) :is(
+  .rink-desc, .pregame-bar *, .panel .muted, .panel .subtle, .panel .note,
+  .lineup-hint, .lineup-jersey-sub
+) {
+  color: #CBD5E1 !important;
   font-family: var(--hf-barlow) !important;
   font-weight: 600 !important;
   font-size: 14px !important;
@@ -3753,35 +3760,41 @@ html, body, #app {
 }
 :is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .pregame-bar .pregame-kicker,
 :is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .pregame-bar strong {
-  color: var(--hf-crimson) !important;
+  color: var(--hf-amber) !important;
 }
-:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .slot-num,
-:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .bench-num {
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) :is(.slot-num, .bench-num) {
   font-family: var(--hf-cond) !important;
-  color: var(--hf-crimson) !important;
+  color: var(--hf-amber) !important;
   font-size: 18px !important;
+  text-shadow: 0 0 6px rgba(255, 176, 0, 0.35) !important;
 }
 
-/* Tables (Season standings / schedule) */
+/* Tables on dark scoreboard panels */
 :is(#screen-season, #screen-skills) table th {
-  background: #090C12 !important;
+  background: #141925 !important;
   color: var(--hf-amber) !important;
   font-family: var(--hf-mono) !important;
-  border-bottom: 3px solid #FACC15 !important;
+  border-bottom: 2px solid var(--hf-crimson) !important;
 }
 :is(#screen-season, #screen-skills) table td {
-  color: var(--hf-ink) !important;
+  color: #F8FAFC !important;
   font-family: var(--hf-barlow) !important;
   font-weight: 700 !important;
-  border-bottom: 1px solid #CBD5E1 !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22) !important;
 }
 :is(#screen-season, #screen-skills) table tr.hogs-row td {
-  background: #FEE2E2 !important;
-  color: #991B1B !important;
-  font-weight: 800 !important;
+  background: rgba(207, 7, 44, 0.28) !important;
+  color: #FFFFFF !important;
 }
 
-/* 4. SERRATED WOVEN HOCKEY-TAPE BUTTONS — exact #screen-menu .tape-face DNA! */
+/* Sticky bottom bar on Quick Game — transparent over the white coach's board so the tape button floats */
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) :is(.sticky-cta, .quick-footer) {
+  background: linear-gradient(180deg, rgba(244, 248, 252, 0.0) 0%, rgba(244, 248, 252, 0.92) 32%) !important;
+  border-top: 0 !important;
+  box-shadow: none !important;
+}
+
+/* 4. SERRATED WOVEN HOCKEY-TAPE BUTTONS — pop brightly off the dark LED scoreboard! */
 :is(
   #screen-quick, #screen-season, #screen-lineup, #screen-skills,
   #overlay-controls, #overlay-credits, #overlay-pause, #overlay-intermission, #overlay-summary
@@ -3812,7 +3825,7 @@ html, body, #app {
     9px 100%,
     0 90%, 11px 80%, 0 70%, 10px 60%, 0 50%, 11px 40%, 0 30%,
     10px 20%, 0 10%) !important;
-  filter: drop-shadow(1.5px 0 0 #14161B) drop-shadow(-1.5px 0 0 #14161B) drop-shadow(2px 4px 0 rgba(11, 13, 18, 0.30)) !important;
+  filter: drop-shadow(1.5px 0 0 #000000) drop-shadow(-1.5px 0 0 #000000) drop-shadow(0 4px 8px rgba(0, 0, 0, 0.55)) !important;
   box-shadow: none !important;
 }
 :is(
@@ -3844,11 +3857,11 @@ html, body, #app {
   color: var(--hf-crimson) !important;
 }
 
-/* Secondary / selector buttons: cream woven hockey tape with bold condensed ink */
+/* Secondary / selector buttons: bright cream hockey-tape chips on dark scoreboard */
 :is(
   #screen-quick, #screen-season, #screen-lineup, #screen-skills,
   #overlay-controls, #overlay-credits, #overlay-pause, #overlay-intermission, #overlay-summary
-) :is(.btn:not(.btn-primary), .diff-btn, .jersey-btn, .toggle-btn, .ctrl-seg-btn) {
+) :is(.btn:not(.btn-primary), .diff-btn, .jersey-btn, .opt-btn, .opt-toggle) {
   background-color: var(--hf-tape) !important;
   background-image:
     repeating-linear-gradient(90deg, rgba(120, 110, 95, 0.12) 0 1px, transparent 1px 4px),
@@ -3856,41 +3869,34 @@ html, body, #app {
   color: var(--hf-ink) !important;
   font-family: var(--hf-cond) !important;
   font-weight: 400 !important;
-  letter-spacing: 0.9px !important;
+  letter-spacing: 0.85px !important;
   text-transform: uppercase !important;
-  border: 2px solid #14161B !important;
-  border-radius: 4px !important;
-  box-shadow: 2px 3px 0 rgba(20, 22, 27, 0.24) !important;
+  border: 2px solid #090C12 !important;
+  border-radius: 5px !important;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.55) !important;
   text-shadow: none !important;
 }
 :is(
   #screen-quick, #screen-season, #screen-lineup, #screen-skills,
   #overlay-controls, #overlay-credits, #overlay-pause, #overlay-intermission, #overlay-summary
-) :is(.diff-btn.active, .jersey-btn.active, .ctrl-seg-btn.active, .toggle-btn.is-on) {
+) :is(.diff-btn.active, .jersey-btn.active, .opt-btn.active, .opt-btn[aria-pressed="true"], .opt-toggle[aria-pressed="true"], .opt-toggle.on) {
   background-color: var(--hf-crimson) !important;
   background-image: none !important;
   color: #FFFFFF !important;
-  border-color: #14161B !important;
+  border-color: #FFFFFF !important;
+  box-shadow: 0 0 10px rgba(207, 7, 44, 0.55) !important;
 }
 :is(
   #screen-quick, #screen-season, #screen-lineup, #screen-skills,
   #overlay-controls, #overlay-credits, #overlay-pause, #overlay-intermission, #overlay-summary
-) :is(.diff-btn.active, .jersey-btn.active, .ctrl-seg-btn.active, .toggle-btn.is-on) * {
+) :is(.diff-btn.active, .jersey-btn.active, .opt-btn.active, .opt-toggle[aria-pressed="true"]) * {
   color: #FFFFFF !important;
 }
 
-/* Sticky bottom CTA bar on Quick Game */
-:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .sticky-cta,
-:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .quick-footer {
-  background: linear-gradient(180deg, rgba(244, 248, 252, 0.2) 0%, rgba(244, 248, 252, 0.96) 28%) !important;
-  border-top: 2px solid rgba(20, 22, 27, 0.14) !important;
-  box-shadow: none !important;
-}
-
 /* 5. Modals (Controls, Credits, Pause, Intermission, Post-Game):
-   Sportsplex Jumbotron dark LED header band + yellow kickplate + Coach's X/O ice body! */
+   DARK Sportsplex LED Jumbotron scoreboard housing with metallic slate bezel & crimson inner border! */
 :is(#overlay-controls, #overlay-credits, #overlay-pause, #overlay-intermission, #overlay-summary) {
-  background: rgba(9, 12, 18, 0.78) !important;
+  background: rgba(9, 12, 18, 0.68) !important;
 }
 :is(
   #overlay-controls .controls-card,
@@ -3900,127 +3906,21 @@ html, body, #app {
   #overlay-summary .modal-card
 ) {
   position: relative !important;
-  background-color: #F4F8FC !important;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='390' height='700' viewBox='0 0 390 700'%3E%3Crect width='390' height='700' fill='%23F4F8FC'/%3E%3Cline x1='0' y1='42' x2='390' y2='42' stroke='%23CF072C' stroke-opacity='0.22' stroke-width='4'/%3E%3Cline x1='0' y1='340' x2='390' y2='340' stroke='%231F5FBF' stroke-opacity='0.18' stroke-width='5'/%3E%3Cline x1='0' y1='640' x2='390' y2='640' stroke='%23CF072C' stroke-opacity='0.18' stroke-width='4'/%3E%3Cg fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3C!-- Top-left Red X + red curved arrow --%3E%3Cpath d='M16 92 L32 108 M32 92 L16 108' stroke='%23CF072C' stroke-opacity='0.55' stroke-width='3'/%3E%3Cpath d='M12 245 Q10 175 24 122' stroke='%23CF072C' stroke-opacity='0.48' stroke-width='2.6'/%3E%3Cpath d='M18 130 L24 120 L29 131' stroke='%23CF072C' stroke-opacity='0.48' stroke-width='2.6'/%3E%3C!-- Top-right Red X + blue O --%3E%3Cpath d='M356 104 L372 120 M372 104 L356 120' stroke='%23CF072C' stroke-opacity='0.55' stroke-width='3'/%3E%3Ccircle cx='366' cy='192' r='10' stroke='%231F5FBF' stroke-opacity='0.52' stroke-width='2.8'/%3E%3C!-- Left blue O + dashed arrow --%3E%3Ccircle cx='22' cy='385' r='9' stroke='%231F5FBF' stroke-opacity='0.5' stroke-width='2.8'/%3E%3Cpath d='M18 525 Q16 465 20 408' stroke='%231F5FBF' stroke-opacity='0.46' stroke-width='2.6' stroke-dasharray='8 7'/%3E%3Cpath d='M14 416 L20 406 L26 416' stroke='%231F5FBF' stroke-opacity='0.46' stroke-width='2.6'/%3E%3C!-- Right blue O + red squiggle skate path --%3E%3Ccircle cx='370' cy='395' r='9' stroke='%231F5FBF' stroke-opacity='0.5' stroke-width='2.8'/%3E%3Cpath d='M370 416 C377 434 363 450 370 468 C377 486 363 502 370 520 C377 538 363 554 370 572' stroke='%23CF072C' stroke-opacity='0.45' stroke-width='2.6'/%3E%3C!-- Bottom-left dark X --%3E%3Cpath d='M14 590 L28 604 M28 590 L14 604' stroke='%2314161B' stroke-opacity='0.45' stroke-width='2.8'/%3E%3C!-- Ice skate marks --%3E%3Cpath d='M80 78 L112 75 M260 220 L296 216 M64 560 L106 557 M278 612 L318 609' stroke='%2394A3B8' stroke-opacity='0.32' stroke-width='1.8'/%3E%3C/g%3E%3C/svg%3E") !important;
-  background-size: 100% auto !important;
-  background-repeat: no-repeat !important;
-  border: 3px solid #14161B !important;
-  border-radius: 12px !important;
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65), 4px 6px 0 rgba(20, 22, 27, 0.45) !important;
-  color: var(--hf-ink) !important;
+  background-color: #090C12 !important;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1.3px) !important;
+  background-size: 6px 6px !important;
+  border: 3px solid #94A3B8 !important;
+  border-radius: 13px !important;
+  box-shadow:
+    inset 0 0 0 2.5px var(--hf-crimson),
+    inset 0 0 24px rgba(0, 0, 0, 0.90),
+    0 20px 50px rgba(0, 0, 0, 0.72) !important;
+  color: #F8FAFC !important;
   font-family: var(--hf-barlow) !important;
   overflow: hidden !important;
 }
 
-/* Top Sportsplex Jumbotron LED banner inside modal titles */
-:is(
-  #overlay-controls .controls-card h2,
-  #overlay-credits .credits-card h2,
-  #overlay-pause .modal-card h2,
-  #overlay-intermission .modal-card h2,
-  #overlay-summary .modal-card h2
-) {
-  margin: -18px -18px 14px !important;
-  padding: 14px 16px 12px !important;
-  background-color: #090C12 !important;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.085) 1px, transparent 1.3px) !important;
-  background-size: 6px 6px !important;
-  border-bottom: 5px solid #FACC15 !important;
-  box-shadow: 0 3px 0 #1E3A8A !important;
-  font-family: var(--hf-display) !important;
-  font-size: 20px !important;
-  letter-spacing: 1px !important;
-  text-transform: uppercase !important;
-  color: #FFFFFF !important;
-  text-shadow: 0 2px 0 #CF072C !important;
-  text-align: center !important;
-}
-#overlay-credits .credits-crest {
-  display: block;
-  margin: 0 auto 8px !important;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
-}
-#overlay-credits .credits-title {
-  margin: 0 -18px 12px !important;
-  padding: 11px 14px 10px !important;
-  background-color: #090C12 !important;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.085) 1px, transparent 1.3px) !important;
-  background-size: 6px 6px !important;
-  border-top: 2px solid var(--hf-crimson) !important;
-  border-bottom: 5px solid #FACC15 !important;
-  box-shadow: 0 3px 0 #1E3A8A !important;
-  font-family: var(--hf-display) !important;
-  font-size: 16px !important;
-  letter-spacing: 0.8px !important;
-  color: #FFFFFF !important;
-  text-shadow: 0 2px 0 #CF072C !important;
-}
-
-/* Credits blocks: crisp cream woven tape cards instead of muddy gray */
-#overlay-credits .credits-block {
-  background-color: rgba(255, 253, 248, 0.94) !important;
-  background-image:
-    repeating-linear-gradient(90deg, rgba(120, 110, 95, 0.09) 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(0deg, rgba(120, 110, 95, 0.09) 0 1px, transparent 1px 4px) !important;
-  border: 2px solid #14161B !important;
-  border-left: 5px solid var(--hf-crimson) !important;
-  border-radius: 6px !important;
-  box-shadow: 2px 3px 0 rgba(20, 22, 27, 0.22) !important;
-  padding: 9px 11px !important;
-  color: var(--hf-ink) !important;
-}
-#overlay-credits .credits-role {
-  font-family: var(--hf-cond) !important;
-  font-size: 14px !important;
-  letter-spacing: 1px !important;
-  color: var(--hf-crimson) !important;
-  text-transform: uppercase !important;
-}
-#overlay-credits .credits-names {
-  font-family: var(--hf-cond) !important;
-  font-size: 18px !important;
-  letter-spacing: 0.4px !important;
-  color: var(--hf-ink) !important;
-}
-#overlay-credits .credits-note {
-  font-family: var(--hf-barlow) !important;
-  font-size: 14.5px !important;
-  font-weight: 600 !important;
-  line-height: 1.32 !important;
-  color: #334155 !important;
-}
-#overlay-credits .credits-signoff {
-  font-family: var(--hf-cond) !important;
-  font-size: 15px !important;
-  letter-spacing: 0.9px !important;
-  color: var(--hf-crimson) !important;
-  text-shadow: none !important;
-}
-
-/* Controls rows: clean tape-strip style */
-#overlay-controls .ctrl-row {
-  background: rgba(255, 253, 248, 0.92) !important;
-  border: 1.8px solid #14161B !important;
-  border-radius: 6px !important;
-  padding: 8px 10px !important;
-  margin-bottom: 8px !important;
-  box-shadow: 2px 2px 0 rgba(20, 22, 27, 0.16) !important;
-}
-#overlay-controls .ctrl-label {
-  font-family: var(--hf-cond) !important;
-  font-size: 16px !important;
-  letter-spacing: 0.8px !important;
-  color: var(--hf-ink) !important;
-}
-#overlay-controls .ctrl-sub {
-  font-family: var(--hf-barlow) !important;
-  font-size: 13px !important;
-  font-weight: 600 !important;
-  color: #475569 !important;
-}
-
-
-/* Exact modal title (h2/h3) = Sportsplex LED Jumbotron header + yellow/navy kickplate */
+/* Modal header titles — bright LED jumbotron headline */
 :is(
   #overlay-controls .controls-card,
   #overlay-credits .credits-card,
@@ -4028,88 +3928,93 @@ html, body, #app {
   #overlay-intermission .modal-card,
   #overlay-summary .modal-card
 ) :is(h2, h3) {
-  margin: -18px -18px 14px !important;
-  padding: 13px 16px 11px !important;
-  background-color: #090C12 !important;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.085) 1px, transparent 1.3px) !important;
-  background-size: 6px 6px !important;
-  border-bottom: 5px solid #FACC15 !important;
-  box-shadow: 0 3px 0 #1E3A8A !important;
+  margin: 0 0 12px !important;
+  padding: 6px 8px 10px !important;
+  background: transparent !important;
+  border-bottom: 2px solid rgba(250, 204, 21, 0.75) !important;
   font-family: var(--hf-display) !important;
-  font-size: 18px !important;
+  font-size: 19px !important;
   line-height: 1.2 !important;
-  letter-spacing: 0.9px !important;
+  letter-spacing: 1px !important;
   text-transform: uppercase !important;
   color: #FFFFFF !important;
   -webkit-text-fill-color: #FFFFFF !important;
-  text-shadow: 0 2px 0 #CF072C !important;
+  text-shadow: 0 2px 0 #CF072C, 0 0 10px rgba(255, 255, 255, 0.18) !important;
   text-align: center !important;
 }
-#overlay-credits .credits-card {
-  padding-top: 14px !important;
-}
 #overlay-credits #credits-title {
-  margin: 8px -18px 14px !important;
-  font-size: 15px !important;
-  border-top: 2px solid var(--hf-crimson) !important;
+  font-size: 15.5px !important;
+}
+#overlay-credits .credits-crest {
+  display: block;
+  margin: 2px auto 6px !important;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65));
 }
 
-/* Credits text contrast — crisp dark ink & crimson headings on cream tape cards */
+/* Credits inner blocks on dark LED scoreboard */
+#overlay-credits .credits-block {
+  background: rgba(20, 26, 38, 0.92) !important;
+  border: 1.5px solid #475569 !important;
+  border-left: 4px solid var(--hf-crimson) !important;
+  border-radius: 7px !important;
+  padding: 9px 11px !important;
+  color: #F8FAFC !important;
+}
 #overlay-credits .credits-head {
-  font-family: var(--hf-cond) !important;
-  font-size: 15px !important;
+  font-family: var(--hf-mono) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
   letter-spacing: 1px !important;
-  color: var(--hf-crimson) !important;
+  color: var(--hf-amber) !important;
   text-transform: uppercase !important;
-  text-shadow: none !important;
+  text-shadow: 0 0 6px rgba(255, 176, 0, 0.4) !important;
   margin: 0 0 4px !important;
 }
 #overlay-credits .credits-names,
 #overlay-credits .credits-names-lead {
   font-family: var(--hf-cond) !important;
   font-size: 18px !important;
-  color: #14161B !important;
+  color: #FFFFFF !important;
   text-shadow: none !important;
   margin: 0 0 4px !important;
 }
-#overlay-credits .credits-msg,
-#overlay-credits .credits-msg b {
+#overlay-credits .credits-msg {
   font-family: var(--hf-barlow) !important;
   font-size: 14.5px !important;
   font-weight: 600 !important;
   line-height: 1.32 !important;
-  color: #1E293B !important;
+  color: #CBD5E1 !important;
   text-shadow: none !important;
 }
 #overlay-credits .credits-msg b {
+  color: #FFFFFF !important;
   font-weight: 800 !important;
-  color: #14161B !important;
 }
 #overlay-credits .credits-signoff,
 #overlay-credits .credits-footer,
 #overlay-credits .credits-card > p:last-of-type {
-  font-family: var(--hf-cond) !important;
-  font-size: 15px !important;
-  letter-spacing: 0.9px !important;
-  color: var(--hf-crimson) !important;
-  text-shadow: none !important;
+  font-family: var(--hf-mono) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.7px !important;
+  color: var(--hf-amber) !important;
+  text-shadow: 0 0 6px rgba(255, 176, 0, 0.4) !important;
 }
 
-/* Controls modal — exact opt-row / opt-label / opt-btn / opt-toggle styling */
+/* Controls rows on dark LED scoreboard */
 #overlay-controls .opt-row {
-  background: rgba(255, 253, 248, 0.94) !important;
-  border: 2px solid #14161B !important;
+  background: rgba(20, 26, 38, 0.92) !important;
+  border: 1.5px solid #475569 !important;
   border-radius: 7px !important;
   padding: 9px 11px !important;
   margin-bottom: 9px !important;
-  box-shadow: 2px 3px 0 rgba(20, 22, 27, 0.18) !important;
 }
 #overlay-controls .opt-label {
   font-family: var(--hf-cond) !important;
   font-size: 16px !important;
-  letter-spacing: 0.7px !important;
+  letter-spacing: 0.8px !important;
   text-transform: uppercase !important;
-  color: #14161B !important;
+  color: #FFFFFF !important;
   text-shadow: none !important;
 }
 #overlay-controls .opt-label small {
@@ -4117,45 +4022,23 @@ html, body, #app {
   font-family: var(--hf-barlow) !important;
   font-size: 13px !important;
   font-weight: 600 !important;
-  letter-spacing: 0.2px !important;
   text-transform: none !important;
-  color: #475569 !important;
+  color: #94A3B8 !important;
   text-shadow: none !important;
-}
-#overlay-controls .opt-btn,
-#overlay-controls .opt-toggle {
-  background-color: var(--hf-tape) !important;
-  background-image:
-    repeating-linear-gradient(90deg, rgba(120, 110, 95, 0.12) 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(0deg, rgba(120, 110, 95, 0.12) 0 1px, transparent 1px 4px) !important;
-  color: #14161B !important;
-  font-family: var(--hf-cond) !important;
-  font-size: 14px !important;
-  letter-spacing: 0.7px !important;
-  text-transform: uppercase !important;
-  border: 2px solid #14161B !important;
-  border-radius: 4px !important;
-  box-shadow: 2px 2px 0 rgba(20, 22, 27, 0.22) !important;
-  text-shadow: none !important;
-}
-#overlay-controls .opt-btn.active,
-#overlay-controls .opt-btn[aria-pressed="true"],
-#overlay-controls .opt-toggle[aria-pressed="true"],
-#overlay-controls .opt-toggle.on {
-  background-color: var(--hf-crimson) !important;
-  background-image: none !important;
-  color: #FFFFFF !important;
-  border-color: #14161B !important;
 }
 
-/* Pause / Intermission / Post-Game modal body text contrast */
+/* Pause / Intermission / Post-Game modal text on dark LED scoreboard */
 :is(#overlay-pause, #overlay-intermission, #overlay-summary) .modal-card p,
-:is(#overlay-pause, #overlay-intermission, #overlay-summary) .modal-card div,
-:is(#overlay-pause, #overlay-intermission, #overlay-summary) .modal-card span {
-  color: #14161B;
-  text-shadow: none;
+:is(#overlay-pause, #overlay-intermission, #overlay-summary) .modal-card div {
+  color: #E2E8F0;
 }
-:is(#overlay-pause, #overlay-intermission, #overlay-summary) .modal-card .btn-primary,
-:is(#overlay-pause, #overlay-intermission, #overlay-summary) .modal-card .btn-primary * {
-  color: var(--hf-crimson) !important;
+
+
+/* Ensure DROP PUCK primary tape button inside .pregame-bar keeps crisp crimson text */
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .pregame-bar .btn-primary,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .pregame-bar .btn-primary * {
+  color: #CF072C !important;
+  font-family: var(--hf-cond) !important;
+  font-size: 22px !important;
+  font-weight: 400 !important;
 }
