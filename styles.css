@@ -3626,3 +3626,276 @@ html, body, #app {
   #screen-menu .resume-box.start-resume:not(.hidden) ~ .install-btn { margin-top: 9px; height: 34px; min-width: 175px; }
   #screen-menu .install-btn .install-label { font-size: 18px; }
 }
+
+
+/* =========================================================================
+   UNIFIED DRY-ERASE WHITEBOARD + SPORTSPLEX JUMBOTRON THEME
+   Matches #screen-splash & #screen-menu across all sub-screens & modals
+   (preserves #overlay-install 3.5" floppy & #overlay-scoresheet paper sheet)
+   ========================================================================= */
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) {
+  background-color: #F4F7FC !important;
+  background-image:
+    linear-gradient(180deg, rgba(207, 7, 44, 0.14) 0 3px, transparent 3px),
+    linear-gradient(180deg, transparent 38%, rgba(31, 95, 191, 0.13) 38% calc(38% + 3px), transparent calc(38% + 3px)),
+    linear-gradient(180deg, transparent 74%, rgba(207, 7, 44, 0.11) 74% calc(74% + 3px), transparent calc(74% + 3px)),
+    repeating-linear-gradient(90deg, rgba(15, 23, 42, 0.03) 0 1px, transparent 1px 24px),
+    repeating-linear-gradient(0deg, rgba(15, 23, 42, 0.03) 0 1px, transparent 1px 24px) !important;
+  color: #14161B !important;
+}
+
+/* Dark Sportsplex jumbotron-style top header bar on every sub-screen */
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .topbar,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .screen-header {
+  background: linear-gradient(180deg, #0D1526 0%, #090F1D 100%) !important;
+  border-bottom: 3px solid #FACC15 !important;
+  box-shadow: 0 3px 0 #14161B !important;
+  color: #F8FAFC !important;
+}
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .topbar h2,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .screen-header h2 {
+  color: #F8FAFC !important;
+  text-shadow: 0 2px 0 #090F1D !important;
+}
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .topbar .btn,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .topbar button,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .screen-header .btn,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .screen-header button {
+  background: #F4EFE4 !important;
+  color: #14161B !important;
+  border: 2px solid #14161B !important;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.55) !important;
+}
+
+/* Dry-erase whiteboard panels */
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel {
+  background: #FFFFFF !important;
+  background-image:
+    repeating-linear-gradient(90deg, rgba(120, 110, 95, 0.05) 0 1px, transparent 1px 16px),
+    repeating-linear-gradient(0deg, rgba(120, 110, 95, 0.05) 0 1px, transparent 1px 16px) !important;
+  border: 2.5px solid #14161B !important;
+  box-shadow: 3px 4px 0 rgba(20, 22, 27, 0.16) !important;
+  color: #14161B !important;
+}
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel h3,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel h4,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel-title,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .section-label {
+  color: #CF072C !important;
+  text-shadow: none !important;
+}
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel p,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel .muted,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel .hint,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel .sub,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel label,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel small {
+  color: #334155 !important;
+}
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .pregame-bar {
+  background: #FFFDF8 !important;
+  border: 2.5px solid #CF072C !important;
+  color: #14161B !important;
+}
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .pregame-bar strong,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .pregame-bar .pregame-title {
+  color: #CF072C !important;
+}
+
+/* Rink cards, skill cards, season rows, diff & jersey pills on whiteboard */
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .rink-card,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .diff-btn,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .jersey-btn,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .slot-tab,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .course-btn,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .standings-table,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .schedule-row,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .season-slot-btn {
+  background: #FAF8F2 !important;
+  color: #14161B !important;
+  border-color: #14161B !important;
+}
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .rink-card .rink-name,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .rink-card strong,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .standings-table td,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .schedule-row {
+  color: #14161B !important;
+}
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .rink-card .rink-sub,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .rink-card .rink-opp {
+  color: #1F5FBF !important;
+}
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .standings-table th {
+  background: #0D1526 !important;
+  color: #FDE68A !important;
+}
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .rink-card.selected,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .rink-card.active,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .diff-btn.active,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .jersey-btn.active,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .slot-tab.active,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .course-btn.active,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .season-slot-btn.active {
+  background: #FFF1F2 !important;
+  border-color: #CF072C !important;
+  box-shadow: 0 0 0 2px #CF072C, 3px 3px 0 rgba(20, 22, 27, 0.22) !important;
+  color: #14161B !important;
+}
+
+/* Buttons on sub-screens: torn stick-tape cream + crimson primary */
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .btn-ghost,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .btn-secondary {
+  background: #F4EFE4 !important;
+  color: #14161B !important;
+  border: 2px solid #14161B !important;
+  box-shadow: 2px 3px 0 rgba(20, 22, 27, 0.22) !important;
+}
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .btn-primary {
+  background: linear-gradient(180deg, #E11D48 0%, #B91C1C 100%) !important;
+  color: #FFFFFF !important;
+  border: 2.5px solid #14161B !important;
+  box-shadow: 2px 3px 0 #14161B !important;
+}
+#screen-lineup .lineup-intermission-bar {
+  background: #F4F7FC !important;
+  border-top: 3px solid #14161B !important;
+}
+#screen-lineup .slot-card,
+#screen-lineup .bench-card,
+#screen-lineup .player-chip {
+  background: #FAF8F2 !important;
+  color: #14161B !important;
+  border: 2px solid #14161B !important;
+  box-shadow: 2px 2px 0 rgba(20, 22, 27, 0.18) !important;
+}
+#screen-lineup .slot-card.selected,
+#screen-lineup .bench-card.selected,
+#screen-lineup .player-chip.selected {
+  background: #FEF9C3 !important;
+  border-color: #CF072C !important;
+}
+
+/* Unified dry-erase whiteboard modals (Controls, Credits, Pause, Intermission, Summary) */
+:is(#overlay-controls, #overlay-credits, #overlay-pause, #overlay-intermission, #overlay-summary) .modal-card {
+  background-color: #FAF9F5 !important;
+  background-image:
+    linear-gradient(180deg, rgba(207, 7, 44, 0.14) 0 4px, transparent 4px),
+    repeating-linear-gradient(90deg, rgba(120, 110, 95, 0.06) 0 1px, transparent 1px 16px),
+    repeating-linear-gradient(0deg, rgba(120, 110, 95, 0.06) 0 1px, transparent 1px 16px) !important;
+  border: 3px solid #14161B !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), 4px 5px 0 #14161B !important;
+  color: #14161B !important;
+}
+:is(#overlay-controls, #overlay-credits, #overlay-pause, #overlay-intermission, #overlay-summary) .modal-card h3,
+:is(#overlay-controls, #overlay-credits, #overlay-pause, #overlay-intermission, #overlay-summary) .modal-card h4 {
+  color: #CF072C !important;
+  text-shadow: none !important;
+}
+:is(#overlay-controls, #overlay-credits, #overlay-pause, #overlay-intermission, #overlay-summary) .modal-card p,
+:is(#overlay-controls, #overlay-credits, #overlay-pause, #overlay-intermission, #overlay-summary) .modal-card li,
+:is(#overlay-controls, #overlay-credits, #overlay-pause, #overlay-intermission, #overlay-summary) .modal-card div,
+:is(#overlay-controls, #overlay-credits, #overlay-pause, #overlay-intermission, #overlay-summary) .modal-card span {
+  color: #1E293B;
+}
+/* Credits & Controls inner sections on dry-erase whiteboard */
+#overlay-credits .credits-section,
+#overlay-controls .controls-section,
+#overlay-controls .ctrl-row,
+#overlay-intermission .intermission-lines {
+  background: #FFFFFF !important;
+  border: 2px solid #CBD5E1 !important;
+  color: #14161B !important;
+}
+#overlay-credits .credits-heading,
+#overlay-credits .credits-role,
+#overlay-controls .ctrl-key,
+#overlay-intermission .intermission-kicker {
+  color: #1F5FBF !important;
+}
+#overlay-credits .credits-lead,
+#overlay-credits .credits-names,
+#overlay-credits strong,
+#overlay-intermission .intermission-score {
+  color: #14161B !important;
+}
+#overlay-credits .credits-footer,
+#overlay-intermission .intermission-foot {
+  color: #CF072C !important;
+}
+:is(#overlay-controls, #overlay-credits, #overlay-pause, #overlay-intermission, #overlay-summary) .btn-ghost {
+  background: #F4EFE4 !important;
+  color: #14161B !important;
+  border: 2px solid #14161B !important;
+  box-shadow: 2px 3px 0 rgba(20, 22, 27, 0.22) !important;
+}
+:is(#overlay-controls, #overlay-credits, #overlay-pause, #overlay-intermission, #overlay-summary) .btn-primary {
+  background: linear-gradient(180deg, #E11D48 0%, #B91C1C 100%) !important;
+  color: #FFFFFF !important;
+  border: 2.5px solid #14161B !important;
+  box-shadow: 2px 3px 0 #14161B !important;
+}
+:is(#overlay-controls, #overlay-credits, #overlay-pause, #overlay-intermission, #overlay-summary) .btn-primary span {
+  color: #FFFFFF !important;
+}
+
+
+/* High-contrast ink overrides for light dry-erase panels (no pale yellow text on white!) */
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .pregame-bar,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .pregame-bar *,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel .muted,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel .subtle,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel .note,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel .kicker,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel .pill,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel .badge,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel .tag,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel .lineup-hint,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .panel .lineup-jersey-sub {
+  color: #1E293B !important;
+  text-shadow: none !important;
+}
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .pregame-bar .btn-primary,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .pregame-bar .btn-primary *,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .btn-primary,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .btn-primary *,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .diff-btn.active,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .diff-btn.active *,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .jersey-btn.active,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .jersey-btn.active * {
+  color: #FFFFFF !important;
+}
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .diff-btn.active,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .jersey-btn.active {
+  background: linear-gradient(180deg, #E11D48 0%, #B91C1C 100%) !important;
+}
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .pregame-bar .pregame-kicker,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .pregame-bar .pregame-title,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .pregame-bar h3,
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .pregame-bar strong {
+  color: #CF072C !important;
+}
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .champion-panel {
+  background: #FEF9C3 !important;
+  border-color: #B45309 !important;
+  color: #14161B !important;
+}
+:is(#screen-quick, #screen-season, #screen-lineup, #screen-skills) .champion-panel * {
+  color: #14161B !important;
+  text-shadow: none !important;
+}
+#overlay-credits .credits-card * ,
+#overlay-controls .controls-card * {
+  text-shadow: none !important;
+}
+#overlay-credits .btn-primary,
+#overlay-credits .btn-primary *,
+#overlay-controls .btn-primary,
+#overlay-controls .btn-primary *,
+#overlay-pause .btn-primary,
+#overlay-pause .btn-primary *,
+#overlay-intermission .btn-primary,
+#overlay-intermission .btn-primary *,
+#overlay-summary .btn-primary,
+#overlay-summary .btn-primary * {
+  color: #FFFFFF !important;
+}
