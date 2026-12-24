@@ -161,7 +161,7 @@ export const DEFAULT_LINEUP = {
 // Away (white): white sweater with red shoulder stripe + thin grey line
 export const HOGS_CLUB = {
   id: "hogs",
-  name: "Hillsborough Hogs Black",
+  name: "Hillsborough Hogs Black", coach: "Ben Boytor",
   shortName: "HOGS",
   home: {
     jersey: "#14161b",
@@ -224,7 +224,7 @@ export const RINKS = [
     description: "Hogs home ice — blue rim, metal bleachers, wooden parent benches & overlooking gym.",
     opponent: {
       id: "thunder",
-      name: "Carolina Thunder",
+      name: "Carolina Thunder", coach: "Greg Kowalski",
       shortName: "THUNDER",
       // HD-31: Home (dark) = royal/navy sweater with white/cyan accents (team photo); Away stays white
       home: {
@@ -283,7 +283,7 @@ export const RINKS = [
     description: "Red rink aesthetic — red benches, raised organ area & south restaurant viewing.",
     opponent: {
       id: "jrcanes",
-      name: "Carolina Junior Hurricanes",
+      name: "Carolina Junior Hurricanes", coach: "Mike Callahan",
       shortName: "JR CANES",
       // Official brand guide: Red #CC0000, Black #000000, White #FFFFFF + red helmets & red pants!
       home: {
@@ -341,7 +341,7 @@ export const RINKS = [
     description: "Wood paneling everywhere, north-side bleachers & left standing room.",
     opponent: {
       id: "bears",
-      name: "North Carolina Golden Bears",
+      name: "North Carolina Golden Bears", coach: "Dave Lindholm",
       shortName: "BEARS",
       // Verified Scalzi palette: forest green #1c5c39, gold #f1c531, white #ffffff
       home: {
@@ -398,7 +398,7 @@ export const RINKS = [
     description: "Faded curling rings & lanes visible beneath the hockey ice.",
     opponent: {
       id: "raptors",
-      name: "Raptors Hockey Club",
+      name: "Raptors Hockey Club", coach: "Scott MacAllister",
       shortName: "RAPTORS",
       // Verified Scalzi palette: navy #003667, light blue #7abdea, white #ffffff, white helmets, NO RED!
       home: {
@@ -455,7 +455,7 @@ export const RINKS = [
     description: "Shorter 187×81 ft rink — wood paneling, tall black chairs, hex scorer booth & snack bar.",
     opponent: {
       id: "comets",
-      name: "Cary Comets",
+      name: "Cary Comets", coach: "Dan Pritchard",
       shortName: "COMETS",
       home: {
         isLight: false,
@@ -511,7 +511,7 @@ export const RINKS = [
     description: "Olympic 200×100 ft wide ice sheet with wooden bleachers along the left wall.",
     opponent: {
       id: "rabbits",
-      name: "Raleigh Rabbits",
+      name: "Raleigh Rabbits", coach: "Keith Holloway",
       shortName: "RABBITS",
       // HD-33: Raleigh Rabbits rebranded to a Seattle Seahawks palette —
       // College Navy #002244, Action Green #69BE28, Wolf Grey #A5ACAF, White #f6f8fb.
@@ -567,7 +567,7 @@ export const RINKS = [
     description: "Triad Storm home ice — north viewing mezzanine, snack bar & arcade glass overlook.",
     opponent: {
       id: "storm",
-      name: "Triad Storm",
+      name: "Triad Storm", coach: "Ray Delvecchio",
       shortName: "STORM",
       // Verified Scalzi palette: Red #e31836, Black #231f20, Yellow-gold #ffc940, White #ffffff
       home: {
@@ -624,7 +624,7 @@ export const RINKS = [
     description: "Compact 170×75 ft Greenville sheet — tight corners, fast action & purple/gold boards.",
     opponent: {
       id: "pirates",
-      name: "Carolina Jr. Pirates",
+      name: "Carolina Jr. Pirates", coach: "Chris Landry",
       shortName: "JR PIRATES",
       // Verified Scalzi palette: Purple #724c9f, Gold #f5b73e, Black #14161b, White #ffffff (black helmet & pants)
       home: {
@@ -680,7 +680,7 @@ export const RINKS = [
     description: "Charlotte home of Queen City Royals — black & gold boards, club gallery & bottom-left mezzanine restaurant.",
     opponent: {
       id: "royals",
-      name: "Queen City Royals",
+      name: "Queen City Royals", coach: "Steve Boudreau",
       shortName: "ROYALS",
       // Verified Scalzi palette: Black #14161b, Gold #e5b73b, White #ffffff
       home: {

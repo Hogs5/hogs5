@@ -2063,7 +2063,7 @@ function buildPostGameScoresheet(res) {
     </table>
     <div class="ss-pair">
       <table class="ss-table"><tr class="ss-band"><th>HOGS COACH SIGNOFF</th></tr><tr><td class="ss-sign">Ben Boytor</td></tr></table>
-      <table class="ss-table"><tr class="ss-band"><th>OPP COACH SIGNOFF</th></tr><tr><td class="ss-sign"></td></tr></table>
+      <table class="ss-table"><tr class="ss-band"><th>OPP COACH SIGNOFF</th></tr><tr><td class="ss-sign">${ssEsc((opp && opp.coach) || (sim?.oppTeam && sim.oppTeam.coach) || "")}</td></tr></table>
     </div>
     <p class="ss-foot">HILLSBOROUGH HOGS &middot; HOGS FIVE OFFICIAL SCOREKEEPER</p>`;
 }
