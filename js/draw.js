@@ -2371,9 +2371,103 @@ function renderStaticArenaExterior(ctx, sim) {
       ctx.fillRect(sim.rinkRight + 121, by + 10, 10, 10);
     }
 
-    // Hexagonal Scorer Booth on the LEFT side
-    const hx = sim.rinkLeft - 62;
+    // Standing parent walkway along the LEFT glass (between rink wall and the pulled-back hex booth / snack bar)
+    drawRubberMatting(ctx, sim.rinkLeft - 34, sim.rinkTop + 12, 30, sim.iceH - 24, seedBase + 35);
+    const cStandRng = mulberry32(seedBase + 36);
+    for (let sy = sim.rinkTop + 54; sy < sim.rinkBottom - 44; sy += 40) {
+      if (cStandRng() < 0.68) {
+        drawSpectator(ctx, sim.rinkLeft - 14, sy, "right", cStandRng, {
+          hogBias: 0.3,
+          palette: ["#f97316", "#1e3a8a", "#14161b", "#475569", "#f8fafc"],
+        });
+      }
+    }
+
+    // WOOD-PANELED SNACK BAR running down to the bottom-left corner of the screen,
+    // with the Hex Booth attached off its top-right corner and glass viewing windows looking out at the ice!
+    const hx = sim.rinkLeft - 72;
     const hy = sim.centerY;
+    const sbRight = sim.rinkLeft - 34;
+    const sbTop = hy + 18;
+    const sbLeft = x0;
+    const sbBottom = y0 + h0;
+    const sbW = Math.max(60, sbRight - sbLeft);
+    const sbH = Math.max(120, sbBottom - sbTop);
+    ctx.save();
+    // Warm vertical tongue-and-groove wood paneling exterior
+    ctx.fillStyle = "#8b5e34";
+    ctx.fillRect(sbLeft, sbTop, sbW, sbH);
+    for (let px = sbLeft; px < sbRight; px += 10) {
+      ctx.fillStyle = ((px / 10) | 0) % 2 === 0 ? "rgba(198, 148, 91, 0.24)" : "rgba(69, 39, 16, 0.20)";
+      ctx.fillRect(px, sbTop, 9, sbH);
+      ctx.fillStyle = "rgba(58, 32, 12, 0.45)";
+      ctx.fillRect(px + 9, sbTop, 1, sbH);
+    }
+    // Wood trim border along top and rink-facing right wall
+    ctx.strokeStyle = "#4a2c12";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(sbLeft, sbTop, sbW, sbH);
+    ctx.strokeStyle = "#c6945b";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(sbRight - 2, sbTop + 2);
+    ctx.lineTo(sbRight - 2, sbBottom);
+    ctx.stroke();
+
+    // Glass viewing windows set into the wood-paneled snack bar wall looking out toward the rink
+    const winX = sbRight - 22;
+    const winW = 16;
+    const winStartY = sbTop + 54;
+    const winSpan = Math.max(80, Math.min(sbBottom - 26, sim.rinkBottom + 60) - winStartY);
+    const winCount = Math.max(3, Math.floor(winSpan / 62));
+    const winStep = winSpan / winCount;
+    for (let wi = 0; wi < winCount; wi++) {
+      const wy = winStartY + wi * winStep + 6;
+      const wh = Math.max(28, winStep - 16);
+      // Warm glow spilling out onto the walkway
+      const gSpill = ctx.createRadialGradient(winX + winW, wy + wh * 0.5, 4, winX + winW + 10, wy + wh * 0.5, 44);
+      gSpill.addColorStop(0, "rgba(251, 191, 36, 0.26)");
+      gSpill.addColorStop(1, "rgba(251, 191, 36, 0)");
+      ctx.fillStyle = gSpill;
+      ctx.fillRect(winX, wy - 12, 64, wh + 24);
+      // Window interior + glass sheen
+      ctx.fillStyle = "#fef3c7";
+      ctx.fillRect(winX, wy, winW, wh);
+      ctx.fillStyle = "rgba(125, 211, 252, 0.34)";
+      ctx.fillRect(winX + 2, wy + 2, winW - 4, wh - 4);
+      // Diagonal glass highlight
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(winX + 4, wy + wh - 6);
+      ctx.lineTo(winX + winW - 4, wy + 6);
+      ctx.stroke();
+      // Wood window frame + mullion
+      ctx.strokeStyle = "#4a2c12";
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(winX, wy, winW, wh);
+      ctx.beginPath();
+      ctx.moveTo(winX, wy + wh * 0.5);
+      ctx.lineTo(winX + winW, wy + wh * 0.5);
+      ctx.stroke();
+    }
+    // Wood-framed SNACK BAR sign
+    const signX = Math.max(sbLeft + 6, sbRight - 64);
+    const signY = sbTop + 68;
+    ctx.fillStyle = "#4a2c12";
+    roundRectPath(ctx, signX, signY, 56, 30, 4);
+    ctx.fill();
+    ctx.strokeStyle = "#facc15";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = "#fef08a";
+    ctx.font = "900 8.5px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("SNACK", signX + 28, signY + 13);
+    ctx.fillText("BAR", signX + 28, signY + 24);
+    ctx.restore();
+
+    // Hexagonal Scorer Booth pulled back from the rink glass & attached off the top-right corner of the Snack Bar
     ctx.save();
     ctx.fillStyle = "#1e293b";
     ctx.strokeStyle = "#f97316";
@@ -2409,37 +2503,43 @@ function renderStaticArenaExterior(ctx, sim) {
     ctx.fillText("HEX BOOTH", hx - 4, hy + 34);
     ctx.restore();
 
-    // SNACK BAR DOOR on the bottom third of the LEFT wall with warm glow & signage!
-    const sbx = sim.rinkLeft - 100;
-    const sby = sim.rinkTop + sim.iceH * 0.68;
-    const spill = ctx.createRadialGradient(sbx + 48, sby + 44, 6, sbx + 48, sby + 44, 72);
-    spill.addColorStop(0, "rgba(251, 191, 36, 0.34)");
-    spill.addColorStop(1, "rgba(251, 191, 36, 0)");
-    ctx.fillStyle = spill;
-    ctx.fillRect(sbx, sby - 16, 110, 120);
-    ctx.fillStyle = "#3f230d";
-    roundRectPath(ctx, sbx, sby, 56, 88, 5);
-    ctx.fill();
-    ctx.fillStyle = "#fef3c7";
-    ctx.fillRect(sbx + 6, sby + 8, 42, 72);
-    ctx.strokeStyle = "#f59e0b";
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(sbx + 6, sby + 8, 42, 72);
-    ctx.fillStyle = "#7c2d12";
-    roundRectPath(ctx, sbx - 4, sby + 28, 64, 30, 4);
-    ctx.fill();
-    ctx.strokeStyle = "#facc15";
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.fillStyle = "#fef08a";
-    ctx.font = "900 9px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("SNACK", sbx + 28, sby + 41);
-    ctx.fillText("BAR", sbx + 28, sby + 53);
-
     drawTeamBenchesAndScorer(ctx, sim, { woodTheme: true, skipScorer: true });
   } else if (r.id === "garner") {
-    // POLAR ICE GARNER / GARNER ICE HOUSE (NC Golden Bears — warm vertical wood walls w/ red columns, red REFEREES door, Canes-swirl strip, lobby windows!)
+    // POLAR ICE GARNER / GARNER ICE HOUSE (NC Golden Bears — warm vertical wood-paneled walls surrounding the entire rink!)
+    const paintGarnerWood = (wx, wy, ww, wh, horizontal) => {
+      if (ww <= 0 || wh <= 0) return;
+      ctx.save();
+      ctx.fillStyle = "#8b5e34";
+      ctx.fillRect(wx, wy, ww, wh);
+      if (horizontal) {
+        for (let px = wx; px < wx + ww; px += 11) {
+          ctx.fillStyle = ((px / 11) | 0) % 2 === 0 ? "rgba(214, 169, 114, 0.24)" : "rgba(74, 44, 18, 0.22)";
+          ctx.fillRect(px, wy, 10, wh);
+          ctx.fillStyle = "rgba(58, 32, 12, 0.45)";
+          ctx.fillRect(px + 10, wy, 1, wh);
+        }
+      } else {
+        for (let py = wy; py < wy + wh; py += 11) {
+          ctx.fillStyle = ((py / 11) | 0) % 2 === 0 ? "rgba(214, 169, 114, 0.24)" : "rgba(74, 44, 18, 0.22)";
+          ctx.fillRect(wx, py, ww, 10);
+          ctx.fillStyle = "rgba(58, 32, 12, 0.45)";
+          ctx.fillRect(wx, py + 10, ww, 1);
+        }
+      }
+      ctx.strokeStyle = "#4a2c12";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(wx, wy, ww, wh);
+      ctx.restore();
+    };
+    // Surrounding wood-paneled arena walls on all four sides (clearly visible on mobile & desktop!)
+    paintGarnerWood(x0, y0, w0, Math.max(64, sim.rinkTop - 88 - y0), true); // North wood wall
+    paintGarnerWood(x0, sim.rinkBottom + 46, w0, Math.max(60, (y0 + h0) - (sim.rinkBottom + 46)), true); // South wood wall
+    paintGarnerWood(x0, y0, Math.max(54, sim.rinkLeft - 38 - x0), h0, false); // West wood wall
+    paintGarnerWood(sim.rinkRight + 48, y0, Math.max(54, (x0 + w0) - (sim.rinkRight + 48)), h0, false); // East wood wall
+    // Warm wood trim rail framing the rink concourse
+    ctx.strokeStyle = "#c6945b";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(sim.rinkLeft - 38, sim.rinkTop - 88, (sim.rinkRight + 48) - (sim.rinkLeft - 38), (sim.rinkBottom + 46) - (sim.rinkTop - 88));
     drawWoodPanelingWalls(ctx, x0, y0, w0, h0, 46, false);
     for (let cy = sim.rinkTop + 60; cy < sim.rinkBottom - 40; cy += 210) {
       drawRedSteelColumn16(ctx, x0 + 34, cy - 16, 14, 32);
@@ -2472,7 +2572,7 @@ function renderStaticArenaExterior(ctx, sim) {
     const gRng = mulberry32(seedBase + 28);
     for (let sy = sim.rinkTop + 56; sy < sim.rinkBottom - 50; sy += 34) {
       if (gRng() < 0.65) {
-        drawSpectator(ctx, sim.rinkLeft - 38, sy, "right", gRng, { hogBias: 0.3 });
+        drawSpectator(ctx, sim.rinkLeft - 20, sy, "right", gRng, { hogBias: 0.3 });
       }
     }
     const bxG = sim.rinkLeft - 148;
