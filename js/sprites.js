@@ -463,6 +463,32 @@ function stampChestCrest(canvas, srcKey, rawIdx, opts) {
 // CACHED PUBLIC SPRITE API (DROP-IN COMPATIBLE WITH draw.js)
 // =========================================================================
 const sheetCache = new Map();
+const MAX_SHEET_CACHE = 72;
+
+function releaseCanvasEntry(val) {
+  if (!val) return;
+  if (Array.isArray(val)) {
+    for (const c of val) {
+      if (c && typeof c.width === "number") { c.width = 0; c.height = 0; }
+    }
+  } else if (typeof val.width === "number") {
+    val.width = 0; val.height = 0;
+  }
+}
+
+function setSheetCache(key, val) {
+  if (sheetCache.size >= MAX_SHEET_CACHE) {
+    const oldestKey = sheetCache.keys().next().value;
+    releaseCanvasEntry(sheetCache.get(oldestKey));
+    sheetCache.delete(oldestKey);
+  }
+  sheetCache.set(key, val);
+}
+
+export function clearSpriteCache() {
+  for (const val of sheetCache.values()) releaseCanvasEntry(val);
+  sheetCache.clear();
+}
 
 function makeSkaterKey(prefix, opts) {
   return [
@@ -511,7 +537,7 @@ export function getSkaterSheet(sheetName, opts) {
     frames = [lunge, lunge, windup, celly];
   }
 
-  sheetCache.set(key, frames);
+  setSheetCache(key, frames);
   return frames;
 }
 
@@ -523,7 +549,7 @@ export function getGoalieFrames(opts) {
   if (sheetCache.has(key)) return sheetCache.get(key);
 
   const frames = rawFrames.map((fd, i) => recolorFrame(fd, "goalie", i, opts));
-  sheetCache.set(key, frames);
+  setSheetCache(key, frames);
   return frames;
 }
 
@@ -549,7 +575,7 @@ export function getBenchPlayerSprite(opts) {
   if (sheetCache.has(key)) return sheetCache.get(key);
 
   const canvas = recolorFrame(rawFrames[fIdx], "bench", fIdx, opts);
-  sheetCache.set(key, canvas);
+  setSheetCache(key, canvas);
   return canvas;
 }
 

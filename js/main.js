@@ -1,3 +1,4 @@
+import { clearSpriteCache } from "./sprites.js";
 // Hogs Five — UI Router, Controls (Mobile Analog Stick + 4 Xbox Buttons + Zamboni Wheel + Keyboard), Loop
 import { DIFFICULTIES, HOGS_BY_ID, HOGS_JERSEYS, HOGS_ROSTER, RINK_BY_ID, RINKS, getHogsJersey, resolveMatchKits } from "./data.js";
 import { sound } from "./audio.js";
@@ -30,7 +31,7 @@ import {
   startNextSeason,
 } from "./storage.js";
 import { HogsSim } from "./sim.js";
-import { drawGame, registerCenterLogo } from "./draw.js";
+import { drawGame, clearArenaCaches, registerCenterLogo } from "./draw.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -719,6 +720,8 @@ function renderSkills() {
 // LAUNCH GAME & MAIN LOOP
 // =========================================================================
 function launchGame(opts) {
+  clearSpriteCache();
+  clearArenaCaches();
   sound.unlock();
   state.banners = loadBanners();
   $("overlay-pause").classList.add("hidden");

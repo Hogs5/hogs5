@@ -6457,3 +6457,26 @@ function drawRoyalsDadBubbles(ctx, sim, view) {
   const alpha = Math.min(1, local * 5, (1.9 - local) * 4);
   drawSpeechBubble(ctx, view, text, p.x + shift * view.dpr, p.y, { alpha, fontPx: 9.5, color: "#1e3a8a", topSafe: 62 });
 }
+
+
+// Release large offscreen arena & coach-board canvases between games so mobile browsers never hit GPU canvas memory limits
+export function clearArenaCaches() {
+  try {
+    if (typeof arenaBackdropCache !== "undefined" && arenaBackdropCache) {
+      for (const v of arenaBackdropCache.values()) {
+        const c = v && (v.canvas || v);
+        if (c && typeof c.width === "number") { c.width = 0; c.height = 0; }
+      }
+      arenaBackdropCache.clear();
+    }
+  } catch {}
+  try {
+    if (typeof coachBoardCache !== "undefined" && coachBoardCache) {
+      for (const v of coachBoardCache.values()) {
+        const c = v && (v.canvas || v);
+        if (c && typeof c.width === "number") { c.width = 0; c.height = 0; }
+      }
+      coachBoardCache.clear();
+    }
+  } catch {}
+}

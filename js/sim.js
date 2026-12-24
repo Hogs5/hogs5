@@ -4444,7 +4444,7 @@ export class HogsSim {
   keepOutsideNets(s, r) {
     const leftX = this.centerX - this.netHalfW;
     const rightX = this.centerX + this.netHalfW;
-    const cr = Math.min(18, this.netDepth * 0.6, this.netHalfW * 0.45);
+    const cr = Math.min(14, this.netDepth * 0.45, this.netHalfW * 0.45);
     const boxes = [
       { minX: leftX, maxX: rightX, minY: this.topGoalY - this.netDepth, maxY: this.topGoalY },
       { minX: leftX, maxX: rightX, minY: this.botGoalY, maxY: this.botGoalY + this.netDepth },
