@@ -65,7 +65,7 @@ export const HOGS_ROSTER = [
   },
   {
     id: "thomas28", number: 28, name: "Thomas Pelliccio", shortName: "Thomas", role: "skater", defaultPos: "F",
-    tier: "large", build: 0.99, helmet: HELMET.black, pants: "black", ponytail: "long", shield: "fishbowl", hair: "brown",
+    tier: "large", build: 0.99, helmet: HELMET.black, pants: "black", ponytail: null, shield: "fishbowl", hair: "brown",
     traits: { hitter: false, skate: 1.06, shotPower: 1.05, aim: 0.41, grit: 1.12, hitsToStrip: 2, intercept: 1.08 }
   },
 
@@ -126,7 +126,7 @@ export const HOGS_ROSTER = [
   },
   {
     id: "amelia38", number: 38, name: "Amelia Davis", shortName: "Amelia", role: "skater", defaultPos: "F",
-    tier: "small", build: 0.98, helmet: HELMET.black, pants: "black", ponytail: "long", hair: "dirty blonde",
+    tier: "small", build: 0.98, helmet: HELMET.black, pants: "black", ponytail: "long", hair: "black",
     traits: { hitter: false, skate: 1.16, shotPower: 1.00, aim: 0.45, grit: 1.12, agility: 1.22, hitsToStrip: 2, stripInOne: true, intercept: 1.18 }
   },
   {
