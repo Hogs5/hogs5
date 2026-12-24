@@ -1967,6 +1967,262 @@ function drawPerimeterWallBands(ctx, x0, y0, w0, h0, opts = {}) {
 // =========================================================================
 // PER-VENUE STATIC ARENA ARCHITECTURAL RENDERER (ALL 10 TEAMS / 9 VENUES)
 // =========================================================================
+
+// Twin-barn left-wing architecture shared by Cary Ice House & Carolina IceZone (Greenville):
+// - Standing parent walkway along left glass
+// - Bottom-left wood-paneled Snack Bar w/ glass viewing windows running down to bottom-left corner (+ Hex Booth off top-right corner on Cary)
+// - Middle Entryway between the top-left area and the Snack Bar room
+// - Top-left:
+//     * Cary: enclosed wood-paneled room with 4 long vertical red benches + Skate Rental Shop in top-left corner
+//     * Greenville: open, unenclosed area with round circle-top tables (no wood enclosure, no red benches)
+function drawTwinBarnLeftWing(ctx, sim, x0, y0, h0, seedBase, mode) {
+  const isCary = mode === "cary";
+  drawRubberMatting(ctx, sim.rinkLeft - 34, sim.rinkTop + 12, 30, sim.iceH - 24, seedBase + 35);
+  const standRng = mulberry32(seedBase + 36);
+  const palette = isCary
+    ? ["#f97316", "#1e3a8a", "#14161b", "#475569", "#f8fafc"]
+    : ["#724c9f", "#facc15", "#14161b", "#475569", "#f8fafc"];
+  for (let sy = sim.rinkTop + 54; sy < sim.rinkBottom - 44; sy += 42) {
+    if (standRng() < 0.68) {
+      drawSpectator(ctx, sim.rinkLeft - 14, sy, "right", standRng, { hogBias: 0.3, palette });
+    }
+  }
+
+  const paintWoodRect = (rx, ry, rw, rh) => {
+    ctx.fillStyle = "#8b5e34";
+    ctx.fillRect(rx, ry, rw, rh);
+    for (let px = rx; px < rx + rw; px += 10) {
+      ctx.fillStyle = ((px / 10) | 0) % 2 === 0 ? "rgba(198, 148, 91, 0.24)" : "rgba(69, 39, 16, 0.20)";
+      ctx.fillRect(px, ry, 9, rh);
+      ctx.fillStyle = "rgba(58, 32, 12, 0.45)";
+      ctx.fillRect(px + 9, ry, 1, rh);
+    }
+    ctx.strokeStyle = "#4a2c12";
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(rx, ry, rw, rh);
+    ctx.strokeStyle = "#c6945b";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(rx + rw - 2, ry + 2);
+    ctx.lineTo(rx + rw - 2, ry + rh - 2);
+    ctx.stroke();
+  };
+
+  const hx = sim.rinkLeft - 72;
+  const hy = sim.centerY;
+  const wingRight = sim.rinkLeft - 34;
+  const wingLeft = x0;
+  const wingW = Math.max(70, wingRight - wingLeft);
+
+  // --- A. TOP-LEFT ZONE ---
+  const topRoomTop = y0;
+  const topRoomBottom = hy - 74;
+  const topRoomH = Math.max(160, topRoomBottom - topRoomTop);
+  ctx.save();
+
+  if (isCary) {
+    // CARY: Enclosed wood-paneled room with 4 long vertical red benches + Skate Shop in top-left corner
+    paintWoodRect(wingLeft, topRoomTop, wingW, topRoomH);
+
+    const cornerH = Math.min(145, Math.max(95, topRoomH * 0.34));
+    const cornerTop = Math.max(topRoomTop + 8, sim.rinkTop - 36);
+    const cornerBottom = Math.min(topRoomBottom - 96, cornerTop + cornerH);
+    const cZoneH = Math.max(82, cornerBottom - cornerTop);
+    const cZoneX = Math.max(wingLeft + 6, wingRight - 86);
+    const cZoneW = wingRight - cZoneX - 6;
+
+    // Skate Rental Shop in top-left corner
+    ctx.fillStyle = "#3f230d";
+    ctx.fillRect(cZoneX, cornerTop, cZoneW, cZoneH);
+    ctx.strokeStyle = "#d6a972";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cZoneX, cornerTop, cZoneW, cZoneH);
+    ctx.fillStyle = "#c6945b";
+    ctx.fillRect(cZoneX + cZoneW - 14, cornerTop + 8, 10, cZoneH - 16);
+    for (let ry = cornerTop + 12; ry < cornerTop + cZoneH - 14; ry += 14) {
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(cZoneX + 6, ry, Math.max(14, cZoneW - 26), 9);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillRect(cZoneX + 8, ry + 2, 4, 4);
+      ctx.fillRect(cZoneX + 15, ry + 2, 4, 4);
+    }
+    ctx.fillStyle = "#0f172a";
+    roundRectPath(ctx, cZoneX + 4, cornerTop + cZoneH * 0.5 - 12, Math.max(44, cZoneW - 12), 24, 3);
+    ctx.fill();
+    ctx.strokeStyle = "#facc15";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = "#fef08a";
+    ctx.font = "900 7.5px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("SKATE", cZoneX + cZoneW * 0.5 - 2, cornerTop + cZoneH * 0.5 - 1);
+    ctx.fillText("SHOP", cZoneX + cZoneW * 0.5 - 2, cornerTop + cZoneH * 0.5 + 8);
+
+    // Four long vertical red benches running up the room
+    const benchStartY = cornerBottom + 14;
+    const benchEndY = topRoomBottom - 14;
+    const benchH = Math.max(70, benchEndY - benchStartY);
+    const benchAreaRight = wingRight - 10;
+    const benchSpacing = 17;
+    for (let bi = 0; bi < 4; bi++) {
+      const bx = benchAreaRight - 9 - bi * benchSpacing;
+      if (bx < wingLeft + 4) break;
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.fillRect(bx + 2, benchStartY + 2, 9, benchH);
+      ctx.fillStyle = "#dc2626";
+      ctx.fillRect(bx, benchStartY, 9, benchH);
+      ctx.fillStyle = "#f87171";
+      ctx.fillRect(bx + 2, benchStartY + 2, 2, benchH - 4);
+      ctx.strokeStyle = "#7f1d1d";
+      ctx.lineWidth = 1.3;
+      ctx.strokeRect(bx, benchStartY, 9, benchH);
+    }
+  } else {
+    // GREENVILLE: Open, UNENCLOSED concourse area with round circle-top tables (no wood enclosure, no red benches!)
+    drawRubberMatting(ctx, wingLeft, topRoomTop, wingW, topRoomH, seedBase + 41);
+    const tStartY = Math.max(topRoomTop + 34, sim.rinkTop + 18);
+    const tEndY = topRoomBottom - 26;
+    const tCol1 = wingRight - 22;
+    const tCol2 = Math.max(wingLeft + 20, wingRight - 58);
+    const rows = Math.max(4, Math.floor((tEndY - tStartY) / 56));
+    const stepY = (tEndY - tStartY) / Math.max(1, rows - 1);
+    for (let ri = 0; ri < rows; ri++) {
+      const ty = tStartY + ri * stepY;
+      for (const tx of [tCol1, tCol2]) {
+        if (tx < wingLeft + 14) continue;
+        ctx.fillStyle = "#1e293b";
+        for (const [dx, dy] of [[-12, 0], [12, 0], [0, -12], [0, 12]]) {
+          ctx.beginPath();
+          ctx.arc(tx + dx, ty + dy, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = "#e2d5c3";
+        ctx.beginPath();
+        ctx.arc(tx, ty, 9.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255,0.45)";
+        ctx.beginPath();
+        ctx.arc(tx - 2.5, ty - 2.5, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+
+  // --- B. ENTRYWAY between the top-left area and the Snack Bar room ---
+  const entryTop = topRoomBottom + 2;
+  const entryBottom = hy + 16;
+  const entryH = Math.max(40, entryBottom - entryTop);
+  ctx.save();
+  ctx.fillStyle = "#1f2937";
+  ctx.fillRect(wingLeft, entryTop, wingW, entryH);
+  ctx.fillStyle = "#334155";
+  ctx.fillRect(wingRight - 56, entryTop + 10, 50, entryH - 20);
+  ctx.strokeStyle = "#64748b";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(wingRight - 56, entryTop + 10, 50, entryH - 20);
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "900 7.5px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("ENTRY", wingRight - 31, entryTop + entryH * 0.5 + 3);
+  ctx.restore();
+
+  // --- C. BOTTOM-LEFT WOOD-PANELED SNACK BAR running down to bottom-left corner with glass viewing windows ---
+  const sbTop = hy + 18;
+  const sbBottom = y0 + h0;
+  const sbH = Math.max(120, sbBottom - sbTop);
+  ctx.save();
+  paintWoodRect(wingLeft, sbTop, wingW, sbH);
+
+  const winX = wingRight - 22;
+  const winW = 16;
+  const winStartY = sbTop + (isCary ? 54 : 24);
+  const winSpan = Math.max(80, Math.min(sbBottom - 26, sim.rinkBottom + 60) - winStartY);
+  const winCount = Math.max(3, Math.floor(winSpan / 62));
+  const winStep = winSpan / winCount;
+  for (let wi = 0; wi < winCount; wi++) {
+    const wy = winStartY + wi * winStep + 6;
+    const wh = Math.max(28, winStep - 16);
+    const gSpill = ctx.createRadialGradient(winX + winW, wy + wh * 0.5, 4, winX + winW + 10, wy + wh * 0.5, 44);
+    gSpill.addColorStop(0, "rgba(251, 191, 36, 0.26)");
+    gSpill.addColorStop(1, "rgba(251, 191, 36, 0)");
+    ctx.fillStyle = gSpill;
+    ctx.fillRect(winX, wy - 12, 64, wh + 24);
+    ctx.fillStyle = "#fef3c7";
+    ctx.fillRect(winX, wy, winW, wh);
+    ctx.fillStyle = "rgba(125, 211, 252, 0.34)";
+    ctx.fillRect(winX + 2, wy + 2, winW - 4, wh - 4);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(winX + 4, wy + wh - 6);
+    ctx.lineTo(winX + winW - 4, wy + 6);
+    ctx.stroke();
+    ctx.strokeStyle = "#4a2c12";
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(winX, wy, winW, wh);
+    ctx.beginPath();
+    ctx.moveTo(winX, wy + wh * 0.5);
+    ctx.lineTo(winX + winW, wy + wh * 0.5);
+    ctx.stroke();
+  }
+  const signX = Math.max(wingLeft + 6, wingRight - 64);
+  const signY = sbTop + 68;
+  ctx.fillStyle = "#4a2c12";
+  roundRectPath(ctx, signX, signY, 56, 30, 4);
+  ctx.fill();
+  ctx.strokeStyle = "#facc15";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.fillStyle = "#fef08a";
+  ctx.font = "900 8.5px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("SNACK", signX + 28, signY + 13);
+  ctx.fillText("BAR", signX + 28, signY + 24);
+  ctx.restore();
+
+  // --- D. HEX BOOTH attached off the top-right corner of the Snack Bar (Cary Ice House) ---
+  if (isCary) {
+    ctx.save();
+    ctx.fillStyle = "#1e293b";
+    ctx.strokeStyle = "#f97316";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(hx - 34, hy - 44);
+    ctx.lineTo(hx + 22, hy - 62);
+    ctx.lineTo(hx + 46, hy - 30);
+    ctx.lineTo(hx + 46, hy + 30);
+    ctx.lineTo(hx + 22, hy + 62);
+    ctx.lineTo(hx - 34, hy + 44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = "#7dd3fc";
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(hx + 22, hy - 58);
+    ctx.lineTo(hx + 44, hy - 28);
+    ctx.lineTo(hx + 44, hy + 28);
+    ctx.lineTo(hx + 22, hy + 58);
+    ctx.stroke();
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(hx + 16, hy - 18, 16, 36);
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(hx + 19, hy - 12, 4, 10);
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(hx + 25, hy - 12, 4, 10);
+    drawSpectator(ctx, hx - 4, hy, "right", mulberry32(707), { hogBias: 0, palette: ["#334155"] });
+    ctx.fillStyle = "#fed7aa";
+    ctx.font = "900 8px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("HEX BOOTH", hx - 4, hy + 34);
+    ctx.restore();
+  }
+}
+
 function renderStaticArenaExterior(ctx, sim) {
   const r = sim.rink;
   const x0 = sim.rinkLeft - ARENA_PAD;
@@ -2371,137 +2627,7 @@ function renderStaticArenaExterior(ctx, sim) {
       ctx.fillRect(sim.rinkRight + 121, by + 10, 10, 10);
     }
 
-    // Standing parent walkway along the LEFT glass (between rink wall and the pulled-back hex booth / snack bar)
-    drawRubberMatting(ctx, sim.rinkLeft - 34, sim.rinkTop + 12, 30, sim.iceH - 24, seedBase + 35);
-    const cStandRng = mulberry32(seedBase + 36);
-    for (let sy = sim.rinkTop + 54; sy < sim.rinkBottom - 44; sy += 40) {
-      if (cStandRng() < 0.68) {
-        drawSpectator(ctx, sim.rinkLeft - 14, sy, "right", cStandRng, {
-          hogBias: 0.3,
-          palette: ["#f97316", "#1e3a8a", "#14161b", "#475569", "#f8fafc"],
-        });
-      }
-    }
-
-    // WOOD-PANELED SNACK BAR running down to the bottom-left corner of the screen,
-    // with the Hex Booth attached off its top-right corner and glass viewing windows looking out at the ice!
-    const hx = sim.rinkLeft - 72;
-    const hy = sim.centerY;
-    const sbRight = sim.rinkLeft - 34;
-    const sbTop = hy + 18;
-    const sbLeft = x0;
-    const sbBottom = y0 + h0;
-    const sbW = Math.max(60, sbRight - sbLeft);
-    const sbH = Math.max(120, sbBottom - sbTop);
-    ctx.save();
-    // Warm vertical tongue-and-groove wood paneling exterior
-    ctx.fillStyle = "#8b5e34";
-    ctx.fillRect(sbLeft, sbTop, sbW, sbH);
-    for (let px = sbLeft; px < sbRight; px += 10) {
-      ctx.fillStyle = ((px / 10) | 0) % 2 === 0 ? "rgba(198, 148, 91, 0.24)" : "rgba(69, 39, 16, 0.20)";
-      ctx.fillRect(px, sbTop, 9, sbH);
-      ctx.fillStyle = "rgba(58, 32, 12, 0.45)";
-      ctx.fillRect(px + 9, sbTop, 1, sbH);
-    }
-    // Wood trim border along top and rink-facing right wall
-    ctx.strokeStyle = "#4a2c12";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(sbLeft, sbTop, sbW, sbH);
-    ctx.strokeStyle = "#c6945b";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(sbRight - 2, sbTop + 2);
-    ctx.lineTo(sbRight - 2, sbBottom);
-    ctx.stroke();
-
-    // Glass viewing windows set into the wood-paneled snack bar wall looking out toward the rink
-    const winX = sbRight - 22;
-    const winW = 16;
-    const winStartY = sbTop + 54;
-    const winSpan = Math.max(80, Math.min(sbBottom - 26, sim.rinkBottom + 60) - winStartY);
-    const winCount = Math.max(3, Math.floor(winSpan / 62));
-    const winStep = winSpan / winCount;
-    for (let wi = 0; wi < winCount; wi++) {
-      const wy = winStartY + wi * winStep + 6;
-      const wh = Math.max(28, winStep - 16);
-      // Warm glow spilling out onto the walkway
-      const gSpill = ctx.createRadialGradient(winX + winW, wy + wh * 0.5, 4, winX + winW + 10, wy + wh * 0.5, 44);
-      gSpill.addColorStop(0, "rgba(251, 191, 36, 0.26)");
-      gSpill.addColorStop(1, "rgba(251, 191, 36, 0)");
-      ctx.fillStyle = gSpill;
-      ctx.fillRect(winX, wy - 12, 64, wh + 24);
-      // Window interior + glass sheen
-      ctx.fillStyle = "#fef3c7";
-      ctx.fillRect(winX, wy, winW, wh);
-      ctx.fillStyle = "rgba(125, 211, 252, 0.34)";
-      ctx.fillRect(winX + 2, wy + 2, winW - 4, wh - 4);
-      // Diagonal glass highlight
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(winX + 4, wy + wh - 6);
-      ctx.lineTo(winX + winW - 4, wy + 6);
-      ctx.stroke();
-      // Wood window frame + mullion
-      ctx.strokeStyle = "#4a2c12";
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(winX, wy, winW, wh);
-      ctx.beginPath();
-      ctx.moveTo(winX, wy + wh * 0.5);
-      ctx.lineTo(winX + winW, wy + wh * 0.5);
-      ctx.stroke();
-    }
-    // Wood-framed SNACK BAR sign
-    const signX = Math.max(sbLeft + 6, sbRight - 64);
-    const signY = sbTop + 68;
-    ctx.fillStyle = "#4a2c12";
-    roundRectPath(ctx, signX, signY, 56, 30, 4);
-    ctx.fill();
-    ctx.strokeStyle = "#facc15";
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.fillStyle = "#fef08a";
-    ctx.font = "900 8.5px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("SNACK", signX + 28, signY + 13);
-    ctx.fillText("BAR", signX + 28, signY + 24);
-    ctx.restore();
-
-    // Hexagonal Scorer Booth pulled back from the rink glass & attached off the top-right corner of the Snack Bar
-    ctx.save();
-    ctx.fillStyle = "#1e293b";
-    ctx.strokeStyle = "#f97316";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(hx - 34, hy - 44);
-    ctx.lineTo(hx + 22, hy - 62);
-    ctx.lineTo(hx + 46, hy - 30);
-    ctx.lineTo(hx + 46, hy + 30);
-    ctx.lineTo(hx + 22, hy + 62);
-    ctx.lineTo(hx - 34, hy + 44);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = "#7dd3fc";
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.moveTo(hx + 22, hy - 58);
-    ctx.lineTo(hx + 44, hy - 28);
-    ctx.lineTo(hx + 44, hy + 28);
-    ctx.lineTo(hx + 22, hy + 58);
-    ctx.stroke();
-    ctx.fillStyle = "#0f172a";
-    ctx.fillRect(hx + 16, hy - 18, 16, 36);
-    ctx.fillStyle = "#ef4444";
-    ctx.fillRect(hx + 19, hy - 12, 4, 10);
-    ctx.fillStyle = "#facc15";
-    ctx.fillRect(hx + 25, hy - 12, 4, 10);
-    drawSpectator(ctx, hx - 4, hy, "right", mulberry32(707), { hogBias: 0, palette: ["#334155"] });
-    ctx.fillStyle = "#fed7aa";
-    ctx.font = "900 8px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("HEX BOOTH", hx - 4, hy + 34);
-    ctx.restore();
+    drawTwinBarnLeftWing(ctx, sim, x0, y0, h0, seedBase, "cary");
 
     drawTeamBenchesAndScorer(ctx, sim, { woodTheme: true, skipScorer: true });
   } else if (r.id === "garner") {
@@ -2936,17 +3062,7 @@ function renderStaticArenaExterior(ctx, sim) {
       ctx.fillText("ICEZONE", bx + 36, by + 27);
     }
 
-    drawDetailedBleachers(
-      ctx,
-      sim.rinkLeft - 98,
-      sim.rinkTop + 36,
-      78,
-      sim.iceH - 72,
-      "vertical",
-      "club",
-      seedBase + 18,
-      { facing: "right", hogBias: 0.3, density: 0.72, palette: ["#724c9f", "#facc15", "#14161b", "#f8fafc"] }
-    );
+    drawTwinBarnLeftWing(ctx, sim, x0, y0, h0, seedBase, "greenville");
 
     for (const fy of [sim.centerY - 220, sim.centerY - 120, sim.centerY + 120, sim.centerY + 220]) {
       const fx = sim.rinkRight + 114;
