@@ -185,6 +185,16 @@
           </div>
           <div id="lineup-jersey-row" class="pill-row jersey-pill-row" role="group" aria-label="Hogs jersey color"></div>
         </div>
+        <!-- HD-46: 3x3 Offense / Defense team strategy -->
+        <div class="panel lineup-strategy-panel" id="lineup-strategy-panel">
+          <h4>Strategy</h4>
+          <div class="strategy-label" id="strategy-offense-label">Offense</div>
+          <div id="strategy-offense-row" class="pill-row strategy-pill-row" role="group" aria-labelledby="strategy-offense-label"></div>
+          <p class="strategy-hint" id="strategy-offense-hint"></p>
+          <div class="strategy-label" id="strategy-defense-label">Defense</div>
+          <div id="strategy-defense-row" class="pill-row strategy-pill-row" role="group" aria-labelledby="strategy-defense-label"></div>
+          <p class="strategy-hint" id="strategy-defense-hint"></p>
+        </div>
         <p class="hint-text">Drag &amp; drop or tap any two players to swap slots.</p>
         <div class="panel">
           <h4>Offense (3)</h4>
@@ -504,6 +514,22 @@
       <div id="scoresheet-paper" class="scoresheet-paper"></div>
       <div class="scoresheet-actions">
         <button id="btn-scoresheet-close" class="btn btn-primary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HD-46: past Championship Team Photo + Stars of the Season -->
+  <div id="overlay-champ-photo" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="champ-photo-title">
+    <div class="modal-card champ-photo-modal">
+      <div class="champ-trophy">🏆</div>
+      <h3 id="champ-photo-title">S1 NCHL CHAMPIONS</h3>
+      <div id="champ-photo-record" class="champ-photo-record"></div>
+      <div class="champ-photo-frame champ-photo-modal-frame">
+        <img id="champ-photo-img" src="assets/nchl-championship-screen.png" alt="NCHL Championship Team Photo" />
+      </div>
+      <div id="champ-photo-stars" class="season-stars"></div>
+      <div class="champ-photo-actions">
+        <button id="btn-champ-photo-close" class="btn btn-primary btn-lg" type="button">CLOSE</button>
       </div>
     </div>
   </div>

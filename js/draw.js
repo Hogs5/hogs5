@@ -3218,6 +3218,8 @@ function drawGoalCheerOverlay(ctx, sim) {
 // No blue tint is ever painted over cleared ice: the rink paint underneath shows at 100%.
 // =========================================================================
 const zamMaskCache = new WeakMap();
+// HD-46 P3: strong refs so clearArenaCaches() can explicitly release Zamboni frost canvases (iOS Safari GC headroom)
+const zamMaskLive = new Set();
 const ZAM_SHEEN_SCALE = 0.5;
 
 function makeZamCanvas(w, h) {
@@ -3338,6 +3340,7 @@ function drawZamboniFrostMask(ctx, sim) {
   if (!m || m.grid !== sim.zamGrid) {
     m = buildZamMasks(sim);
     zamMaskCache.set(sim, m);
+    zamMaskLive.add(m);
   }
   const strokes = sim.zamStrokes || [];
   const f = m.frost.getContext("2d");
@@ -4218,7 +4221,7 @@ function drawChampionshipBanners(ctx, sim) {
   // Split banners into a LEFT group and a RIGHT group flanking center, leaving a clear gap
   // under the top-center HUD pill (P1 1:30 · #47) so every banner stays fully readable.
   const gap = banners.length > 12 ? 6 : 10;
-  const centerGapHalf = 112; // world px each side of centerX kept clear of banners
+  const centerGapHalf = 168; // HD-46: keep the center north wall (Sportsplex sign + Zamboni doors) clear of banners
   const sideAvail = sim.iceW * 0.5 - centerGapHalf - 14;
   const leftCount = Math.ceil(banners.length / 2);
   const rightCount = banners.length - leftCount;
@@ -4226,8 +4229,8 @@ function drawChampionshipBanners(ctx, sim) {
   const rowsPerSide = maxSide <= 4 ? 1 : 2;
   const perRow = Math.ceil(maxSide / rowsPerSide);
   const bw = Math.max(34, Math.min(60, Math.floor((sideAvail - gap * (perRow - 1)) / perRow)));
-  const bh = banners.length > 12 ? 40 : 48;
-  const pointH = 9;
+  const bh = banners.length > 12 ? 32 : 34; // HD-46: compact pennants fit the north wall band above the boards
+  const pointH = 6;
 
   const sideRows = (list) => {
     const out = [];
@@ -4239,7 +4242,11 @@ function drawChampionshipBanners(ctx, sim) {
     { side: "right", rows: sideRows(banners.slice(leftCount)) },
   ];
 
-  const baseTopY = sim.rinkTop - 136;
+  // HD-46 P1: the stick-tape scoreboard HUD now spans the full width of the top of the screen.
+  // When the camera is pushed fully north the viewport top sits at rinkTop - 148, so the old
+  // rinkTop - 136 row landed underneath the HUD. Hang the pennants on the north concourse wall
+  // just above the boards instead, below the HUD clearance on 360x640 / 390x844 / 1280x800.
+  const baseTopY = sim.rinkTop - 44;
   ctx.save();
   for (const g of groups) {
   g.rows.forEach((row, rIdx) => {
@@ -4304,11 +4311,11 @@ function drawChampionshipBanners(ctx, sim) {
 
       ctx.fillStyle = "#facc15";
       ctx.font = `900 ${nFont}px sans-serif`;
-      ctx.fillText("NCHL", bx + bw * 0.5, ry + 27);
+      ctx.fillText("NCHL", bx + bw * 0.5, ry + 21);
 
       ctx.fillStyle = "#e2e8f0";
       ctx.font = `bold ${bw < 48 ? 6.5 : 7.5}px sans-serif`;
-      ctx.fillText("CHAMPS", bx + bw * 0.5, ry + 39);
+      ctx.fillText("CHAMPS", bx + bw * 0.5, ry + 29.5);
     });
   });
   }
@@ -6489,5 +6496,19 @@ export function clearArenaCaches() {
       iceWearState.ctx = null;
       iceWearState.sim = null;
     }
+  } catch {}
+  // HD-46 P3: release Zamboni frost / clear / sheen mask canvases
+  try {
+    for (const m of zamMaskLive) {
+      if (!m) continue;
+      for (const k of Object.keys(m)) {
+        const c = m[k];
+        if (c && typeof c === "object" && typeof c.getContext === "function" && typeof c.width === "number") {
+          c.width = 0;
+          c.height = 0;
+        }
+      }
+    }
+    zamMaskLive.clear();
   } catch {}
 }

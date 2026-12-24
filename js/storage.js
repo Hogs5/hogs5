@@ -58,6 +58,15 @@ export function savePrefs(partial) {
 export const loadSettings = loadPrefs;
 export const saveSettings = savePrefs;
 
+// HD-46: optional team strategy (Offense / Defense tiers). Missing or invalid values
+// default to "balanced" so every existing saved lineup / season loads unchanged.
+export const STRATEGY_TIERS = ["conservative", "balanced", "aggressive"];
+export function normalizeStrategy(st) {
+  const pick = (v) => (typeof v === "string" && STRATEGY_TIERS.includes(v) ? v : "balanced");
+  const o = st && typeof st === "object" ? st : {};
+  return { offense: pick(o.offense), defense: pick(o.defense) };
+}
+
 export function loadLineup() {
   const saved = readJSON(KEYS.lineup, null);
   if (
@@ -77,10 +86,11 @@ export function loadLineup() {
         offense: [...saved.offense],
         defense: [...saved.defense],
         goalie: saved.goalie,
+        strategy: normalizeStrategy(saved.strategy),
       };
     }
   }
-  return structuredClone(DEFAULT_LINEUP);
+  return { ...structuredClone(DEFAULT_LINEUP), strategy: normalizeStrategy(null) };
 }
 
 export function saveLineup(lineup) {
@@ -246,9 +256,24 @@ function isValidSeason(s) {
   );
 }
 
+function normalizeStars(stars) {
+  if (!Array.isArray(stars)) return null;
+  const out = stars
+    .filter((x) => x && typeof x === "object")
+    .slice(0, 3)
+    .map((x) => ({
+      id: typeof x.id === "string" ? x.id : "",
+      number: x.number ?? "",
+      name: typeof x.name === "string" ? x.name : "",
+      statLine: typeof x.statLine === "string" ? x.statLine : "",
+      goalie: !!x.goalie,
+    }));
+  return out.length ? out : null;
+}
+
 function normalizeBanner(b, fallbackSeason = 1) {
   const season = Number(b.season ?? b.seasonNumber ?? fallbackSeason) || fallbackSeason;
-  return {
+  const out = {
     season,
     seasonNumber: season,
     title: "NCHL CHAMPIONS",
@@ -256,6 +281,48 @@ function normalizeBanner(b, fallbackSeason = 1) {
     opponent: b.opponent || "",
     year: b.year || new Date().getFullYear(),
   };
+  // HD-46: optional Stars of the Season (older banners simply have none)
+  const stars = normalizeStars(b.stars);
+  if (stars) out.stars = stars;
+  return out;
+}
+
+// HD-46: 1st / 2nd / 3rd Stars of the Season from cumulative season.playerStats.
+// Skaters: goals*3 + assists*2 + sog*0.25 + hits*0.3. Goalies: wins*5 + saves*0.35 + games*1.5.
+export function computeSeasonStars(season) {
+  const ps = season && season.playerStats && typeof season.playerStats === "object" ? season.playerStats : null;
+  if (!ps) return [];
+  const rows = [];
+  for (const e of Object.values(ps)) {
+    if (!e || typeof e !== "object") continue;
+    const n = (v) => Number(v) || 0;
+    const goals = n(e.goals), assists = n(e.assists), sog = n(e.sog), hits = n(e.hits);
+    const gGames = n(e.goalieGames), gSaves = n(e.goalieSaves), gShots = n(e.goalieShots), gWins = n(e.goalieWins);
+    const skaterScore = goals * 3 + assists * 2 + sog * 0.25 + hits * 0.3;
+    const goalieScore = gGames > 0 ? gWins * 5 + gSaves * 0.35 + gGames * 1.5 : -1;
+    const goalie = goalieScore > skaterScore;
+    const score = goalie ? goalieScore : skaterScore;
+    if (score <= 0) continue;
+    const roster = HOGS_BY_ID[e.id] || null;
+    let statLine;
+    if (goalie) {
+      const pct = gShots > 0 ? (gSaves / gShots).toFixed(3).replace(/^0/, "") : "—";
+      statLine = gWins + "W · " + gSaves + "SV · " + pct + " SV%";
+    } else {
+      statLine = goals + "G · " + assists + "A · " + (goals + assists) + "PTS";
+    }
+    rows.push({
+      id: e.id || "",
+      number: e.number ?? (roster ? roster.number : ""),
+      name: e.name || (roster ? roster.name : String(e.id || "")),
+      statLine,
+      goalie,
+      score,
+      points: goals + assists,
+    });
+  }
+  rows.sort((a, b) => b.score - a.score || b.points - a.points || String(a.name).localeCompare(String(b.name)));
+  return rows.slice(0, 3).map(({ score, points, ...rest }) => rest);
 }
 
 function createEmptySlot(slotId) {
@@ -603,6 +670,7 @@ function advancePlayoffBracket(season, slot) {
         record: `${h.w}-${h.l}-${h.otl}`,
         opponent: oppName,
         year: new Date().getFullYear(),
+        stars: computeSeasonStars(season), // HD-46
       }, season.seasonNumber);
       if (!slot.championshipBanners.some((b) => Number(b.season) === Number(banner.season))) {
         slot.championshipBanners.push(banner);

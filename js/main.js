@@ -13,6 +13,8 @@ import {
   loadActiveSlot,
   loadBanners,
   loadLineup,
+  computeSeasonStars,
+  normalizeStrategy,
   loadPrefs,
   loadSeason,
   loadSkillsRecords,
@@ -268,12 +270,16 @@ function renderSeason() {
   const careerEl = $("season-career-bar");
   if (careerEl) {
     const bannerChips = (slot.championshipBanners || []).map(
-      (b) => `<span class="banner-chip">🏆 S${b.season} NCHL CHAMPS${b.record ? ` (${b.record})` : ""}</span>`
+      (b) => `<button type="button" class="banner-chip banner-chip-btn" data-champ-season="${b.season}" title="View championship photo &amp; season stars" aria-label="View Season ${b.season} championship photo and stars">🏆 S${b.season} NCHL CHAMPS${b.record ? ` (${b.record})` : ""}<span class="banner-chip-cue">VIEW PHOTO</span></button>`
     ).join("");
     careerEl.innerHTML = `
       <div><strong>Slot ${slot.slotId} Career:</strong> ${slot.careerWins}W - ${slot.careerLosses}L - ${slot.careerTies}OTL • <strong>${slot.titlesWon}</strong> NCHL Title${slot.titlesWon === 1 ? "" : "s"}</div>
       ${bannerChips ? `<div class="banner-list-row">${bannerChips}</div>` : `<span class="muted">Win the NCHL Finals to hang banners in the Sportsplex rafters!</span>`}
     `;
+    // HD-46: every won season banner chip re-opens that season's championship photo + stars
+    careerEl.querySelectorAll(".banner-chip-btn").forEach((btn) => {
+      btn.onclick = () => openChampPhotoModal(Number(btn.dataset.champSeason));
+    });
   }
 
   renderDifficultyPills("season-diff-row");
@@ -294,7 +300,7 @@ function renderSeason() {
     champBox.innerHTML = `
       <div class="champ-trophy">🏆</div>
       <h4>${champId === "hogs" ? "HILLSBOROUGH HOGS BLACK ARE NCHL CHAMPIONS!" : `${champName} Won the NCHL Championship`}</h4>
-      <div class="champ-banner-box">SEASON ${s.seasonNumber} NCHL CHAMPIONS • ${champName.toUpperCase()}</div>
+      <div class="champ-banner-box"><span>SEASON ${s.seasonNumber} NCHL CHAMPIONS</span><span class="champ-banner-team">${champName.toUpperCase()}</span></div>
       ${champId === "hogs" ? `
         <div class="champ-photo-frame">
           <img src="${photoSrc}" alt="NCHL Championship Celebration" />
@@ -306,15 +312,13 @@ function renderSeason() {
             ${isCustomPhoto ? `<button id="btn-reset-team-photo" class="btn btn-ghost btn-sm">Use Default NCHL Art</button>` : ""}
           </div>
         </div>
+        ${champId === "hogs" ? renderSeasonStarsHtml(starsForSeason(s.seasonNumber, s)) : ""}
         <p class="muted">S${s.seasonNumber} NCHL Championship banner hung permanently in the rafters at Orange County Sportsplex!</p>
         <p class="champ-dedication">Special thanks to all our 14U Hogs Black coaches, staff, and hockey parents!</p>
         <div class="champ-pose-row">
           ${starters.map((p) => `<span class="champ-player-badge">#${p.number} ${p.name}</span>`).join("")}
         </div>
       ` : ""}
-      <div style="margin-top:14px;">
-        <button id="btn-start-next-season-champ" class="btn btn-primary btn-lg">Start Season ${nextSeasonNum}</button>
-      </div>
     `;
     const photoInput = $("input-team-photo");
     if (photoInput) {
@@ -345,8 +349,6 @@ function renderSeason() {
       state.banners = res.slot.championshipBanners;
       renderSeason();
     };
-    const champNextBtn = $("btn-start-next-season-champ");
-    if (champNextBtn) champNextBtn.onclick = goNextSeason;
 
     nextBox.innerHTML = `
       <h4>Season ${s.seasonNumber} Complete</h4>
@@ -383,9 +385,10 @@ function renderSeason() {
       const nextPo = getNextPlayoffMatchForHogs(s);
       const rink = nextPo ? RINK_BY_ID[nextPo.rinkId] : null;
       const roundLabel = nextPo?.round === "final" ? "NCHL Championship Final" : "NCHL Playoff Semifinal";
+      const poMatchup = nextPo ? playoffMatchupLabel(s, nextPo) : "";
       nextBox.innerHTML = nextPo && rink
         ? `<h4>NCHL Top-4 Playoffs — ${roundLabel}</h4>
-           <p style="margin:0 0 10px;"><strong>${rink.name}</strong> vs <strong>${rink.opponent.name}</strong></p>
+           <p style="margin:0 0 10px;" class="playoff-matchup-label"><strong>${poMatchup}</strong>${rink ? ` <span class="muted">@ ${rink.name}</span>` : ""}</p>
            <button id="btn-play-season-next" class="btn btn-primary btn-lg">Play ${roundLabel}</button>`
         : "";
       const btn = $("btn-play-season-next");
@@ -396,7 +399,7 @@ function renderSeason() {
             rinkId: nextPo.rinkId,
             seasonGameIndex: nextPo.id,
             kicker: `NCHL PLAYOFFS · ${roundLabel.toUpperCase()}`,
-            sub: `${rink.name} vs ${rink.opponent.name}`,
+            sub: `${playoffMatchupLabel(s, nextPo)} @ ${rink.name}`,
             btnLabel: "Drop Puck →",
             backScreen: "season",
           });
@@ -531,6 +534,7 @@ function renderJerseyPicker() {
 
 function renderLineup() {
   renderDifficultyPills("lineup-diff-row");
+  renderStrategyPills(); // HD-46
   renderJerseyPicker();
   const ie = state.intermissionEdit;
   const lineupScreen = $("screen-lineup");
@@ -679,6 +683,130 @@ function swapLineupPlayers(a, b) {
   saveLineup(state.lineup);
 }
 
+
+// =========================================================================
+// HD-46: 3x3 OFFENSE / DEFENSE STRATEGY PILLS
+// =========================================================================
+const STRATEGY_OPTIONS = ["conservative", "balanced", "aggressive"];
+const STRATEGY_HINTS = {
+  offense: {
+    conservative: "Patient puck movement, safe high-slot support, point shots from the blue line.",
+    balanced: "Classic Hogs attack: passing triangles and net-front support.",
+    aggressive: "Crash the net! Two-man forecheck, quick shots, fast rushes.",
+  },
+  defense: {
+    conservative: "Protect the house: clog the slot, sit back in a trap, wait for counters.",
+    balanced: "Solid box coverage with smart gap control.",
+    aggressive: "High pressure: tight on their points, step up at the blue line, poke and hit more.",
+  },
+};
+
+function ensureLineupStrategy() {
+  if (!state.lineup || typeof state.lineup !== "object") return { offense: "balanced", defense: "balanced" };
+  state.lineup.strategy = normalizeStrategy(state.lineup.strategy);
+  return state.lineup.strategy;
+}
+
+function renderStrategyPills() {
+  const strat = ensureLineupStrategy();
+  for (const side of ["offense", "defense"]) {
+    const row = $("strategy-" + side + "-row");
+    const hint = $("strategy-" + side + "-hint");
+    if (!row) continue;
+    row.innerHTML = "";
+    for (const tier of STRATEGY_OPTIONS) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "pill diff-btn strategy-btn" + (strat[side] === tier ? " active" : "");
+      b.dataset.strategySide = side;
+      b.dataset.strategyTier = tier;
+      b.setAttribute("aria-pressed", strat[side] === tier ? "true" : "false");
+      b.textContent = tier.toUpperCase();
+      b.onclick = () => {
+        sound.uiClick(false);
+        const cur = ensureLineupStrategy();
+        cur[side] = tier;
+        // Between periods the change stays a draft until APPLY LINEUP; otherwise save right away.
+        if (!state.intermissionEdit) saveLineup(state.lineup);
+        renderStrategyPills();
+      };
+      row.appendChild(b);
+    }
+    if (hint) hint.textContent = STRATEGY_HINTS[side][strat[side]] || "";
+  }
+}
+
+// =========================================================================
+// HD-46: STARS OF THE SEASON + PAST CHAMPIONSHIP TEAM PHOTOS
+// =========================================================================
+function escapeHtml(v) {
+  return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function starsForSeason(seasonNum, seasonObj = null) {
+  const slot = loadActiveSlot();
+  const banners = (slot && slot.championshipBanners) || state.banners || [];
+  const b = banners.find((x) => Number(x.season) === Number(seasonNum));
+  if (b && Array.isArray(b.stars) && b.stars.length) return b.stars;
+  // Fallback: the completed season still on the slot (older banner saved before stars existed)
+  const sObj = seasonObj || (slot && slot.season);
+  if (sObj && Number(sObj.seasonNumber) === Number(seasonNum)) return computeSeasonStars(sObj);
+  return [];
+}
+
+// Split "85G · 8A · 93PTS" / "11W · 120SV · .918 SV%" into two intentional lines
+// (points or save % on their own line) so phones never wrap after a dangling separator.
+function renderStarStatLineHtml(statLine) {
+  const parts = String(statLine || "").split(/\s*·\s*/).map((x) => x.trim()).filter(Boolean);
+  if (parts.length <= 1) return '<span class="star-stat-top">' + escapeHtml(parts[0] || "") + '</span>';
+  const top = parts.slice(0, -1).join(" · ");
+  const bottom = parts[parts.length - 1];
+  return '<span class="star-stat-top">' + escapeHtml(top) + '</span><span class="star-stat-pts">' + escapeHtml(bottom) + '</span>';
+}
+
+function renderSeasonStarsHtml(stars) {
+  const labels = ["1ST STAR", "2ND STAR", "3RD STAR"];
+  if (!Array.isArray(stars) || !stars.length) {
+    return '<div class="season-stars season-stars-empty"><div class="season-stars-title">⭐ STARS OF THE SEASON</div><p class="muted">Season stars were not recorded for this championship.</p></div>';
+  }
+  const cards = stars.slice(0, 3).map((st, i) => '<div class="season-star season-star-' + (i + 1) + '">' +
+    '<div class="season-star-rank">' + labels[i] + '</div>' +
+    '<div class="season-star-num">#' + escapeHtml(st.number) + '</div>' +
+    '<div class="season-star-name">' + escapeHtml(st.name) + '</div>' +
+    '<div class="season-star-line">' + renderStarStatLineHtml(st.statLine) + '</div>' +
+    '</div>').join("");
+  return '<div class="season-stars"><div class="season-stars-title">⭐ STARS OF THE SEASON</div><div class="season-stars-row">' + cards + '</div></div>';
+}
+
+function openChampPhotoModal(seasonNum) {
+  const ov = $("overlay-champ-photo");
+  if (!ov) return;
+  const slot = loadActiveSlot();
+  const banners = (slot && slot.championshipBanners) || state.banners || [];
+  const b = banners.find((x) => Number(x.season) === Number(seasonNum)) || { season: seasonNum, record: "" };
+  $("champ-photo-title").textContent = "S" + b.season + " NCHL CHAMPIONS";
+  $("champ-photo-record").textContent = [b.record ? "Regular season " + b.record : "", b.opponent ? "Beat " + b.opponent + " in the Final" : ""].filter(Boolean).join(" • ");
+  $("champ-photo-img").src = state.teamPhoto || "assets/nchl-championship-screen.png";
+  $("champ-photo-stars").innerHTML = renderSeasonStarsHtml(starsForSeason(seasonNum));
+  ov.classList.remove("hidden");
+  sound.uiClick(false);
+}
+
+function closeChampPhotoModal() {
+  const ov = $("overlay-champ-photo");
+  if (ov) ov.classList.add("hidden");
+}
+
+function playoffMatchupLabel(season, m) {
+  const nm = (id) => {
+    if (id === "hogs") return "Hogs";
+    const st = season && season.standings ? season.standings[id] : null;
+    return (st && (st.name || st.shortName)) || id || "TBD";
+  };
+  if (!m) return "";
+  return nm(m.teamA) + " vs " + nm(m.teamB);
+}
+
 // =========================================================================
 // SKILLS HUB
 // =========================================================================
@@ -732,6 +860,7 @@ function launchGame(opts) {
     rinkId: opts.rinkId || state.prefs.rinkId,
     difficulty: state.prefs.difficulty,
     lineup: state.lineup,
+    strategy: normalizeStrategy(state.lineup && state.lineup.strategy), // HD-46
     hogsJersey: getHogsJersey(state.prefs.hogsJersey).id,
     selectedSkaterId: state.selectedSkillsSkaterId,
     conesCourseNum: state.selectedConesCourse,
@@ -1735,7 +1864,8 @@ window.__HOGS5__ = {
 // HD-39: BETWEEN-PERIOD INTERMISSION BOARD + LINEUP SWITCHING
 // =========================================================================
 function cloneLineupObj(l) {
-  return { offense: [...l.offense], defense: [...l.defense], goalie: l.goalie };
+  // HD-46: carry the optional strategy along (defaults Balanced / Balanced)
+  return { offense: [...l.offense], defense: [...l.defense], goalie: l.goalie, strategy: normalizeStrategy(l && l.strategy) };
 }
 
 function intermissionActive() {
@@ -1791,6 +1921,7 @@ function openIntermissionLineup() {
     pendingLaunch: state.pendingLaunch,
   };
   state.lineup = cloneLineupObj(sim.getMatchLineup());
+  state.lineup.strategy = normalizeStrategy(sim.strategy); // HD-46 draft strategy
   state.swapPick = null;
   state.poppedIds.clear();
   showScreen("lineup"); // stops the game loop; the intermission stays frozen
@@ -1809,11 +1940,22 @@ function applyIntermissionLineup() {
   sound.unlock();
   const sim = state.sim;
   const draft = cloneLineupObj(state.lineup);
+  const draftStrategy = normalizeStrategy(state.lineup && state.lineup.strategy);
   let changed = false;
   if (sim && intermissionActive()) {
     const before = sim.getMatchLineup();
     changed = JSON.stringify(before) !== JSON.stringify(draft);
     if (changed) sim.applyLineup(draft);
+    // HD-46: strategy changes made during intermission apply to the live match immediately
+    const beforeStrat = normalizeStrategy(sim.strategy);
+    if (beforeStrat.offense !== draftStrategy.offense || beforeStrat.defense !== draftStrategy.defense) {
+      sim.setStrategy(draftStrategy);
+      changed = true;
+      if (ie.backupLocker) {
+        ie.backupLocker.strategy = { ...draftStrategy };
+        saveLineup(ie.backupLocker);
+      }
+    }
   }
   state.intermissionEdit = null;
   state.lineup = ie.backupLocker; // saved locker-room lineup is untouched by between-period changes
@@ -2134,3 +2276,10 @@ if ($("btn-season-stats")) $("btn-season-stats").onclick = () => {
   sound.unlock(); sound.uiClick(true);
   openScoresheet(buildSeasonStatSheet(loadActiveSlot().season));
 };
+
+// HD-46: championship photo modal close
+if ($("btn-champ-photo-close")) $("btn-champ-photo-close").onclick = () => { sound.uiClick(false); closeChampPhotoModal(); };
+if ($("overlay-champ-photo")) $("overlay-champ-photo").addEventListener("click", (e) => { if (e.target === $("overlay-champ-photo")) closeChampPhotoModal(); });
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("overlay-champ-photo") && !$("overlay-champ-photo").classList.contains("hidden")) closeChampPhotoModal();
+});

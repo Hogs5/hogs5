@@ -109,6 +109,57 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const hypot = (x, y) => Math.hypot(x, y);
 const lerp = (a, b, t) => a + (b - a) * t;
 
+// =========================================================================
+// HD-46: 3x3 OFFENSE / DEFENSE TEAM STRATEGY (Hogs only; Balanced/Balanced = HD-44 baseline)
+// Modifiers from the Offense & Defense strategy brief. Opponents always play Balanced.
+// =========================================================================
+const STRATEGY_TIERS = ["conservative", "balanced", "aggressive"];
+export function normalizeStrategy(st) {
+  const pick = (v) => (typeof v === "string" && STRATEGY_TIERS.includes(v) ? v : "balanced");
+  const o = st && typeof st === "object" ? st : {};
+  return { offense: pick(o.offense), defense: pick(o.defense) };
+}
+const OFF_STRAT = {
+  conservative: {
+    f1FromD: 140, f1Carry: null, f2Low: 90, f2High: 165, f3Low: 225, f3High: 150, f3LowX: 0.14, f3HighX: 0.26,
+    d1: 26, d2: 34, hero: 130, wingAhead: 45, midTrail: 80, dTrail: 0.22, breakoutD: 34, stretchWing: 10,
+    shotMul: 0.80, shotRange: 280, passMul: 1.35, pointBias: 0.4, bennyMul: 1.4, f3Bonus: 0,
+    heroEzra: 0.40, heroConnor: 0.35, heroCornerOnly: true, forecheckers: 1, foreF: 150, foreLane: 0.18, foreD: 55,
+    rushTempo: 0.95,
+  },
+  balanced: {
+    f1FromD: 120, f1Carry: 60, f2Low: 72, f2High: 150, f3Low: 200, f3High: 115, f3LowX: 0.14, f3HighX: 0.26,
+    d1: 18, d2: 26, hero: 95, wingAhead: 70, midTrail: 60, dTrail: 0.18, breakoutD: 22, stretchWing: -20,
+    shotMul: 1, shotRange: 310, passMul: 1, pointBias: 0, bennyMul: 1, f3Bonus: 0,
+    heroEzra: 0.8, heroConnor: 0.7, heroCornerOnly: false, forecheckers: 1, foreF: 120, foreLane: 0.24, foreD: 40,
+    rushTempo: 1,
+  },
+  aggressive: {
+    f1FromD: 95, f1Carry: 50, f2Low: 58, f2High: 120, f3Low: 120, f3High: 90, f3LowX: 0.12, f3HighX: 0.20,
+    d1: -6, d2: 14, hero: 70, wingAhead: 100, midTrail: 45, dTrail: 0.14, breakoutD: 14, stretchWing: -70,
+    shotMul: 1.30, shotRange: 340, passMul: 0.90, pointBias: -0.1, bennyMul: 1.2, f3Bonus: 0.3,
+    heroEzra: 0.95, heroConnor: 0.90, heroCornerOnly: false, forecheckers: 2, foreF: 90, foreLane: 0.24, foreD: 25,
+    rushTempo: 1.06,
+  },
+};
+const DEF_STRAT = {
+  conservative: {
+    sdOff: 10, sdHigh: 44, sdDeep: 160, wdX: 0.18, wd: 40, cX: 0.06, c: 170,
+    nzGap: 135, nzPressGap: 140, nzF: 140, nzLane: 0.20, hitMul: 0.75, leashMul: 0.9, pokeMul: 0.90,
+    backcheck: 1.0, minDGoal: 160, shadeLane: false,
+  },
+  balanced: {
+    sdOff: 20, sdHigh: 36, sdDeep: 145, wdX: 0.22, wd: 26, cX: 0.10, c: 150,
+    nzGap: 115, nzPressGap: 120, nzF: 110, nzLane: 0.26, hitMul: 1, leashMul: 1, pokeMul: 1,
+    backcheck: 1.0, minDGoal: 145, shadeLane: false,
+  },
+  aggressive: {
+    sdOff: 28, sdHigh: 22, sdDeep: 130, wdX: 0.22, wd: 18, cX: 0.10, c: 135,
+    nzGap: 90, nzPressGap: 95, nzF: 80, nzLane: 0.28, hitMul: 1.35, leashMul: 1.15, pokeMul: 1.30,
+    backcheck: 1.08, minDGoal: 130, shadeLane: true,
+  },
+};
+
 export class HogsSim {
   constructor(opts) {
     this.mode = opts.mode || "quick"; // "quick" | "season" | "skills_shootout" | "skills_cones" | "skills_zamboni"
@@ -117,6 +168,8 @@ export class HogsSim {
     this.diff = DIFFICULTIES[this.difficultyKey] || DIFFICULTIES.A;
     // HD-39: own a copy so between-period lineup changes never mutate the saved locker-room lineup.
     this.lineup = HogsSim.cloneLineup(opts.lineup) || opts.lineup;
+    // HD-46: Hogs team strategy (from the saved lineup; defaults Balanced / Balanced)
+    this.strategy = normalizeStrategy(opts.strategy || (opts.lineup && opts.lineup.strategy));
     this.selectedSkaterId = opts.selectedSkaterId || "benjamin47";
     this.conesCourseNum = opts.conesCourseNum || 1;
     this.conesSeed = opts.conesSeed ?? null;
@@ -1699,6 +1752,20 @@ export class HogsSim {
   // =========================================================================
   // HD-44: 5v5 strategic positioning (roles, zones, strong/weak side, one pressurer)
   // =========================================================================
+  // HD-46 strategy helpers (opponents are always Balanced)
+  offStrat(team) {
+    return OFF_STRAT[team === "hogs" && this.strategy ? this.strategy.offense : "balanced"] || OFF_STRAT.balanced;
+  }
+
+  defStrat(team) {
+    return DEF_STRAT[team === "hogs" && this.strategy ? this.strategy.defense : "balanced"] || DEF_STRAT.balanced;
+  }
+
+  setStrategy(st) {
+    this.strategy = normalizeStrategy(st);
+    return this.strategy;
+  }
+
   teamGeom(team) {
     const isHogs = team === "hogs";
     const attackY = isHogs ? this.topGoalY : this.botGoalY;
@@ -1832,7 +1899,11 @@ export class HogsSim {
       for (const h of heroes) {
         if (h.heroKey !== seq) {
           h.heroKey = seq;
-          h.heroJoin = Math.random() < (h.id === "ezra82" ? 0.8 : 0.7);
+          const os = this.offStrat(team);
+          let joinP = h.id === "ezra82" ? os.heroEzra : os.heroConnor;
+          // Conservative: heroes only jump when the puck is worked into a corner
+          if (os.heroCornerOnly && Math.abs(this.puck.x - this.centerX) <= 0.2 * this.iceW) joinP = 0;
+          h.heroJoin = Math.random() < joinP;
         }
         if (h.heroJoin && owner !== h) willing.push(h);
       }
@@ -1923,6 +1994,30 @@ export class HogsSim {
       t.challengerId = null; t.challengerT = 0;
     }
     if (t.pressurerId && !sk.some((s) => s.id === t.pressurerId)) t.pressurerId = best ? best.id : null;
+    // HD-46: Aggressive offense = 2-man forecheck, only while forechecking in our O-zone
+    t.secondPressurerId = null;
+    if (team === "hogs" && zone === "OZ" && this.offStrat(team).forecheckers === 2 && t.pressurerId) {
+      let sb = null, sd = Infinity;
+      for (const s of pool) {
+        if (s.id === t.pressurerId || s.slot === "D") continue;
+        const d = dist(s);
+        if (d < sd) { sd = d; sb = s; }
+      }
+      if (sb) t.secondPressurerId = sb.id;
+    }
+  }
+
+  // HD-46: opposing point man on a given side (the opponent D nearest their own blue line / high in our DZ)
+  oppPointMan(team, side) {
+    const g = this.teamGeom(team);
+    let best = null, bd = Infinity;
+    for (const o of this.skaters) {
+      if (o.team === team || o.role !== "skater") continue;
+      const oSide = o.x < this.centerX ? -1 : 1;
+      const d = Math.abs(o.y - g.ownBlueY) + (oSide === side ? 0 : 140) + (o.slot === "D" ? 0 : 60);
+      if (d < bd) { bd = d; best = o; }
+    }
+    return best;
   }
 
   // Returns { x, y, anchor } target for an off-puck AI skater, or null to fall back.
@@ -1942,6 +2037,12 @@ export class HogsSim {
     const isPressurer = !t.hasPuck && t.pressurerId === s.id;
     const zone = t.zone;
     let tx, ty, anchor = false, desire = 0.84;
+    // HD-46 strategy tiers (Balanced = unchanged HD-44 targets)
+    const OS = this.offStrat(team);
+    const DS = this.defStrat(team);
+    const stratOff = OS !== OFF_STRAT.balanced;
+    const stratDef = DS !== DEF_STRAT.balanced;
+    const secondPressurer = !t.hasPuck && team === "hogs" && !!t.secondPressurerId && t.secondPressurerId === s.id;
 
     if (t.hasPuck) {
       const puckZone = zone;
@@ -1951,23 +2052,26 @@ export class HogsSim {
         const hero = t.heroId;
         if (s.id === hero) {
           // 4th offensive option: weak-side slot / backdoor
-          tx = laneX(-strong * 0.18); ty = g.attackY - fwd * 95; desire = 0.96;
+          tx = laneX(-strong * 0.18); ty = g.attackY - fwd * OS.hero; desire = 0.96;
         } else if (role === "F1") {
           // low support / forecheck spot near the puck, goal side-ish
           tx = this.puck.x + strong * 0; ty = this.puck.y;
-          if (owner && owner.slot === "D") { tx = laneX(strong * 0.14); ty = g.attackY - fwd * 120; }
-          else { tx = laneX(strong * 0.20); ty = g.attackY - fwd * 60; }
+          const lucasBase = s.id === "lucas17" && OS === OFF_STRAT.conservative; // Lucas keeps his crease drive / baseline support
+          if (owner && owner.slot === "D") {
+            const fx = OS === OFF_STRAT.conservative && !lucasBase ? 0.18 : OS === OFF_STRAT.aggressive ? 0.10 : 0.14;
+            tx = laneX(strong * fx); ty = g.attackY - fwd * (lucasBase ? 120 : OS.f1FromD);
+          } else { tx = laneX(strong * 0.20); ty = g.attackY - fwd * (lucasBase ? 60 : (OS.f1Carry ?? 60)); }
         } else if (role === "F2") {
-          if (puckLow) { tx = laneX(strong * 0.05); ty = g.attackY - fwd * 72; anchor = true; }
-          else { tx = laneX(strong * 0.12); ty = g.attackY - fwd * 150; }
+          if (puckLow) { tx = laneX(strong * 0.05); ty = g.attackY - fwd * OS.f2Low; anchor = true; }
+          else { tx = laneX(strong * 0.12); ty = g.attackY - fwd * OS.f2High; }
         } else if (role === "F3") {
-          if (puckLow) { tx = laneX(-strong * 0.14); ty = g.attackY - fwd * 200; }
-          else { tx = laneX(-strong * 0.26); ty = g.attackY - fwd * 115; }
+          if (puckLow) { tx = laneX(-strong * OS.f3LowX); ty = g.attackY - fwd * OS.f3Low; }
+          else { tx = laneX(-strong * OS.f3HighX); ty = g.attackY - fwd * OS.f3High; }
         } else if (role === "D1") {
-          tx = laneX(strong * 0.24); ty = g.attackBlueY - fwd * 18; desire = 0.74;
+          tx = laneX(strong * 0.24); ty = g.attackBlueY - fwd * OS.d1; desire = 0.74;
           if (hero) { /* other D stays middle safety */ }
         } else if (role === "D2") {
-          tx = laneX(-strong * 0.08); ty = g.attackBlueY - fwd * 26; desire = 0.74;
+          tx = laneX(-strong * 0.08); ty = g.attackBlueY - fwd * OS.d2; desire = 0.74;
         } else {
           tx = laneX(s.lane * 0.25); ty = g.attackBlueY - fwd * 30;
         }
@@ -1988,7 +2092,7 @@ export class HogsSim {
         for (let i = 0; i < 3; i++) { const d = Math.abs(carrier.x - (cx + lanes[i])); if (d < bd) { bd = d; ci = i; } }
         if (s.slot === "D") {
           tx = cx + (s.lane < 0 ? -1 : 1) * 0.16 * W;
-          ty = this.puck.y - fwd * 0.18 * this.iceH;
+          ty = this.puck.y - fwd * OS.dTrail * this.iceH;
           desire = 0.76;
         } else {
           const others = this.teamSkaters(team).filter((o) => o.slot !== "D" && o.id !== carrier.id);
@@ -1999,8 +2103,8 @@ export class HogsSim {
           const li = idx >= 0 && idx < free.length ? free[idx] : ci;
           tx = cx + lanes[li];
           const middle = li === 1;
-          ty = this.puck.y + (middle ? -fwd * 60 : fwd * 70);
-          desire = 0.88;
+          ty = this.puck.y + (middle ? -fwd * OS.midTrail : fwd * OS.wingAhead);
+          desire = 0.88 * OS.rushTempo;
           // HD-26 jump-up stretch for Lucas/Ezra/Connor (forwards) kept as a lane runner ahead
         }
       } else {
@@ -2010,14 +2114,14 @@ export class HogsSim {
           const weave = Math.sin(this.clock * 1.5 + (s.lane < 0 ? 0.3 : 2.6)) * 0.08 * W;
           const baseLane = s.lane < 0 ? -0.22 : 0.22;
           tx = cx + baseLane * W + weave;
-          ty = g.ownBlueY + gs * 22; // stay active near the top of their own blue line
+          ty = g.ownBlueY + gs * OS.breakoutD; // stay active near the top of their own blue line
           desire = 0.80;
         } else if (role === "F1" || s.lane === 0) {
           tx = cx; ty = g.defendY - gs * 190; // center curls low middle
         } else {
           const mySide = s.lane < 0 ? -1 : 1;
           if (mySide === strong) { tx = strong < 0 ? L + 0.10 * W : R - 0.10 * W; ty = g.defendY - gs * 0.20 * this.iceH; }
-          else { tx = strong < 0 ? R - 0.12 * W : L + 0.12 * W; ty = g.ownBlueY - gs * 20; } // stretch
+          else { tx = strong < 0 ? R - 0.12 * W : L + 0.12 * W; ty = g.ownBlueY - gs * OS.stretchWing; } // stretch (strategy: + = stay back, - = stretch up-ice)
         }
       }
     } else {
@@ -2027,33 +2131,49 @@ export class HogsSim {
         if (team === "opp" && s.aiReactTimer > 0) desire = 0.35;
         // NZ gap: a defending D pressuring a rush holds gap instead of lunging at center ice
         if (zone === "NZ" && s.slot === "D" && owner) {
-          const gap = 120;
+          const gap = DS.nzPressGap;
           const gs = g.gSign;
           const gy = owner.y + gs * gap;
           // stay goal-side
           const goalSide = gs > 0 ? s.y > owner.y : s.y < owner.y;
           if (goalSide && Math.abs(s.y - owner.y) > 60) { ty = gy; tx = lerp(owner.x, cx + (s.lane < 0 ? -0.18 : 0.18) * W, 0.3); }
         }
+      } else if (secondPressurer) {
+        // HD-46 Aggressive offense: 2-man O-zone forecheck
+        tx = this.puck.x; ty = this.puck.y; desire = 0.94;
       } else if (zone === "DZ") {
         const gs = g.gSign;
         if (role === "SD") {
           const weave = Math.sin(this.clock * 1.6 + (s.lane < 0 ? 0.4 : 2.4)) * 0.07 * W;
           tx = lerp(this.puck.x, cx + (s.lane < 0 ? -0.20 : 0.20) * W, 0.55) + weave;
           // Patrol near the top of their own blue line / high slot, never getting pinned near the goal
-          const highY = g.ownBlueY + gs * 36;
-          const maxDeepY = g.defendY - gs * 145;
-          ty = gs > 0 ? Math.min(Math.max(this.puck.y + gs * 20, highY), maxDeepY)
-                      : Math.max(Math.min(this.puck.y + gs * 20, highY), maxDeepY);
+          const highY = g.ownBlueY + gs * DS.sdHigh;
+          const maxDeepY = g.defendY - gs * DS.sdDeep;
+          ty = gs > 0 ? Math.min(Math.max(this.puck.y + gs * DS.sdOff, highY), maxDeepY)
+                      : Math.max(Math.min(this.puck.y + gs * DS.sdOff, highY), maxDeepY);
         } else if (role === "WD") {
           const weave = Math.sin(this.clock * 1.45 + (s.lane < 0 ? 0.9 : 3.1)) * 0.09 * W;
-          tx = cx + (s.lane < 0 ? -0.22 : 0.22) * W + weave;
-          ty = g.ownBlueY + gs * 26; // skate around the top of their own blue line, never stuck near the goal
+          tx = cx + (s.lane < 0 ? -DS.wdX : DS.wdX) * W + weave;
+          ty = g.ownBlueY + gs * DS.wd; // skate around the top of their own blue line, never stuck near the goal
         } else if (role === "C") {
-          tx = laneX(strong * 0.10); ty = g.defendY - gs * 150;
+          tx = laneX(strong * DS.cX); ty = g.defendY - gs * DS.c;
         } else if (role === "SW") {
           tx = strong < 0 ? L + 0.14 * W : R - 0.14 * W; ty = g.ownBlueY + gs * 10;
+          if (DS === DEF_STRAT.conservative) { tx = laneX(strong * 0.24); ty = g.ownBlueY + gs * 30; } // shade inside to high slot
+          else if (DS === DEF_STRAT.aggressive) {
+            // tight point: press the opposing strong-side point man
+            const pt = this.oppPointMan(team, strong);
+            if (pt) tx = pt.x;
+            ty = g.ownBlueY - gs * 10;
+          }
         } else if (role === "WW") {
           tx = laneX(-strong * 0.22); ty = g.ownBlueY - gs * 30;
+          if (DS === DEF_STRAT.conservative) { tx = laneX(-strong * 0.14); ty = g.ownBlueY + gs * 20; }
+          else if (DS === DEF_STRAT.aggressive) {
+            const pt = this.oppPointMan(team, -strong);
+            if (pt) tx = pt.x;
+            ty = g.ownBlueY - gs * 5;
+          }
         } else {
           tx = cx; ty = g.defendY - gs * 150;
         }
@@ -2063,7 +2183,7 @@ export class HogsSim {
         if (s.slot === "D") {
           const rusher = owner || this.puck;
           const weave = Math.sin(this.clock * 1.5 + (s.lane < 0 ? 0.2 : 2.5)) * 0.07 * W;
-          const gap = 115;
+          const gap = DS.nzGap;
           const closing = Math.max(0, (rusher.vy || 0) * gs);
           let ty0 = rusher.y + gs * (gap + Math.min(70, closing * 0.35));
           // Keep D patrolling close to the top of their own blue line (never backing all the way to the net)
@@ -2074,9 +2194,9 @@ export class HogsSim {
           desire = 0.84;
         } else {
           const li = s.lane;
-          tx = cx + li * 0.26 * W;
-          ty = this.puck.y + gs * 110;
-          desire = 0.82;
+          tx = cx + li * DS.nzLane * W;
+          ty = this.puck.y + gs * DS.nzF;
+          desire = 0.82 * DS.backcheck;
         }
       } else {
         // puck in our OZ (we are forechecking / opponent breaking out): one pressurer, others hold lanes
@@ -2091,11 +2211,11 @@ export class HogsSim {
           desire = 0.95;
         } else if (s.slot === "D") {
           tx = cx + (s.lane < 0 ? -0.18 : 0.18) * W;
-          ty = g.attackBlueY + gs * 40; // hold the offensive blue line
+          ty = g.attackBlueY + gs * OS.foreD; // hold the offensive blue line (D never pinch on the forecheck)
           desire = 0.74;
         } else {
-          tx = cx + s.lane * 0.24 * W;
-          ty = this.puck.y + gs * 120;
+          tx = cx + s.lane * OS.foreLane * W;
+          ty = this.puck.y + gs * OS.foreF;
           desire = 0.82;
         }
       }
@@ -2133,9 +2253,41 @@ export class HogsSim {
         s.aiBackcheck = upIce;
       } else s.aiBackcheck = false;
     } else s.aiBackcheck = false;
+    // HD-46 guardrails ------------------------------------------------------
+    if (team === "hogs") {
+      const gs = g.gSign;
+      // Traditional D: every D except a pinching #18 / #82 hero stays at or behind the offensive blue line
+      if (t.hasPuck && zone === "OZ" && s.slot === "D" && s.id !== t.heroId) {
+        const depth = (ty - g.attackY) * -fwd;
+        const minDepth = g.blueDepth - 10;
+        if (depth < minDepth) ty = g.attackY - fwd * minDepth;
+      }
+      // No net-parking: non-pressurer defending D stay active near the top of their own blue line
+      if (!t.hasPuck && s.slot === "D" && !isPressurer && !secondPressurer) {
+        const fromGoal = (ty - g.defendY) * -gs; // distance from own goal line toward center
+        if (zone === "DZ" && fromGoal < DS.minDGoal) ty = g.defendY - gs * DS.minDGoal;
+        if (zone === "DZ" || zone === "NZ") {
+          const upLimit = g.ownBlueY - gs * 42;
+          if ((ty - upLimit) * gs < 0) ty = upLimit; // no further up-ice than ownBlueY - gs*42
+        }
+      }
+      // Aggressive defense: non-pressurer defenders shade into the lane between carrier and nearest outlet
+      if (DS.shadeLane && !t.hasPuck && !isPressurer && owner && owner.team !== team && s.slot !== "D" && zone !== "OZ") {
+        let outlet = null, bd = Infinity;
+        for (const o of this.skaters) {
+          if (o.team === team || o === owner || o.role !== "skater") continue;
+          const d = hypot(o.x - owner.x, o.y - owner.y);
+          if (d < bd) { bd = d; outlet = o; }
+        }
+        if (outlet) {
+          const lx = (owner.x + outlet.x) * 0.5, ly = (owner.y + outlet.y) * 0.5;
+          if ((ly - ty) * gs > -40) { tx = lerp(tx, lx, 0.25); ty = lerp(ty, ly, 0.25); }
+        }
+      }
+    }
     tx = clampX(tx);
     ty = clamp(ty, this.rinkTop + 60, this.rinkBottom - 60);
-    return { x: tx, y: ty, anchor, desire, pressurer: isPressurer };
+    return { x: tx, y: ty, anchor, desire, pressurer: isPressurer || secondPressurer };
   }
 
   // Anti-bunching: push this skater's target away from teammates closer than R = 0.17 iceW.
@@ -2176,17 +2328,18 @@ export class HogsSim {
     const dOwner = hypot(owner.x - s.x, owner.y - s.y);
     const contact = s.radius + owner.radius;
     if (isHogs) {
-      const p = this.hogsHitChance(s);
+      // HD-46: defense strategy scales ONLY designated hitters (hierarchy preserved); cap 0.36
+      const p = Math.min(0.36, this.hogsHitChance(s) * this.defStrat("hogs").hitMul);
       const ezra = s.id === "ezra82";
       if (p > 0 && dOwner < contact + 14 + (ezra ? 8 : 0) && s.hitCooldown <= 0) {
-        const leash = ezra ? 130 : 90;
+        const leash = (ezra ? 130 : 90) * this.defStrat("hogs").leashMul;
         const nearRole = !roleTarget || hypot(owner.x - roleTarget.x, owner.y - roleTarget.y) <= leash ||
           hypot(s.x - roleTarget.x, s.y - roleTarget.y) < 40;
         if (nearRole && Math.random() < chancePerStep(p, actDt)) { this.performHitOrPoke(s); return; }
       }
       if (p <= 0 && dOwner < contact + 26 + ((s.traits.pokeTenacity || 1) - 1) * 12 &&
           s.pokeCooldown <= 0 && s.pokeTimer <= 0) {
-        const pokeProb = HOGS_AI_POKE_CHANCE * (s.traits.pokeTenacity || 1);
+        const pokeProb = HOGS_AI_POKE_CHANCE * (s.traits.pokeTenacity || 1) * this.defStrat("hogs").pokeMul;
         if (Math.random() < chancePerStep(pokeProb, actDt)) {
           const pdx = owner.x - s.x, pdy = owner.y - s.y;
           const pdl = hypot(pdx, pdy) || 1;
@@ -2300,8 +2453,9 @@ export class HogsSim {
           return;
         }
       } else {
-      const shootChance = isHogs ? 0.055 : this.diff.aiShotFreq;
-      if (distToNet < 310 && Math.random() < chancePerStep(shootChance, actDt)) {
+      const hogsOS = isHogs ? this.offStrat("hogs") : OFF_STRAT.balanced;
+      const shootChance = isHogs ? 0.055 * hogsOS.shotMul : this.diff.aiShotFreq;
+      if (distToNet < (isHogs ? hogsOS.shotRange : 310) && Math.random() < chancePerStep(shootChance, actDt)) {
         // HD-32: shot selection — sharper opponents hold low-quality looks (far out / wide angle)
         // and keep driving toward the slot instead of firing muffins.
         if (!isHogs && this.oppHoldsShot(s, distToNet, attackY)) {
@@ -2318,7 +2472,7 @@ export class HogsSim {
         const blueY = this.blueTopY;
         if (Math.abs(s.y - blueY) < 46) {
           const netFront = this.teamSkaters("hogs").some((o) => o !== s && Math.abs(o.y - this.topGoalY) < 120 && Math.abs(o.x - this.centerX) < 110);
-          if (netFront && Math.random() < chancePerStep(0.10, actDt)) {
+          if (netFront && Math.random() < chancePerStep(0.10 * hogsOS.bennyMul, actDt)) {
             this.fireShot(s, 0.85 + Math.random() * 0.15, false);
             return;
           }
@@ -2328,6 +2482,7 @@ export class HogsSim {
       // Pass to open teammate (HD-44: Hogs AI use the passing triangle more in the O-zone)
       let passChance = (isHogs ? 0.018 : this.diff.aiPassChance * 0.035) * (isHogs ? 1 : lever);
       if (isHogs && this.zoneOfY("hogs", s.y) === "OZ" && this.aiHasOpenOutlet(s)) passChance = 0.035;
+      if (isHogs) passChance *= hogsOS.passMul; // HD-46 offense strategy
       if (distToNet > 180 && Math.random() < chancePerStep(passChance, actDt)) {
         this.firePass(s, 0.65, true);
         return;
@@ -2406,7 +2561,11 @@ export class HogsSim {
     const dx = t.x - passer.x, dy = t.y - passer.y;
     const dist = hypot(dx, dy) || 1;
     const align = (dx / dist) * passer.dirX + (dy / dist) * passer.dirY;
-    let score = 1.4 * align + 0.9 * this.passLaneOpen(passer, t) - 0.0015 * dist;
+    const laneOpen = this.passLaneOpen(passer, t);
+    let score = 1.4 * align + 0.9 * laneOpen - 0.0015 * dist;
+    // HD-46: a lane blocked by an opposing skater (within ~26 px) is heavily penalized so the AI
+    // picks an open teammate instead of firing the puck into a defender's skates.
+    if (laneOpen === 0) score -= 2.2;
     const team = passer.team;
     const tac = this.tactics ? this.tactics[team] : null;
     if (tac && tac.roles && this.zoneOfY(team, passer.y) === "OZ") {
@@ -2430,6 +2589,34 @@ export class HogsSim {
       }
       if (tac.heroId === t.id) score += 0.5;
       void strong;
+    }
+    // HD-46: strategic passing by Offense tier (Hogs AI only)
+    if (team === "hogs" && tac) {
+      const OS = this.offStrat("hogs");
+      const g = this.teamGeom(team);
+      const zone = this.zoneOfY(team, passer.y);
+      const role = tac.roles ? tac.roles[t.id] : null;
+      const lane = this.passLaneOpen(passer, t);
+      if (zone === "OZ") {
+        if (role === "D1" || role === "D2") score += OS.pointBias; // Conservative: wing-to-point / D-to-D
+        if (OS === OFF_STRAT.conservative && lane < 1) score -= 0.6; // avoid passes through traffic
+        if (OS.f3Bonus && role === "F3") {
+          const tDepth = (t.y - g.attackY) * -g.fwd;
+          if (tDepth < 0.6 * g.blueDepth) score += OS.f3Bonus; // low-slot one-timer feed
+        }
+        if (OS === OFF_STRAT.aggressive) {
+          // cross-crease feed: receiver on the opposite side of the slot, close to the net
+          const crossSide = (t.x - this.centerX) * (passer.x - this.centerX) < 0;
+          if (crossSide && Math.abs(t.y - g.attackY) < 150 && lane >= 0.4) score += 0.35;
+        }
+      } else if (zone === "DZ" && lane >= 0.4) {
+        // breakouts
+        const upIce = (t.y - passer.y) * g.fwd; // >0 if receiver is up-ice of passer
+        if (OS === OFF_STRAT.aggressive && upIce > 120) score += 0.55; // quick vertical stretch
+        else if (OS === OFF_STRAT.conservative && upIce < 60 && lane >= 1) score += 0.2; // safe support
+      } else if (zone === "NZ" && OS === OFF_STRAT.aggressive && (t.y - passer.y) * g.fwd > 80 && lane >= 0.4) {
+        score += 0.3; // stretch the rush
+      }
     }
     return score;
   }
@@ -4058,7 +4245,9 @@ export class HogsSim {
   // =========================================================================
   static cloneLineup(l) {
     if (!l || !Array.isArray(l.offense) || !Array.isArray(l.defense)) return null;
-    return { offense: [...l.offense], defense: [...l.defense], goalie: l.goalie };
+    const out = { offense: [...l.offense], defense: [...l.defense], goalie: l.goalie };
+    if (l.strategy && typeof l.strategy === "object") out.strategy = normalizeStrategy(l.strategy); // HD-46
+    return out;
   }
 
   static isValidLineup(l) {
@@ -4178,6 +4367,7 @@ export class HogsSim {
       rinkId: this.rink.id,
       difficulty: this.difficultyKey,
       lineup: HogsSim.cloneLineup(this.lineup) || this.lineup, // HD-39: the match's current (possibly switched) lineup
+      strategy: { ...normalizeStrategy(this.strategy) }, // HD-46
       // HD-31 QA (P3): snapshot the kit this match started in so a Resume keeps it
       // even if the Lineup jersey pref is changed while the game is saved.
       hogsJerseyId: this.hogsJerseyId || null,
@@ -4224,6 +4414,8 @@ export class HogsSim {
       this.oppKit = kits.oppKit;
     }
     if (snap.oppStory && typeof snap.oppStory === "object") this.oppStory = { ...snap.oppStory };
+    // HD-46: Resume keeps the match's active strategy (legacy snapshots keep the launch strategy)
+    if (snap.strategy && typeof snap.strategy === "object") this.strategy = normalizeStrategy(snap.strategy);
     // HD-39: rebuild the Hogs from the saved match lineup (between-period switches survive Resume).
     if (HogsSim.isValidLineup(snap.lineup)) {
       const cur = this.getMatchLineup();
